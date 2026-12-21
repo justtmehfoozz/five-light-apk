@@ -201,6 +201,7 @@ val ErrorLight = LightMissedRed
 
 // Primary Accents (Dark Mode)
 val PrimaryAccentDark = Color(0xFF494556)
+val HeroAccentTintDark = Color(0xFFA8A2BC)
 
 // Status Feedback Colors (Dark Mode)
 val SuccessDark = Color(0xFF30D158)

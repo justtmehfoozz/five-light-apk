@@ -150,7 +150,6 @@ import com.example.ui.theme.PillActiveText
 import com.example.ui.theme.PillInactiveBg
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.getPrayerGradient
-import com.example.ui.theme.getPrayerGradientColors
 import com.example.ui.theme.getSeasonalPrayerGradientColors
 import com.example.ui.theme.getPrayerDisplayName
 import com.example.ui.theme.getPrayerArabicName
@@ -733,9 +732,28 @@ fun HomeScreen(
             }
         }
 
-        // 3. CURRENT / NEXT PRAYER HIGHLIGHT HERO CARD
-        val heroPrayer = nextPrayer ?: prayerTimes.firstOrNull()
         var cardIndex = 0
+
+        // 3. TODAY'S FIVE PRAYERS 2-COLUMN GRID
+        val dailyPrayersIdx = cardIndex++
+        item(key = "home_daily_prayers_grid") {
+            StaggeredCardEntrance(index = dailyPrayersIdx) {
+                DailyPrayersSection(
+                    prayerTimes = prayerTimes,
+                    todayLog = todayLog,
+                    todayStr = todayStr,
+                    isFriday = isFriday,
+                    onTogglePrayer = onTogglePrayer,
+                    onSetPrayerStatus = onSetPrayerStatus,
+                    isReducedMotion = isReducedMotion,
+                    onShowUndoSnackbar = showUndoSnackbar,
+                    onShowMessageSnackbar = showMessageSnackbar
+                )
+            }
+        }
+
+        // 4. CURRENT / NEXT PRAYER HIGHLIGHT HERO CARD
+        val heroPrayer = nextPrayer ?: prayerTimes.firstOrNull()
 
         if (heroPrayer != null) {
             val heroStatus = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(todayLog, heroPrayer.name, heroPrayer.timeMillis, todayStr, todayStr)
@@ -761,24 +779,6 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
-        }
-
-        // 4. TODAY'S FIVE PRAYERS 2-COLUMN GRID
-        val dailyPrayersIdx = cardIndex++
-        item(key = "home_daily_prayers_grid") {
-            StaggeredCardEntrance(index = dailyPrayersIdx) {
-                DailyPrayersSection(
-                    prayerTimes = prayerTimes,
-                    todayLog = todayLog,
-                    todayStr = todayStr,
-                    isFriday = isFriday,
-                    onTogglePrayer = onTogglePrayer,
-                    onSetPrayerStatus = onSetPrayerStatus,
-                    isReducedMotion = isReducedMotion,
-                    onShowUndoSnackbar = showUndoSnackbar,
-                    onShowMessageSnackbar = showMessageSnackbar
-                )
             }
         }
 
@@ -1323,7 +1323,14 @@ fun FeaturedPrayerHeroCard(
     isFriday: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isDark = androidx.compose.material3.MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
+    val isDark = isAppInDarkTheme()
+    val accentColor = if (isDark) HeroAccentTintDark else MaterialTheme.colorScheme.primary
+    val nextPillBg = MaterialTheme.colorScheme.primary
+    val nextPillText = Color.semanticAccentForeground
+    val dividerColor = MaterialTheme.colorScheme.outline
+    val clockRingColor = MaterialTheme.colorScheme.outline
+    val clockTickColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val clockHandColor = MaterialTheme.colorScheme.onSurface
 
     // Reduced motion accessibility check
     val context = LocalContext.current
@@ -1345,38 +1352,12 @@ fun FeaturedPrayerHeroCard(
         }
     }
 
-    // Base color transition when active prayer changes
-    val (targetStart, targetEnd) = getPrayerGradientColors(prayer.name, isFriday)
-    val animStartColorState = animateColorAsState(
-        targetValue = targetStart,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "hero_bg_start"
-    )
-    val animEndColorState = animateColorAsState(
-        targetValue = targetEnd,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "hero_bg_end"
-    )
-
-    // Feature 1: Ambient Breathing Gradient Drift (8.5s slow continuous loop, 3-5% subtle variation)
     val infiniteTransition = rememberInfiniteTransition(label = "hero_alive_transitions")
-    val driftProgressState = if (!isReducedMotion) {
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 8500, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "hero_gradient_drift"
-        )
-    } else {
-        rememberUpdatedState(0f)
-    }
 
     // Feature 2: Last 15 Minutes Urgency State
-    val isUrgent by remember(prayer.timeMillis) {
+    val isUrgent by remember(prayer.timeMillis, countdown) {
         androidx.compose.runtime.derivedStateOf {
+            countdown.value // re-evaluate on existing 1s ticker; only recomposes when Boolean flips
             val now = System.currentTimeMillis()
             val diff = prayer.timeMillis - now
             diff in 1..(15 * 60 * 1000 + 999)
@@ -1408,59 +1389,39 @@ fun FeaturedPrayerHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .drawWithContent {
-                val currentDrift = driftProgressState.value
-                val subtleStart = lerp(animStartColorState.value, animEndColorState.value, 0.04f * currentDrift)
-                val subtleEnd = lerp(animEndColorState.value, animStartColorState.value, 0.05f * (1f - currentDrift))
-                val subtleMid = lerp(animStartColorState.value, animEndColorState.value, 0.5f + 0.03f * (currentDrift - 0.5f))
-
-                // Feature 1: Ambient breathing background gradient with subtle angle/offset drift
-                val startX = size.width * (0.00f + 0.04f * currentDrift)
-                val startY = size.height * (0.00f - 0.03f * currentDrift)
-                val endX = size.width * (1.00f - 0.04f * (1f - currentDrift))
-                val endY = size.height * (1.00f + 0.03f * (1f - currentDrift))
-                val brush = Brush.linearGradient(
-                    colors = listOf(subtleStart, subtleMid, subtleEnd),
-                    start = Offset(startX, startY),
-                    end = Offset(endX, endY)
-                )
-                drawRect(brush = brush)
-
-                drawContent()
-
-                // Top-left radial white highlight overlay
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.15f), Color.Transparent),
-                        center = Offset(0f, 0f),
-                        radius = size.width * 0.85f
-                    )
-                )
-            }
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline,
+                shape = RoundedCornerShape(24.dp)
+            )
             .padding(20.dp)
             .testTag("featured_hero_card")
             .testTag("today_card")
     ) {
-        // Decorative top-right pin dot accent
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.4f))
-                .align(Alignment.TopEnd)
-        )
-
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HandDrawnSkyIcon(prayerName = prayer.name, isFriday = isFriday)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp)
+                ) {
+                    HandDrawnSkyIcon(
+                        prayerName = prayer.name,
+                        isFriday = isFriday,
+                        color = accentColor
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     AnimatedContent(
-                        targetState = Pair(getPrayerDisplayName(prayer.name, isFriday), getPrayerArabicName(prayer.name, isFriday)),
+                        targetState = Pair(
+                            getPrayerDisplayName(prayer.name, isFriday),
+                            getPrayerArabicName(prayer.name, isFriday)
+                        ),
                         transitionSpec = {
                             fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
                         },
@@ -1472,14 +1433,18 @@ fun FeaturedPrayerHeroCard(
                                 fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = arabicName,
                                 fontFamily = AmiriFont,
                                 fontSize = 15.sp,
-                                color = Color.White.copy(alpha = 0.65f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1489,7 +1454,7 @@ fun FeaturedPrayerHeroCard(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(nextPillBg)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -1497,52 +1462,189 @@ fun FeaturedPrayerHeroCard(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        color = Color.White
+                        color = nextPillText,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            AnimatedContent(
-                targetState = getPrayerPoeticSubtext(prayer.name, isFriday),
-                transitionSpec = {
-                    fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
-                },
-                label = "hero_subtext_transition"
-            ) { subtext ->
-                Text(
-                    text = subtext,
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.68f)
-                )
-            }
-
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Countdown Centerpiece
+            // Analog clock (left) | vertical divider | countdown + prayer time (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                HeroCountdownDisplay(
-                    countdown = countdown,
-                    isUrgent = isUrgent,
-                    urgencyBaseScaleState = urgencyBaseScaleState,
-                    heartbeatPulseState = heartbeatPulseState
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    HeroAnalogClock(
+                        prayer = prayer,
+                        countdown = countdown,
+                        ringColor = clockRingColor,
+                        tickColor = clockTickColor,
+                        handColor = clockHandColor,
+                        accentColor = accentColor,
+                        modifier = Modifier.size(88.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(56.dp)
+                        .background(dividerColor)
                 )
 
-                Text(
-                    text = prayer.timeFormatted,
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color.White
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    HeroCountdownDisplay(
+                        countdown = countdown,
+                        isUrgent = isUrgent,
+                        urgencyBaseScaleState = urgencyBaseScaleState,
+                        heartbeatPulseState = heartbeatPulseState
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = prayer.timeFormatted,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun HeroAnalogClock(
+    prayer: PrayerItem,
+    countdown: androidx.compose.runtime.State<String>,
+    ringColor: Color,
+    tickColor: Color,
+    handColor: Color,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    // Recompute every second from the existing countdown ticker — no extra timer.
+    val nowMillis = remember(countdown.value, prayer.timeMillis) {
+        System.currentTimeMillis()
+    }
+    val remainingMillis = prayer.timeMillis - nowMillis
+    val calendar = remember(nowMillis) {
+        java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone).apply {
+            timeInMillis = nowMillis
+        }
+    }
+    val hour = calendar.get(java.util.Calendar.HOUR)
+    val minute = calendar.get(java.util.Calendar.MINUTE)
+    val second = calendar.get(java.util.Calendar.SECOND)
+
+    val currentMinuteFloat = minute + second / 60f
+    val minuteAngleDeg = (currentMinuteFloat / 60f) * 360f - 90f
+    val hourAngleDeg = ((hour + currentMinuteFloat / 60f) / 12f) * 360f - 90f
+    val showArc = remainingMillis in 1L..3_600_000L
+    val sweepAngle = if (showArc) (remainingMillis / 3_600_000f) * 360f else 0f
+
+    Canvas(
+        modifier = modifier.then(
+            Modifier.semantics {
+                contentDescription = "Analog clock showing current time"
+            }
+        )
+    ) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val arcStrokeWidth = 3.dp.toPx()
+        val ringStrokeWidth = 1.5.dp.toPx()
+        val radius = (minOf(size.width, size.height) - arcStrokeWidth) / 2f
+
+        // Thin outer ring
+        drawCircle(
+            color = ringColor,
+            radius = radius,
+            center = center,
+            style = Stroke(width = ringStrokeWidth)
+        )
+
+        // Countdown arc (only when 60 minutes or less remain), clockwise from current minute to prayer minute
+        if (showArc && sweepAngle > 0f) {
+            drawArc(
+                color = accentColor,
+                startAngle = minuteAngleDeg,
+                sweepAngle = sweepAngle,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(
+                    width = arcStrokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            )
+        }
+
+        // 4 ticks at 12, 3, 6, 9
+        val tickStrokeWidth = 1.5.dp.toPx()
+        val tickOuter = radius - 3.dp.toPx()
+        val tickInner = tickOuter - 5.dp.toPx()
+        for (i in 0 until 4) {
+            val angleRad = Math.toRadians((i * 90 - 90).toDouble())
+            val cosA = cos(angleRad).toFloat()
+            val sinA = sin(angleRad).toFloat()
+            drawLine(
+                color = tickColor,
+                start = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner),
+                end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter),
+                strokeWidth = tickStrokeWidth,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+
+        // Hour hand
+        val hourRad = Math.toRadians(hourAngleDeg.toDouble())
+        val hourLength = radius * 0.50f
+        drawLine(
+            color = handColor,
+            start = center,
+            end = Offset(
+                center.x + cos(hourRad).toFloat() * hourLength,
+                center.y + sin(hourRad).toFloat() * hourLength
+            ),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+
+        // Minute hand
+        val minuteRad = Math.toRadians(minuteAngleDeg.toDouble())
+        val minuteLength = radius * 0.72f
+        drawLine(
+            color = handColor,
+            start = center,
+            end = Offset(
+                center.x + cos(minuteRad).toFloat() * minuteLength,
+                center.y + sin(minuteRad).toFloat() * minuteLength
+            ),
+            strokeWidth = 1.8.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+
+        // Centre dot
+        drawCircle(
+            color = accentColor,
+            radius = 3.dp.toPx(),
+            center = center
+        )
     }
 }
 
@@ -2912,14 +3014,16 @@ fun HeroCountdownDisplay(
     urgencyBaseScaleState: androidx.compose.runtime.State<Float>,
     heartbeatPulseState: androidx.compose.runtime.State<Float>
 ) {
-    Column {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "PRAYER IN",
             fontFamily = SpaceGrotesk,
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
             letterSpacing = 1.2.sp,
-            color = Color.White.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
         )
         val cleanCountdown = countdown.value.removePrefix("-")
         val parts = cleanCountdown.split(":")
@@ -2938,7 +3042,7 @@ fun HeroCountdownDisplay(
                 val totalCountdownScale = urgencyBaseScaleState.value * heartbeatPulseState.value
                 scaleX = totalCountdownScale
                 scaleY = totalCountdownScale
-                transformOrigin = TransformOrigin(0f, 0.5f)
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
             }
         ) {
             AnimatedVisibility(
@@ -2951,7 +3055,9 @@ fun HeroCountdownDisplay(
                     fontFamily = SpaceGrotesk,
                     fontWeight = if (isUrgent) FontWeight.ExtraBold else FontWeight.Bold,
                     fontSize = 32.sp,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             AnimatedVisibility(
@@ -2964,7 +3070,9 @@ fun HeroCountdownDisplay(
                     fontFamily = SpaceGrotesk,
                     fontWeight = if (isUrgent) FontWeight.ExtraBold else FontWeight.Bold,
                     fontSize = 32.sp,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             Text(
@@ -2972,7 +3080,9 @@ fun HeroCountdownDisplay(
                 fontFamily = SpaceGrotesk,
                 fontWeight = if (isUrgent) FontWeight.ExtraBold else FontWeight.Bold,
                 fontSize = 32.sp,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
