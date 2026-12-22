@@ -40,7 +40,8 @@ fun FiveLightEdgeVignette(
     topHeight: Dp? = null,
     bottomHeight: Dp? = null,
     topEdgeAlphaOverride: Float? = null,
-    bottomEdgeAlphaOverride: Float? = null
+    bottomEdgeAlphaOverride: Float? = null,
+    showTopVignette: Boolean = true
 ) {
     val isDark = isAppInDarkTheme()
     val baseColor = MaterialTheme.colorScheme.background
@@ -49,7 +50,7 @@ fun FiveLightEdgeVignette(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val calculatedTopHeight = topHeight ?: (topInset + 48.dp).coerceIn(72.dp, 108.dp)
+    val calculatedTopHeight = topHeight ?: 100.dp
     val calculatedBottomHeight = bottomHeight ?: (bottomInset + 96.dp).coerceIn(120.dp, 160.dp)
 
     // Subtle edge opacity tuned for dark and light modes
@@ -89,14 +90,16 @@ fun FiveLightEdgeVignette(
             .testTag("fivelight_edge_vignette")
     ) {
         // TOP EDGE SCRIM
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(calculatedTopHeight)
-                .align(Alignment.TopCenter)
-                .background(topGradientBrush)
-                .testTag("top_edge_scrim")
-        )
+        if (showTopVignette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(calculatedTopHeight)
+                    .align(Alignment.TopCenter)
+                    .background(topGradientBrush)
+                    .testTag("top_edge_scrim")
+            )
+        }
 
         // BOTTOM EDGE SCRIM
         Box(
