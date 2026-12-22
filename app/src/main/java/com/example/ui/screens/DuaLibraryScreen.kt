@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CenteredGlassActionHeader
 import com.example.ui.components.GlassHeader
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.data.db.DuaCategoryEntity
@@ -668,6 +669,14 @@ fun DuaLibraryMainContent(
                 }
             }
         }
+
+        // Soft progressive backdrop blur fading smoothly downward from the bottom of the header.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = headerHazeState,
+            anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
+            backgroundColor = bgColor,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Floating glass header matching the finalized 99 Names of Allah header.
         GlassHeader(
@@ -1407,6 +1416,14 @@ fun DuaCategoryDetailScreen(
             }
         }
         }
+
+        // Soft progressive backdrop blur fading smoothly downward from the bottom of the header.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = headerHazeState,
+            anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
+            backgroundColor = bgColor,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Floating symmetric three-part glass header: Back | Centred Category Title | View Mode.
         CenteredGlassActionHeader(

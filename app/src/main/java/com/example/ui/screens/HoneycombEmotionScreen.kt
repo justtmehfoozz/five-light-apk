@@ -60,6 +60,7 @@ import com.example.R
 import com.example.data.model.EmotionItem
 import com.example.data.util.EmotionData
 import com.example.ui.components.GlassHeader
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import dev.chrisbanes.haze.HazeState
@@ -725,6 +726,14 @@ fun HoneycombEmotionScreen(
                 }
             }
         }
+
+        // Soft progressive backdrop blur fading smoothly downward from the bottom of the header.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = headerHazeState,
+            anchorHeight = headerBottomDp,
+            backgroundColor = MaterialTheme.colorScheme.background,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Floating glass header matching the finalized 99 Names of Allah header.
         GlassHeader(

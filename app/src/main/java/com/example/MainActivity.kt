@@ -22,7 +22,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -88,6 +91,7 @@ import com.example.data.util.DuaItem
 import android.view.KeyEvent
 import com.example.ui.components.ExploreSearchScope
 import com.example.ui.components.ExpandedQuranPlayerSheet
+import com.example.ui.components.BottomScrollEdgeProgressiveBlur
 import com.example.ui.components.FiveLightEdgeVignette
 import com.example.ui.components.NavItem
 import com.example.ui.components.SereneBottomNavBar
@@ -826,6 +830,29 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         else -> ExploreSearchScope.GLOBAL_EXPLORE
                     }
 
+                    // Measure the exact empty space between the dock's bottom edge and the screen bottom.
+                    var measuredSpaceBelowDockPx by remember { mutableFloatStateOf(-1f) }
+                    val densityForBottomBlur = androidx.compose.ui.platform.LocalDensity.current
+
+                    // Soft progressive backdrop blur strictly BELOW the bottom navigation dock.
+                    // Never extends upward into, behind, or across the dock.
+                    if (!showSearchOverlay) {
+                        val fallbackSpaceBelowDock = WindowInsets.navigationBars
+                            .asPaddingValues()
+                            .calculateBottomPadding() + 24.dp
+                        val spaceBelowDockDp = if (measuredSpaceBelowDockPx >= 0f) {
+                            with(densityForBottomBlur) { measuredSpaceBelowDockPx.toDp() }
+                        } else {
+                            fallbackSpaceBelowDock
+                        }
+                        BottomScrollEdgeProgressiveBlur(
+                            hazeState = hazeState,
+                            regionHeight = spaceBelowDockDp,
+                            backgroundColor = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+
                     // Persistent app-wide Top and Bottom Edge Vignette
                     FiveLightEdgeVignette()
 
@@ -846,6 +873,11 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         },
                         onExpandNavBar = { navBarCompactTarget = 0f },
                         scrollCompactProgress = navBarCompactProgress,
+                        onSpaceBelowDockPxChanged = { belowPx ->
+                            if (kotlin.math.abs(measuredSpaceBelowDockPx - belowPx) > 0.5f) {
+                                measuredSpaceBelowDockPx = belowPx
+                            }
+                        },
                         hazeState = hazeState,
                         pagerFractionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                         selectorController = selectorController,

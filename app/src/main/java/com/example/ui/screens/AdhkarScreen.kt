@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -532,6 +533,14 @@ fun AdhkarScreen(
                 )
             }
         }
+
+        // Soft progressive backdrop blur fading smoothly downward from the bottom of the header.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = headerHazeState,
+            anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
+            backgroundColor = Color.semanticBackground,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Floating symmetric three-part glass header: Back | Centred Daily Adhkar | Focus Mode (Part 8).
         CenteredGlassActionHeader(

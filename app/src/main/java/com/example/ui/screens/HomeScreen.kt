@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
 import com.example.ui.components.RegisterPredictiveBackHandler
+import com.example.ui.components.SoftScrollEdgeBlurDefaults
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.components.rememberPredictiveBackState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 import com.example.ui.theme.semanticPrimaryAccent
 import com.example.ui.theme.semanticAccentForeground
@@ -58,6 +62,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -656,6 +663,9 @@ fun HomeScreen(
         }
     }
 
+    val homeHazeState = remember { HazeState() }
+    val homeStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -664,7 +674,10 @@ fun HomeScreen(
         androidx.compose.foundation.lazy.LazyColumn(
             state = listState,
             flingBehavior = homeFlingBehavior,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = homeHazeState)
+                .background(MaterialTheme.colorScheme.background),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
         // 1. HEADER
@@ -926,6 +939,24 @@ fun HomeScreen(
 
         item(key = "home_bottom_spacer") { Spacer(modifier = Modifier.height(140.dp)) }
     }
+
+        // Scroll-activated soft progressive backdrop blur behind the status bar.
+        // Stays completely transparent at rest so the Home title remains crisp.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = homeHazeState,
+            anchorHeight = homeStatusBarTop,
+            transitionHeight = SoftScrollEdgeBlurDefaults.HomeStatusBarTransitionHeight,
+            maxBlurRadius = SoftScrollEdgeBlurDefaults.HomeStatusBarMaxBlurRadius,
+            backgroundColor = MaterialTheme.colorScheme.background,
+            alphaProvider = {
+                if (listState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    (listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+                }
+            },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
     if (showPrayerJourneySheet) {
         com.example.ui.components.PrayerJourneySheet(

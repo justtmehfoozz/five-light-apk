@@ -128,6 +128,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -323,6 +325,7 @@ fun SereneBottomNavBar(
     onJumpToActiveVerse: () -> Unit = {},
     onExpandNavBar: () -> Unit = {},
     scrollCompactProgress: Float = 0f,
+    onSpaceBelowDockPxChanged: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isPlaybackMode = isPlaybackModeProvider()
@@ -848,7 +851,14 @@ fun SereneBottomNavBar(
                 .navigationBarsPadding()
                 .offset(y = currentTranslateY)
                 .width(currentWidthDp)
-                .height(dockHeight),
+                .height(dockHeight)
+                .onGloballyPositioned { coords ->
+                    if (!isSearchActive && morphFraction < 0.01f) {
+                        val parentHeight = coords.parentLayoutCoordinates?.size?.height ?: return@onGloballyPositioned
+                        val belowDockPx = (parentHeight - coords.boundsInParent().bottom).coerceAtLeast(0f)
+                        onSpaceBelowDockPxChanged?.invoke(belowDockPx)
+                    }
+                },
             hazeState = hazeState,
             backgroundColor = dockBg,
             borderColor = dockBorderColor,

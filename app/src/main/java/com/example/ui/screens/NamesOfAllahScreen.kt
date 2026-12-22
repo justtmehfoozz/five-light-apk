@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.NameOfAllah
 import com.example.data.model.NamesOfAllahData
 import com.example.ui.components.GlassHeader
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -134,6 +135,14 @@ fun NamesOfAllahScreen(
                 )
             }
         }
+
+        // Soft progressive backdrop blur fading smoothly downward from the bottom of the header.
+        TopScrollEdgeProgressiveBlur(
+            hazeState = headerHazeState,
+            anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
+            backgroundColor = bgColor,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // Floating glass header matching the bottom dock's Haze glass styling.
         GlassHeader(

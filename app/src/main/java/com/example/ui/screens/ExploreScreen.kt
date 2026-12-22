@@ -50,6 +50,7 @@ import com.example.data.model.IslamicDateState
 import com.example.data.util.PrayerDisplayUtils
 import com.example.ui.components.GlassHeader
 import com.example.ui.components.PageHeader
+import com.example.ui.components.TopScrollEdgeProgressiveBlur
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.ui.theme.*
@@ -206,6 +207,13 @@ fun ExploreScreen(
                         getMaghribMillisForDate = getMaghribMillisForDate,
                         topContentPadding = listTopPadding,
                         hazeState = headerHazeState
+                    )
+
+                    TopScrollEdgeProgressiveBlur(
+                        hazeState = headerHazeState,
+                        anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
+                        backgroundColor = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.align(Alignment.TopCenter)
                     )
 
                     GlassHeader(
