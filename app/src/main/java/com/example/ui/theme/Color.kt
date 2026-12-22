@@ -185,6 +185,7 @@ val LightBorder = Color(0xFFD6D2C8)
 val LightCurrentBadgeBg = Color(0xFF8D6B1E)
 val LightCurrentBadgeText = Color(0xFFFFFFFF)
 val LightTodayRing = Color(0xFF8D6B1E)
+val HeroSecondsUrgentLight = Color(0xFFB58922)
 
 // Legacy Aliases (to prevent build errors while refactoring)
 val AppBackgroundLight = LightBackground
@@ -202,6 +203,7 @@ val ErrorLight = LightMissedRed
 // Primary Accents (Dark Mode)
 val PrimaryAccentDark = Color(0xFF494556)
 val HeroAccentTintDark = Color(0xFFA8A2BC)
+val HeroSecondsUrgentDark = Color(0xFFC8BFEF)
 
 // Status Feedback Colors (Dark Mode)
 val SuccessDark = Color(0xFF30D158)

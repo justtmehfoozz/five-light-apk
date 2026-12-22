@@ -180,6 +180,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     val timeFormat: StateFlow<TimeFormat> = repository.timeFormat
     val hijriDateMethod: StateFlow<com.example.data.model.HijriDateMethod> = repository.hijriDateMethod
     val customHijriOffset: StateFlow<Int> = repository.customHijriOffset
+    val hasSavedLocation: StateFlow<Boolean> = repository.hasSavedLocation
     val tasbeehSound: StateFlow<com.example.data.model.TasbeehSound> = repository.tasbeehSound
     val vibrationEnabled: StateFlow<Boolean> = repository.vibrationEnabled
     val dhikrVolumeControlsEnabled: StateFlow<Boolean> = repository.dhikrVolumeControlsEnabled
@@ -823,6 +824,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun setCustomHijriOffset(offset: Int) {
         repository.setCustomHijriOffset(offset)
     }
+
+    fun getMaghribMillisForDate(localDate: java.time.LocalDate): Long? =
+        islamicDateRepository.getMaghribMillisForDate(localDate)
 
     fun onAppResume() {
         refreshPrayerTimes()

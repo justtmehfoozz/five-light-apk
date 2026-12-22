@@ -725,10 +725,18 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             4 -> {
                                 val hijriDate by viewModel.hijriDate.collectAsStateWithLifecycle()
                                 val islamicDateState by viewModel.islamicDateState.collectAsStateWithLifecycle()
+                                val customHijriOffset by viewModel.customHijriOffset.collectAsStateWithLifecycle()
+                                val hasSavedLocation by viewModel.hasSavedLocation.collectAsStateWithLifecycle()
+                                val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
 
                                 ExploreScreen(
                                     hijriDate = hijriDate,
                                     islamicDateState = islamicDateState,
+                                    hijriAdjustment = customHijriOffset,
+                                    onUpdateHijriAdjustment = { viewModel.setCustomHijriOffset(it) },
+                                    hasSavedLocation = hasSavedLocation,
+                                    is24Hour = timeFormat.is24Hour,
+                                    getMaghribMillisForDate = { localDate -> viewModel.getMaghribMillisForDate(localDate) },
                                     activeSubRoute = exploreSubRoute,
                                     onSubRouteChange = { 
                                         exploreSubRoute = it

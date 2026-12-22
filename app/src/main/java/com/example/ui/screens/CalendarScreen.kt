@@ -63,6 +63,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -115,11 +117,38 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as JavaTimeTextStyle
+import kotlin.math.abs
+
+private val HERO_GREGORIAN_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
+
 @Composable
 fun CalendarScreen(
     hijriDate: HijriDate,
     islamicDateState: IslamicDateState = remember(hijriDate) {
         IslamicDateRepository.getInstance().getCurrentIslamicDateState()
+    },
+    hijriAdjustment: Int = islamicDateState.hijriAdjustment,
+    onUpdateHijriAdjustment: (Int) -> Unit = {},
+    hasSavedLocation: Boolean = true,
+    is24Hour: Boolean = false,
+    getMaghribMillisForDate: (LocalDate) -> Long? = { date ->
+        IslamicDateRepository.getInstance().getMaghribMillisForDate(date)
     },
     modifier: Modifier = Modifier
 ) {
@@ -145,13 +174,19 @@ fun CalendarScreen(
     val cardBorder = Color.semanticBorder
 
     val context = LocalContext.current
-    val isReducedMotion = remember {
+    val isReducedMotion = remember(context) {
         try {
-            android.provider.Settings.Global.getFloat(
+            val transitionScale = android.provider.Settings.Global.getFloat(
                 context.contentResolver,
                 android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE,
                 1.0f
-            ) == 0f
+            )
+            val animatorScale = android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1.0f
+            )
+            transitionScale == 0f || animatorScale == 0f
         } catch (_: Exception) {
             false
         }
@@ -159,26 +194,50 @@ fun CalendarScreen(
 
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
 
-    var viewedMonth by rememberSaveable { mutableIntStateOf(hijriDate.monthNumber) }
-    var viewedYear by rememberSaveable { mutableIntStateOf(hijriDate.year) }
-    var slideDirection by rememberSaveable { mutableIntStateOf(1) }
+    // Anchor pager center to initial Hijri month; survives configuration changes cleanly
+    val baseMonthIndex = rememberSaveable { hijriMonthIndex(hijriDate.year, hijriDate.monthNumber) }
+    val pagerState = rememberPagerState(
+        initialPage = CALENDAR_PAGER_CENTER,
+        pageCount = { CALENDAR_PAGER_COUNT }
+    )
+    val viewedMonthIndex by remember {
+        derivedStateOf { baseMonthIndex + (pagerState.currentPage - CALENDAR_PAGER_CENTER) }
+    }
+    val viewedMonth by remember { derivedStateOf { hijriMonthFromIndex(viewedMonthIndex) } }
+    val viewedYear by remember { derivedStateOf { hijriYearFromIndex(viewedMonthIndex) } }
 
     // Selected date state (independent from device today)
     var selectedDay by rememberSaveable { mutableIntStateOf(hijriDate.day) }
     var selectedMonth by rememberSaveable { mutableIntStateOf(hijriDate.monthNumber) }
     var selectedYear by rememberSaveable { mutableIntStateOf(hijriDate.year) }
 
-    // Precalculate days until for all key Islamic events
-    val daysUntilEvents = remember(hijriDate) {
-        HijriCalc.getDaysUntilAllEvents(currentHijriDate = hijriDate)
+    // Precalculate days until for all key Islamic events using unified method & adjustment
+    val daysUntilEvents = remember(hijriDate, hijriAdjustment) {
+        HijriCalc.getDaysUntilAllEvents(
+            currentHijriDate = hijriDate,
+            method = hijriDate.method,
+            customOffsetDays = hijriAdjustment
+        )
     }
 
+    var showDayDetailSheet by remember { mutableStateOf(false) }
+    var showAdjustSheet by remember { mutableStateOf(false) }
+    var showKeySheet by remember { mutableStateOf(false) }
     var popupEvents by remember { mutableStateOf<List<IslamicEvent>>(emptyList()) }
     var showPopup by remember { mutableStateOf(false) }
     var timerJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val coroutineScope = rememberCoroutineScope()
+    val firstDayOfWeek = DayOfWeek.SUNDAY
+    val weekDays = remember(firstDayOfWeek) { calendarWeekDays(firstDayOfWeek) }
+    val accentTintColor = if (isDark) HeroAccentTintDark else Color.semanticPrimaryAccent
 
-    var totalDragX by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        if (pagerState.isScrollInProgress && showPopup) {
+            showPopup = false
+            timerJob?.cancel()
+        }
+    }
+
     val calendarListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     LazyColumn(
@@ -198,9 +257,16 @@ fun CalendarScreen(
             )
         }
 
-        // Hijri Hero Date Card
+        // Hijri Hero Date Card (tune icon + adjusted chip + Gregorian/Maghrib line)
         item {
             val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
+            val adjustmentChipLabel = HijriCalc.formatAdjustmentLabel(hijriAdjustment)
+            val heroChipBg = if (isDark) Color.semanticControl else Color.semanticSurfaceElevated
+            val heroGregorianLine = remember(islamicDateState.gregorianDate, islamicDateState.isAfterMaghrib) {
+                val formatted = islamicDateState.gregorianDate.format(HERO_GREGORIAN_DATE_FMT)
+                if (islamicDateState.isAfterMaghrib) "Began at Maghrib \u00B7 $formatted" else formatted
+            }
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,399 +275,455 @@ fun CalendarScreen(
                 colors = CardDefaults.cardColors(containerColor = Color.semanticSurface),
                 border = BorderStroke(1.dp, Color.semanticBorder)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ArabicText(
-                        text = "${hijriDate.monthArabic} ${hijriDate.year} هـ",
-                        fontSize = 30.sp,
-                        color = Color.semanticSecondaryText
-                    )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (adjustmentChipLabel != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = heroChipBg,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 16.dp, top = 14.dp)
+                        ) {
+                            Text(
+                                text = adjustmentChipLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = Color.semanticSecondaryText,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("calendar_adjusted_chip")
+                            )
+                        }
+                    }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = HijriCalc.formatHijriString(hijriDate),
-                        style = MaterialTheme.typography.headlineLarge.copy(fontFamily = SerifHeaderFont),
-                        color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.semanticPrimaryAccent.copy(alpha = 0.15f)
+                    IconButton(
+                        onClick = { showAdjustSheet = true },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 6.dp, end = 6.dp)
+                            .testTag("calendar_adjust_button")
                     ) {
-                        val statusText = if (hijriDate.isAfterMaghrib) "Today • After Maghrib" else "Today"
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.semanticPrimaryAccent,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = "Hijri date adjustment",
+                            tint = Color.semanticMutedText,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    HorizontalDivider(
-                        modifier = Modifier.padding(top = 16.dp, bottom = 14.dp),
-                        color = Color.semanticBorder.copy(alpha = 0.6f)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        ArabicText(
+                            text = "${hijriDate.monthArabic} ${hijriDate.year} هـ",
+                            fontSize = 30.sp,
+                            color = Color.semanticSecondaryText
+                        )
 
-                    MoonPhaseIndicatorRow(
-                        moonPhase = liveMoonPhase,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = HijriCalc.formatHijriString(hijriDate),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontFamily = SerifHeaderFont),
+                            color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        AnimatedContent(
+                            targetState = heroGregorianLine,
+                            transitionSpec = {
+                                val dur = if (isReducedMotion) 100 else 200
+                                fadeIn(tween(dur, easing = FastOutSlowInEasing)) togetherWith
+                                    fadeOut(tween(dur, easing = FastOutSlowInEasing))
+                            },
+                            label = "hero_gregorian_line_transition"
+                        ) { line ->
+                            Text(
+                                text = line,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                                color = Color.semanticSecondaryText,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("hero_gregorian_date_line")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.semanticPrimaryAccent.copy(alpha = 0.15f)
+                        ) {
+                            val statusText = if (hijriDate.isAfterMaghrib) "Today • After Maghrib" else "Today"
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.semanticPrimaryAccent,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(top = 16.dp, bottom = 14.dp),
+                            color = Color.semanticBorder.copy(alpha = 0.6f)
+                        )
+
+                        MoonPhaseIndicatorRow(
+                            moonPhase = liveMoonPhase,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
 
-        // Clean Minimal Hijri Month Grid View with Synchronized Transitions & Swipe
+        // Hijri Month Grid Card (tight padding, dynamic 5/6-row height, compact header)
         item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(viewedMonth, viewedYear) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { totalDragX = 0f },
-                            onHorizontalDrag = { _, dragAmount ->
-                                totalDragX += dragAmount
-                            },
-                            onDragEnd = {
-                                if (totalDragX < -45f) {
-                                    // Swipe Left -> Next Month
-                                    showPopup = false
-                                    timerJob?.cancel()
-                                    slideDirection = 1
-                                    if (viewedMonth == 12) {
-                                        viewedMonth = 1
-                                        viewedYear += 1
-                                    } else {
-                                        viewedMonth += 1
-                                    }
-                                } else if (totalDragX > 45f) {
-                                    // Swipe Right -> Previous Month
-                                    showPopup = false
-                                    timerJob?.cancel()
-                                    slideDirection = -1
-                                    if (viewedMonth == 1) {
-                                        viewedMonth = 12
-                                        viewedYear -= 1
-                                    } else {
-                                        viewedMonth -= 1
-                                    }
-                                }
-                            }
+            val navigateToToday: () -> Unit = {
+                showPopup = false
+                timerJob?.cancel()
+                val targetIdx = hijriMonthIndex(hijriDate.year, hijriDate.monthNumber)
+                val targetPage = (CALENDAR_PAGER_CENTER + (targetIdx - baseMonthIndex))
+                    .coerceIn(0, CALENDAR_PAGER_COUNT - 1)
+                selectedDay = hijriDate.day
+                selectedMonth = hijriDate.monthNumber
+                selectedYear = hijriDate.year
+                coroutineScope.launch {
+                    val dist = abs(targetPage - pagerState.currentPage)
+                    if (dist > 2 && !isReducedMotion) {
+                        val adjacent = if (targetPage > pagerState.currentPage) targetPage - 1 else targetPage + 1
+                        pagerState.scrollToPage(adjacent)
+                    }
+                    pagerState.animateScrollToPage(
+                        page = targetPage,
+                        animationSpec = tween(
+                            durationMillis = if (isReducedMotion) 100 else 450,
+                            easing = FastOutSlowInEasing
                         )
-                    },
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = cardBg),
                 border = BorderStroke(1.dp, cardBorder)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    // Month Navigation Header with Arrows
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val interactionSourceLeft = remember { MutableInteractionSource() }
-                        val isPressedLeft by interactionSourceLeft.collectIsPressedAsState()
-                        val scaleLeft by animateFloatAsState(targetValue = if (isPressedLeft) 0.9f else 1f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f))
-                        val tintLeft by animateColorAsState(targetValue = if (isPressedLeft) Color.semanticPrimaryAccent else MaterialTheme.colorScheme.onSurface)
+                Column(
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)
+                ) {
+                    val isViewingCurrentMonth = (viewedMonth == hijriDate.monthNumber && viewedYear == hijriDate.year)
 
-                        IconButton(
-                            onClick = {
-                                showPopup = false
-                                timerJob?.cancel()
-                                slideDirection = -1
-                                if (viewedMonth == 1) {
-                                    viewedMonth = 12
-                                    viewedYear -= 1
-                                } else {
-                                    viewedMonth -= 1
-                                }
-                            },
-                            interactionSource = interactionSourceLeft,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = scaleLeft
-                                scaleY = scaleLeft
-                            }
+                    // Compact header: left-aligned month title + Arabic name, right-aligned (i) & 44dp arrows
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ChevronLeft,
-                                contentDescription = stringResource(R.string.action_back),
-                                tint = tintLeft
-                            )
-                        }
-
-                        // Synchronized month header title
-                        AnimatedContent(
-                            targetState = Pair(viewedMonth, viewedYear),
-                            transitionSpec = {
-                                if (isReducedMotion) {
-                                    fadeIn(tween(250)) togetherWith fadeOut(tween(250))
-                                } else if (slideDirection > 0) {
-                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> (width * 0.40f).toInt() } + fadeIn(tween(300))) togetherWith
-                                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> -(width * 0.40f).toInt() } + fadeOut(tween(260)))
-                                } else {
-                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> -(width * 0.40f).toInt() } + fadeIn(tween(300))) togetherWith
-                                            (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> (width * 0.40f).toInt() } + fadeOut(tween(260)))
+                            AnimatedContent(
+                                targetState = Pair(viewedMonth, viewedYear),
+                                transitionSpec = {
+                                    val dur = if (isReducedMotion) 100 else 200
+                                    fadeIn(tween(dur, easing = FastOutSlowInEasing)) togetherWith
+                                        fadeOut(tween(dur, easing = FastOutSlowInEasing))
+                                },
+                                label = "MonthTitleTransition",
+                                modifier = Modifier.weight(1f)
+                            ) { (month, year) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "${HijriCalc.getMonthNameEn(month)} $year",
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.semanticPrimaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        text = HijriCalc.getMonthNameAr(month),
+                                        fontSize = 12.sp,
+                                        color = Color.semanticMutedText,
+                                        maxLines = 1
+                                    )
                                 }
-                            },
-                            label = "MonthHeaderTransition"
-                        ) { (month, year) ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "${HijriCalc.getMonthNameEn(month)} $year AH",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.semanticPrimaryText
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .clickable { showKeySheet = true }
+                                        .testTag("calendar_key_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = "Calendar key",
+                                        tint = Color.semanticMutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                val interactionSourceLeft = remember { MutableInteractionSource() }
+                                val isPressedLeft by interactionSourceLeft.collectIsPressedAsState()
+                                val scaleLeft = animateFloatAsState(
+                                    targetValue = if (isPressedLeft && !isReducedMotion) 0.94f else 1f,
+                                    animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
+                                    label = "prev_month_scale"
                                 )
-                                 Text(
-                                    text = HijriCalc.getMonthNameAr(month),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.semanticSecondaryText
+                                val tintLeft by animateColorAsState(
+                                    targetValue = if (isPressedLeft) accentTintColor else MaterialTheme.colorScheme.onSurface,
+                                    animationSpec = tween(150),
+                                    label = "prev_month_tint"
                                 )
-                            }
-                        }
 
-                        val interactionSourceRight = remember { MutableInteractionSource() }
-                        val isPressedRight by interactionSourceRight.collectIsPressedAsState()
-                        val scaleRight by animateFloatAsState(targetValue = if (isPressedRight) 0.9f else 1f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f))
-                        val tintRight by animateColorAsState(targetValue = if (isPressedRight) Color.semanticPrimaryAccent else MaterialTheme.colorScheme.onSurface)
-
-                        IconButton(
-                            onClick = {
-                                showPopup = false
-                                timerJob?.cancel()
-                                slideDirection = 1
-                                if (viewedMonth == 12) {
-                                    viewedMonth = 1
-                                    viewedYear += 1
-                                } else {
-                                    viewedMonth += 1
-                                }
-                            },
-                            interactionSource = interactionSourceRight,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = scaleRight
-                                scaleY = scaleRight
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = stringResource(R.string.action_next),
-                                tint = tintRight
-                            )
-                        }
-                    }
-
-                    // Weekday headers
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
-                    ) {
-                        listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { day ->
-                            Text(
-                                text = day,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Calendar Grid with Synchronized Slide-Crossfade
-                    AnimatedContent(
-                        targetState = Pair(viewedMonth, viewedYear),
-                        transitionSpec = {
-                            if (isReducedMotion) {
-                                fadeIn(tween(250)) togetherWith fadeOut(tween(250))
-                            } else if (slideDirection > 0) {
-                                (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> (width * 0.40f).toInt() } + fadeIn(tween(300))) togetherWith
-                                        (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> -(width * 0.40f).toInt() } + fadeOut(tween(260)))
-                            } else {
-                                (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> -(width * 0.40f).toInt() } + fadeIn(tween(300))) togetherWith
-                                        (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { width -> (width * 0.40f).toInt() } + fadeOut(tween(260)))
-                            }
-                        },
-                        label = "CalendarGridTransition"
-                    ) { (month, year) ->
-                        val currentMonthNameEn = remember(month) { HijriCalc.getMonthNameEn(month) }
-                        val daysInMonth = remember(year, month, hijriDate.method) { HijriCalc.getDaysInMonth(year, month, hijriDate.method) }
-                        val startWeekday = remember(year, month, hijriDate.method) { HijriCalc.getStartWeekday(year, month, hijriDate.method) }
-                        val totalCells = startWeekday + daysInMonth
-                        val rows = (totalCells + 6) / 7
-
-                        val monthEventsMap = remember(month, currentMonthNameEn) {
-                            (1..30).associateWith { dayNum ->
-                                HijriCalc.KEY_ISLAMIC_EVENTS.filter {
-                                    (it.hijriMonthNumber == month || it.hijriMonthName.equals(currentMonthNameEn, ignoreCase = true)) && it.hijriDay == dayNum
-                                }
-                            }
-                        }
-
-                        val isDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
-                        val accentColor = Color.semanticPrimaryAccent
-                        val selectedFillColor = Color.semanticPrimaryAccent
-                        val onSelectedTextColor = Color(0xFFFFFFFF)
-
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val gridWidth = maxWidth
-                            val cellWidth = gridWidth / 7f
-                            val cellHeight = 42.dp
-                            val rowSpacing = 8.dp
-
-                            val isSelectedInCurrentMonth = month == selectedMonth && year == selectedYear && selectedDay in 1..daysInMonth
-                            val selectedCellIndex = if (isSelectedInCurrentMonth) startWeekday + selectedDay - 1 else -1
-                            val selectedRow = if (selectedCellIndex >= 0) selectedCellIndex / 7 else 0
-                            val selectedCol = if (selectedCellIndex >= 0) selectedCellIndex % 7 else 0
-
-                            Column(verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
-                                for (row in 0 until rows) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceAround
-                                    ) {
-                                        for (col in 0..6) {
-                                            val cellIndex = row * 7 + col
-                                            val dayNum = cellIndex - startWeekday + 1
-                                            if (cellIndex >= startWeekday && dayNum <= daysInMonth) {
-                                                val isActualToday = dayNum == hijriDate.day && month == hijriDate.monthNumber && year == hijriDate.year
-                                                val isSelected = dayNum == selectedDay && month == selectedMonth && year == selectedYear
-
-                                                val eventsOnDay = monthEventsMap[dayNum] ?: emptyList()
-                                                val isKeyDate = eventsOnDay.isNotEmpty()
-
-                                                val isSelectedAnim by animateFloatAsState(
-                                                    targetValue = if (isSelected) 1f else 0f, 
-                                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f)
-                                                )
-                                                
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .pointerInput(month, year, dayNum) {
-                                                            detectTapGestures(
-                                                                onTap = {
-                                                                    selectedDay = dayNum
-                                                                    selectedMonth = month
-                                                                    selectedYear = year
-                                                                    if (showPopup) {
-                                                                        showPopup = false
-                                                                        timerJob?.cancel()
-                                                                    }
-                                                                },
-                                                                onLongPress = {
-                                                                    selectedDay = dayNum
-                                                                    selectedMonth = month
-                                                                    selectedYear = year
-                                                                    if (eventsOnDay.isNotEmpty()) {
-                                                                        timerJob?.cancel()
-                                                                        popupEvents = eventsOnDay
-                                                                        showPopup = true
-                                                                        timerJob = coroutineScope.launch {
-                                                                            delay(3500)
-                                                                            showPopup = false
-                                                                        }
-                                                                    }
-                                                                }
-                                                            )
-                                                        },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(cellHeight)
-                                                            .graphicsLayer {
-                                                                val scale = 1f + (isSelectedAnim * 0.05f)
-                                                                scaleX = scale
-                                                                scaleY = scale
-                                                            }
-                                                            .drawBehind {
-                                                                val outerRadius = (size.minDimension / 2f) - 1.dp.toPx()
-                                                                if (isKeyDate && !isSelected) {
-                                                                    drawCircle(
-                                                                        color = accentColor.copy(alpha = if (isDark) 0.35f else 0.25f),
-                                                                        radius = outerRadius,
-                                                                        style = Stroke(
-                                                                            width = 1.2.dp.toPx(),
-                                                                            pathEffect = PathEffect.dashPathEffect(
-                                                                                floatArrayOf(4.5.dp.toPx(), 3.5.dp.toPx()),
-                                                                                0f
-                                                                            )
-                                                                        )
-                                                                    )
-                                                                }
-                                                                
-                                                                // Draw Selected Background with animated opacity/scale
-                                                                if (isSelectedAnim > 0f) {
-                                                                    drawCircle(
-                                                                        color = selectedFillColor.copy(alpha = isSelectedAnim),
-                                                                        radius = outerRadius
-                                                                    )
-                                                                }
-                                                                
-                                                                // Draw Today indicator only if it's not fully selected
-                                                                if (isActualToday && isSelectedAnim < 1f) {
-                                                                    drawCircle(
-                                                                        color = accentColor.copy(alpha = 1f - isSelectedAnim),
-                                                                        radius = outerRadius,
-                                                                        style = Stroke(width = 1.5.dp.toPx())
-                                                                    )
-                                                                }
-                                                            },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.Center
-                                                    ) {
-                                                        Text(
-                                                            text = "$dayNum",
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            color = when {
-                                                                isSelected -> onSelectedTextColor
-                                                                isActualToday -> Color.semanticPrimaryText
-                                                                isKeyDate -> Color.semanticPrimaryText
-                                                                else -> if (isDark) Color.semanticSecondaryText else MaterialTheme.colorScheme.onSurface
-                                                            },
-                                                            fontWeight = if (isSelected || isActualToday || isKeyDate) FontWeight.Bold else FontWeight.Normal
-                                                        )
-
-                                                        if (isKeyDate) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .padding(top = 1.dp)
-                                                                    .size(3.5.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(
-                                                                        when {
-                                                                            isSelected -> onSelectedTextColor
-                                                                            else -> accentColor
-                                                                        }
-                                                                    )
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            Spacer(modifier = Modifier.weight(1f))
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .graphicsLayer {
+                                            scaleX = scaleLeft.value
+                                            scaleY = scaleLeft.value
                                         }
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = interactionSourceLeft,
+                                            indication = androidx.compose.material3.ripple(bounded = true, radius = 22.dp)
+                                        ) {
+                                            showPopup = false
+                                            timerJob?.cancel()
+                                            val targetPage = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(
+                                                    page = targetPage,
+                                                    animationSpec = tween(
+                                                        durationMillis = if (isReducedMotion) 100 else 320,
+                                                        easing = FastOutSlowInEasing
+                                                    )
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = stringResource(R.string.action_back),
+                                        tint = tintLeft,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
+                                val interactionSourceRight = remember { MutableInteractionSource() }
+                                val isPressedRight by interactionSourceRight.collectIsPressedAsState()
+                                val scaleRight = animateFloatAsState(
+                                    targetValue = if (isPressedRight && !isReducedMotion) 0.94f else 1f,
+                                    animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
+                                    label = "next_month_scale"
+                                )
+                                val tintRight by animateColorAsState(
+                                    targetValue = if (isPressedRight) accentTintColor else MaterialTheme.colorScheme.onSurface,
+                                    animationSpec = tween(150),
+                                    label = "next_month_tint"
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .graphicsLayer {
+                                            scaleX = scaleRight.value
+                                            scaleY = scaleRight.value
+                                        }
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = interactionSourceRight,
+                                            indication = androidx.compose.material3.ripple(bounded = true, radius = 22.dp)
+                                        ) {
+                                            showPopup = false
+                                            timerJob?.cancel()
+                                            val targetPage = (pagerState.currentPage + 1).coerceAtMost(CALENDAR_PAGER_COUNT - 1)
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(
+                                                    page = targetPage,
+                                                    animationSpec = tween(
+                                                        durationMillis = if (isReducedMotion) 100 else 320,
+                                                        easing = FastOutSlowInEasing
+                                                    )
+                                                )
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = stringResource(R.string.action_next),
+                                        tint = tintRight,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Gregorian span line with Today pill + chevron at trailing end when off-month
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(28.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            AnimatedContent(
+                                targetState = Pair(viewedMonth, viewedYear),
+                                transitionSpec = {
+                                    val dur = if (isReducedMotion) 100 else 200
+                                    fadeIn(tween(dur, easing = FastOutSlowInEasing)) togetherWith
+                                        fadeOut(tween(dur, easing = FastOutSlowInEasing))
+                                },
+                                label = "MonthSpanTransition",
+                                modifier = Modifier.weight(1f)
+                            ) { (month, year) ->
+                                val gregorianSpan = remember(year, month, hijriDate.method, hijriAdjustment) {
+                                    HijriCalc.getGregorianSpanForHijriMonth(year, month, hijriDate.method, hijriAdjustment)
+                                }
+                                Text(
+                                    text = gregorianSpan,
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 12.sp,
+                                    color = Color.semanticMutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("calendar_gregorian_span")
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = !isViewingCurrentMonth,
+                                enter = if (isReducedMotion) {
+                                    fadeIn(tween(100))
+                                } else {
+                                    fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 0.9f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+                                },
+                                exit = if (isReducedMotion) {
+                                    fadeOut(tween(100))
+                                } else {
+                                    fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                        scaleOut(targetScale = 0.9f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+                                }
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(onClick = navigateToToday)
+                                        .testTag("calendar_today_chip"),
+                                    shape = RoundedCornerShape(50),
+                                    color = accentTintColor.copy(alpha = if (isDark) 0.16f else 0.12f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Today",
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = accentTintColor,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ChevronRight,
+                                            contentDescription = null,
+                                            tint = accentTintColor,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
                         }
                     }
-                }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Weekday headers (uniform muted style — no Friday highlight)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        weekDays.forEach { dayOfWeek ->
+                            val shortLetter = remember(dayOfWeek) {
+                                dayOfWeek.getDisplayName(JavaTimeTextStyle.NARROW, Locale.ENGLISH)
+                            }
+                            val fullName = remember(dayOfWeek) {
+                                dayOfWeek.getDisplayName(JavaTimeTextStyle.FULL, Locale.ENGLISH)
+                            }
+                            Text(
+                                text = shortLetter,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.semanticMutedText,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentDescription = fullName },
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // HorizontalPager Month Grid (dynamic 5/6-row height, draw-phase overlays, staggered row settle)
+                    CalendarMonthPager(
+                        pagerState = pagerState,
+                        baseMonthIndex = baseMonthIndex,
+                        initialPage = CALENDAR_PAGER_CENTER,
+                        hijriToday = hijriDate,
+                        gregorianToday = islamicDateState.gregorianDate,
+                        hijriAdjustment = hijriAdjustment,
+                        selectedYear = selectedYear,
+                        selectedMonth = selectedMonth,
+                        selectedDay = selectedDay,
+                        isDark = isDark,
+                        isReducedMotion = isReducedMotion,
+                        firstDayOfWeek = firstDayOfWeek,
+                        onDayTap = { year, month, dayNum ->
+                            selectedDay = dayNum
+                            selectedMonth = month
+                            selectedYear = year
+                            if (showPopup) {
+                                showPopup = false
+                                timerJob?.cancel()
+                            }
+                            showDayDetailSheet = true
+                        },
+                        onDayLongPress = { year, month, dayNum, events ->
+                            selectedDay = dayNum
+                            selectedMonth = month
+                            selectedYear = year
+                            timerJob?.cancel()
+                            popupEvents = events
+                            showPopup = true
+                            timerJob = coroutineScope.launch {
+                                delay(3500)
+                                showPopup = false
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -769,6 +891,43 @@ fun CalendarScreen(
                 }
             }
         }
+    }
+
+    if (showDayDetailSheet) {
+        val selectedMonthNameEn = HijriCalc.getMonthNameEn(selectedMonth)
+        val eventsForSelected = HijriCalc.KEY_ISLAMIC_EVENTS.filter {
+            (it.hijriMonthNumber == selectedMonth || it.hijriMonthName.equals(selectedMonthNameEn, ignoreCase = true)) && it.hijriDay == selectedDay
+        }
+        CalendarDayDetailSheet(
+            hijriYear = selectedYear,
+            hijriMonth = selectedMonth,
+            hijriDay = selectedDay,
+            hijriToday = hijriDate,
+            islamicDateState = islamicDateState,
+            adjustmentDays = hijriAdjustment,
+            events = eventsForSelected,
+            hasSavedLocation = hasSavedLocation,
+            is24Hour = is24Hour,
+            getMaghribMillisForDate = getMaghribMillisForDate,
+            onDismiss = { showDayDetailSheet = false }
+        )
+    }
+
+    if (showAdjustSheet) {
+        CalendarAdjustmentSheet(
+            currentOffset = hijriAdjustment,
+            onSelectOffset = { newOffset ->
+                onUpdateHijriAdjustment(newOffset)
+            },
+            onDismiss = { showAdjustSheet = false }
+        )
+    }
+
+    if (showKeySheet) {
+        CalendarKeySheet(
+            isDark = isDark,
+            onDismiss = { showKeySheet = false }
+        )
     }
 }
 

@@ -3,7 +3,10 @@ package com.example.ui.screens
 import androidx.compose.ui.res.stringResource
 import com.example.R
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -150,6 +154,8 @@ fun NameOfAllahCard(
     borderStrokeColor: Color
 ) {
     val context = LocalContext.current
+    val activityOwner = LocalActivityResultRegistryOwner.current
+    val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.semanticControl
     val cardBorder = if (isDark) MaterialTheme.colorScheme.outline else borderStrokeColor
@@ -241,7 +247,25 @@ fun NameOfAllahCard(
                             putExtra(Intent.EXTRA_TITLE, item.nameTransliteration)
                         }
                         val shareIntent = Intent.createChooser(sendIntent, "Share Name of Allah")
-                        context.startActivity(shareIntent)
+                        val activity = context.findActivity()
+                            ?: (activityOwner as? Activity)
+                            ?: view.context.findActivity()
+                        try {
+                            when {
+                                activity != null && !activity.isFinishing && !activity.isDestroyed -> {
+                                    activity.startActivity(shareIntent)
+                                }
+                                activity == null -> {
+                                    val appContext = context.applicationContext ?: context
+                                    shareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    appContext.startActivity(shareIntent)
+                                }
+                            }
+                        } catch (_: ActivityNotFoundException) {
+                            // No compatible app available to handle the share intent.
+                        } catch (_: Exception) {
+                            // Prevent crash if the Activity or context becomes unavailable.
+                        }
                     },
                     modifier = Modifier
                         .size(36.dp)

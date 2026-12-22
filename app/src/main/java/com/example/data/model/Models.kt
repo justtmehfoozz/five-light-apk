@@ -205,12 +205,16 @@ data class IslamicDateState(
     val sunsetTimeFormatted: String = "",
     val isAfterMaghrib: Boolean = false,
     val method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+    val hijriAdjustment: Int = 0,
     val isSyncedWithInternet: Boolean = false,
     val isCachedOffline: Boolean = false,
     val lastSyncTimestampMillis: Long? = null,
     val sourceDescription: String = "",
     val moonPhase: MoonPhase = MoonPhase()
-)
+) {
+    val gregorianToday: java.time.LocalDate get() = gregorianDate
+    val hijriToday: HijriDate get() = hijriDate
+}
 
 @Immutable
 data class NaflPreferences(

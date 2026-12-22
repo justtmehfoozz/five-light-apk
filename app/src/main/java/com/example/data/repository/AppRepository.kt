@@ -107,6 +107,8 @@ class AppRepository(
     }
 
     private val savedCityName = prefs?.getString("selected_city_name", null)
+    private val _hasSavedLocation = MutableStateFlow(!savedCityName.isNullOrBlank())
+    val hasSavedLocation: StateFlow<Boolean> = _hasSavedLocation
     private val initialCity = PREDEFINED_CITIES.find { it.cityName == savedCityName } ?: PREDEFINED_CITIES[0]
     private val _selectedCity = MutableStateFlow(initialCity)
     val selectedCity: StateFlow<CityLocation> = _selectedCity
@@ -544,6 +546,7 @@ class AppRepository(
 
     fun setCity(city: CityLocation) {
         _selectedCity.value = city
+        _hasSavedLocation.value = true
         prefs?.edit()?.putString("selected_city_name", city.cityName)
             ?.putLong("preferences_updated_at", System.currentTimeMillis())?.apply()
         islamicDateRepository.updateLocation(city)
@@ -1408,6 +1411,7 @@ class AppRepository(
             if (cityName.isNotBlank()) {
                 PREDEFINED_CITIES.find { it.cityName.equals(cityName, ignoreCase = true) }?.let { city ->
                     _selectedCity.value = city
+                    _hasSavedLocation.value = true
                     editor?.putString("selected_city_name", city.cityName)
                     islamicDateRepository.updateLocation(city)
                 }

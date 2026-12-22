@@ -107,6 +107,11 @@ data class FeaturedCandidate(
 fun ExploreScreen(
     hijriDate: HijriDate,
     islamicDateState: IslamicDateState? = null,
+    hijriAdjustment: Int = 0,
+    onUpdateHijriAdjustment: (Int) -> Unit = {},
+    hasSavedLocation: Boolean = true,
+    is24Hour: Boolean = false,
+    getMaghribMillisForDate: (java.time.LocalDate) -> Long? = { null },
     activeSubRoute: String = "main",
     onSubRouteChange: (String) -> Unit = {},
     targetDuaCategory: String? = null,
@@ -204,11 +209,17 @@ fun ExploreScreen(
                             modifier = Modifier.padding(start = 8.dp)
                         )
                     }
-                    if (islamicDateState != null) {
-                        CalendarScreen(hijriDate = hijriDate, islamicDateState = islamicDateState)
-                    } else {
-                        CalendarScreen(hijriDate = hijriDate)
-                    }
+                    CalendarScreen(
+                        hijriDate = hijriDate,
+                        islamicDateState = islamicDateState ?: remember(hijriDate) {
+                            com.example.data.repository.IslamicDateRepository.getInstance().getCurrentIslamicDateState()
+                        },
+                        hijriAdjustment = hijriAdjustment,
+                        onUpdateHijriAdjustment = onUpdateHijriAdjustment,
+                        hasSavedLocation = hasSavedLocation,
+                        is24Hour = is24Hour,
+                        getMaghribMillisForDate = getMaghribMillisForDate
+                    )
                 }
             }
         }

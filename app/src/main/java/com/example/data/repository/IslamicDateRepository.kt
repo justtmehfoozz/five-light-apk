@@ -210,6 +210,18 @@ class IslamicDateRepository(
         return prayerTimes.find { it.name == PrayerName.MAGHRIB }?.timeMillis
     }
 
+    /**
+     * Returns Maghrib epoch millis for the given civil LocalDate at the saved location and timezone.
+     */
+    fun getMaghribMillisForDate(localDate: LocalDate): Long? {
+        val tz = getTimeZone()
+        val zoneId = try { tz.toZoneId() } catch (_: Exception) { ZoneId.systemDefault() }
+        val noonMillis = localDate.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        return getCurrentSunset(noonMillis)
+    }
+
+    fun getCustomOffset(): Int = currentCustomOffset
+
     fun isAfterMaghrib(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val sunset = getCurrentSunset(nowMillis)
         return if (sunset != null && sunset > 0) {
@@ -279,14 +291,21 @@ class IslamicDateRepository(
         )
 
         val targetDate = if (afterMaghrib) localDate.plusDays(1) else localDate
-        val cacheRecord = HijriCalc.getCacheRecord(context, targetDate, currentHijriMethod)
+        val adjustedCacheDate = targetDate.plusDays(currentCustomOffset.toLong())
+        val cacheRecord = HijriCalc.getCacheRecord(context, adjustedCacheDate, currentHijriMethod)
             ?: HijriCalc.getLatestCacheRecord(context, currentHijriMethod)
 
-        val sourceDesc = when (currentHijriMethod) {
+        val baseDesc = when (currentHijriMethod) {
             HijriDateMethod.REGIONAL_INDIA -> "Regional Hilal Moon-Sighting (India & South Asia)"
             HijriDateMethod.SAUDI_UMM_AL_QURA -> "Saudi Arabia Umm al-Qura Astronomical System"
             HijriDateMethod.GLOBAL_ASTRONOMICAL -> "Global Astronomical Calculation"
             HijriDateMethod.CUSTOM_OFFSET -> "Custom Adjusted (${currentCustomOffset} days)"
+        }
+        val adjLabel = HijriCalc.formatAdjustmentLabel(currentCustomOffset)
+        val sourceDesc = if (adjLabel != null && currentHijriMethod != HijriDateMethod.CUSTOM_OFFSET) {
+            "$baseDesc ($adjLabel)"
+        } else {
+            baseDesc
         }
 
         val hijriFormatted = HijriCalc.formatHijriString(hijriDate)
@@ -304,6 +323,7 @@ class IslamicDateRepository(
             sunsetTimeFormatted = sunsetFormatted,
             isAfterMaghrib = afterMaghrib,
             method = currentHijriMethod,
+            hijriAdjustment = currentCustomOffset,
             isSyncedWithInternet = hijriDate.isSyncedWithInternet,
             isCachedOffline = cacheRecord != null,
             lastSyncTimestampMillis = cacheRecord?.syncTimestampMillis,
@@ -417,10 +437,10 @@ class IslamicDateRepository(
     }
 
     /**
-     * Lightweight boundary scheduler:
-     * - Schedules an exact single-shot timer for the next relevant boundary (sunset or midnight).
-     * - Includes a small 1-minute fallback safety tick in case of system clock adjustments.
-     * - Never polls every second and runs all computations off the main thread.
+     * Single-shot boundary scheduler:
+     * - Computes next boundary = earlier of next local civil midnight and next Maghrib.
+     * - Delays until that exact boundary (+500ms cushion) with no periodic polling.
+     * - Clock/timezone jumps, location changes, and app resume immediately reschedule.
      */
     private fun scheduleNextBoundary(nowMillis: Long = System.currentTimeMillis()) {
         boundaryJob?.cancel()
@@ -429,9 +449,7 @@ class IslamicDateRepository(
             val delayUntilBoundary = (nextBoundary - nowMillis + 500L).coerceAtLeast(1000L)
             Log.d(TAG, "Next date boundary scheduled in ${delayUntilBoundary / 1000}s (at $nextBoundary)")
 
-            // Wait until next boundary or at most 60 seconds (for background clock resilience)
-            val sleepDuration = delayUntilBoundary.coerceAtMost(60000L)
-            delay(sleepDuration)
+            delay(delayUntilBoundary)
 
             if (isActive) {
                 val currentNow = System.currentTimeMillis()
@@ -440,7 +458,6 @@ class IslamicDateRepository(
                     Log.d(TAG, "Boundary crossed! New state published: Hijri ${newState.hijriDate.day} ${newState.hijriDate.monthName} (isAfterMaghrib=${newState.isAfterMaghrib})")
                     _islamicDateState.value = newState
                 }
-                // Reschedule for next boundary
                 scheduleNextBoundary(currentNow)
             }
         }

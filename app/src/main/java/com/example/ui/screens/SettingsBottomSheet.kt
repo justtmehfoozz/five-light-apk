@@ -273,6 +273,8 @@ fun SettingsBottomSheet(
                             selectedCalcMethod = selectedCalcMethod,
                             selectedMadhab = selectedMadhab,
                             selectedHijriMethod = selectedHijriMethod,
+                            customHijriOffset = customHijriOffset,
+                            onUpdateCustomHijriOffset = onUpdateCustomHijriOffset,
                             selectedTimeFormat = selectedTimeFormat,
                             onSelectTimeFormat = onSelectTimeFormat,
                             selectedTasbeehSound = selectedTasbeehSound,
@@ -617,6 +619,36 @@ fun SettingsBottomSheet(
                                                 text = method.description,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color.semanticSurfaceElevated),
+                                        border = BorderStroke(1.dp, Color.semanticBorder)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "Hijri date adjustment",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Match local moon sighting by shifting calculated dates.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            com.example.ui.components.HijriAdjustmentSegmentedControl(
+                                                selectedOffset = customHijriOffset,
+                                                onSelectOffset = onUpdateCustomHijriOffset,
+                                                testTagPrefix = "settings_sub_hijri_adjust"
                                             )
                                         }
                                     }
@@ -969,6 +1001,8 @@ fun MainPreferencesView(
     selectedCalcMethod: CalcMethod,
     selectedMadhab: Madhab,
     selectedHijriMethod: com.example.data.model.HijriDateMethod = com.example.data.model.HijriDateMethod.REGIONAL_INDIA,
+    customHijriOffset: Int = 0,
+    onUpdateCustomHijriOffset: (Int) -> Unit = {},
     selectedTimeFormat: TimeFormat,
     onSelectTimeFormat: (TimeFormat) -> Unit,
     selectedTasbeehSound: TasbeehSound,
@@ -1175,6 +1209,26 @@ fun MainPreferencesView(
                         onClick = { onNavigateTo(PreferencesSubScreen.HIJRI_METHOD) },
                         testTag = "pref_row_hijri_method"
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("pref_row_hijri_adjustment"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Hijri date adjustment",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        com.example.ui.components.HijriAdjustmentSegmentedControl(
+                            selectedOffset = customHijriOffset,
+                            onSelectOffset = onUpdateCustomHijriOffset,
+                            testTagPrefix = "settings_hijri_adjust"
+                        )
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     GroupedMenuRow(
                         label = "Nafl Prayers",

@@ -380,9 +380,10 @@ object HijriCalc {
             currentLocalDate
         }
 
-        // 4. Method-specific base mapping
+        // 4. Method-specific base mapping with consistent adjustmentDays
+        val adjustedTargetForCache = targetDateForHijri.plusDays(customOffsetDays.toLong())
         var isSynced = false
-        val cachedExact = getCacheRecord(context, targetDateForHijri, method)
+        val cachedExact = getCacheRecord(context, adjustedTargetForCache, method)
         val (hDay, hMonth, hYear) = if (cachedExact != null) {
             isSynced = true
             Triple(cachedExact.day, cachedExact.monthNumber, cachedExact.year)
@@ -390,9 +391,9 @@ object HijriCalc {
             val latestCached = getLatestCacheRecord(context, method)
             if (latestCached != null) {
                 isSynced = true
-                reconstructFromCachedRecord(latestCached, targetDateForHijri)
+                reconstructFromCachedRecord(latestCached, adjustedTargetForCache)
             } else {
-                computeCalibratedHijri(targetDateForHijri, method, customOffsetDays)
+                gregorianToHijri(targetDateForHijri, method, customOffsetDays)
             }
         }
 
@@ -440,19 +441,28 @@ object HijriCalc {
     }
 
     /**
-     * Calibrated fallback calculation based on regional convention.
+     * Base day shift applied to Gregorian date before querying HijrahChronology (Umm al-Qura table).
+     * For REGIONAL_INDIA, local sighting trails Umm al-Qura by 1 Gregorian day (so G - 1 is mapped).
      */
-    private fun computeCalibratedHijri(
+    fun methodBaseOffsetDays(method: HijriDateMethod): Int = when (method) {
+        HijriDateMethod.REGIONAL_INDIA -> -1
+        HijriDateMethod.SAUDI_UMM_AL_QURA -> 0
+        HijriDateMethod.GLOBAL_ASTRONOMICAL -> 0
+        HijriDateMethod.CUSTOM_OFFSET -> 0
+    }
+
+    /**
+     * Canonical pure-JVM conversion from paired daytime Gregorian date G to Hijri (day, month, year).
+     * Semantics: displayed Hijri date = calculated Hijri date of (G + adjustmentDays),
+     * with the selected method's base offset included.
+     */
+    fun gregorianToHijri(
         date: LocalDate,
-        method: HijriDateMethod,
-        customOffsetDays: Int
+        method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+        adjustmentDays: Int = 0
     ): Triple<Int, Int, Int> {
-        val adjustedDate = when (method) {
-            HijriDateMethod.REGIONAL_INDIA -> date.minusDays(1).plusDays(customOffsetDays.toLong())
-            HijriDateMethod.SAUDI_UMM_AL_QURA -> date.plusDays(customOffsetDays.toLong())
-            HijriDateMethod.GLOBAL_ASTRONOMICAL -> date.plusDays(customOffsetDays.toLong())
-            HijriDateMethod.CUSTOM_OFFSET -> date.plusDays(customOffsetDays.toLong())
-        }
+        val effectiveOffset = methodBaseOffsetDays(method) + adjustmentDays
+        val adjustedDate = date.plusDays(effectiveOffset.toLong())
 
         val hDate = try {
             HijrahDate.from(adjustedDate)
@@ -465,6 +475,35 @@ object HijriCalc {
         val d = hDate.get(ChronoField.DAY_OF_MONTH)
         return Triple(d, m, y)
     }
+
+    /**
+     * Canonical pure-JVM inverse conversion from a Hijri date (year, month, day) to its paired
+     * daytime Gregorian date G (the civil date whose Fajr-to-Maghrib belongs to Hijri day N;
+     * Hijri day N begins at Maghrib on G - 1 and ends at Maghrib on G).
+     */
+    fun hijriToGregorian(
+        year: Int,
+        monthNumber: Int,
+        day: Int,
+        method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+        adjustmentDays: Int = 0
+    ): LocalDate {
+        val clampedMonth = monthNumber.coerceIn(1, 12)
+        val maxDay = getDaysInMonth(year, clampedMonth, method, adjustmentDays)
+        val clampedDay = day.coerceIn(1, maxDay)
+        val baseGregorian = LocalDate.from(HijrahChronology.INSTANCE.date(year, clampedMonth, clampedDay))
+        val effectiveOffset = methodBaseOffsetDays(method) + adjustmentDays
+        return baseGregorian.minusDays(effectiveOffset.toLong())
+    }
+
+    /**
+     * Calibrated fallback calculation based on regional convention.
+     */
+    private fun computeCalibratedHijri(
+        date: LocalDate,
+        method: HijriDateMethod,
+        customOffsetDays: Int
+    ): Triple<Int, Int, Int> = gregorianToHijri(date, method, customOffsetDays)
 
     /**
      * Synchronizes base mapping with external API (AlAdhan) when internet is available.
@@ -584,24 +623,85 @@ object HijriCalc {
         }
     }
 
-    fun getDaysInMonth(year: Int, monthNumber: Int, method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA): Int {
+    fun getDaysInMonth(
+        year: Int,
+        monthNumber: Int,
+        method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+        adjustmentDays: Int = 0
+    ): Int {
         return try {
             val clampedMonth = monthNumber.coerceIn(1, 12)
+            // Shifting all dates by a constant integer preserves exact Hijri month length (29 or 30).
             HijrahChronology.INSTANCE.date(year, clampedMonth, 1).lengthOfMonth()
         } catch (e: Exception) {
             if (monthNumber % 2 == 1) 30 else 29
         }
     }
 
-    fun getStartWeekday(year: Int, monthNumber: Int, method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA): Int {
+    /**
+     * Column index (Sun=0 .. Sat=6) of day 1 of the Hijri month, derived directly from the
+     * DayOfWeek of the paired daytime Gregorian date G (respecting method and adjustmentDays).
+     */
+    fun getStartWeekday(
+        year: Int,
+        monthNumber: Int,
+        method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+        adjustmentDays: Int = 0
+    ): Int {
         return try {
-            val clampedMonth = monthNumber.coerceIn(1, 12)
-            val hDate = HijrahChronology.INSTANCE.date(year, clampedMonth, 1)
-            val gDate = LocalDate.from(hDate)
+            val gDate = hijriToGregorian(year, monthNumber, 1, method, adjustmentDays)
             gDate.dayOfWeek.value % 7
         } catch (e: Exception) {
             0
         }
+    }
+
+    fun getGregorianSpanForHijriMonth(
+        year: Int,
+        monthNumber: Int,
+        method: HijriDateMethod = HijriDateMethod.REGIONAL_INDIA,
+        adjustmentDays: Int = 0
+    ): String {
+        val daysInMonth = getDaysInMonth(year, monthNumber, method, adjustmentDays)
+        val firstDay = hijriToGregorian(year, monthNumber, 1, method, adjustmentDays)
+        val lastDay = hijriToGregorian(year, monthNumber, daysInMonth, method, adjustmentDays)
+        val fmt = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
+        return if (firstDay.year == lastDay.year && firstDay.month == lastDay.month) {
+            firstDay.format(fmt)
+        } else {
+            "${firstDay.format(fmt)} \u2013 ${lastDay.format(fmt)}"
+        }
+    }
+
+    fun formatAdjustmentLabel(adjustmentDays: Int): String? = when {
+        adjustmentDays < 0 -> "Adjusted \u2212${-adjustmentDays} ${if (adjustmentDays == -1) "day" else "days"}"
+        adjustmentDays > 0 -> "Adjusted +$adjustmentDays ${if (adjustmentDays == 1) "day" else "days"}"
+        else -> null
+    }
+
+    fun formatRelativeDayLabel(
+        targetYear: Int,
+        targetMonth: Int,
+        targetDay: Int,
+        hijriToday: HijriDate,
+        method: HijriDateMethod = hijriToday.method,
+        adjustmentDays: Int = 0
+    ): String {
+        val todayG = hijriToGregorian(hijriToday.year, hijriToday.monthNumber, hijriToday.day, method, adjustmentDays)
+        val targetG = hijriToGregorian(targetYear, targetMonth, targetDay, method, adjustmentDays)
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(todayG, targetG).toInt()
+        return when {
+            diff == 0 -> "Today"
+            diff == 1 -> "Tomorrow"
+            diff > 1 -> "In $diff days"
+            diff == -1 -> "1 day ago"
+            else -> "${-diff} days ago"
+        }
+    }
+
+    fun formatAfterMaghribNote(hijriDate: HijriDate, gregorianDate: LocalDate): String {
+        val dayMon = gregorianDate.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+        return "After Maghrib: Hijri date has moved to ${hijriDate.day} ${hijriDate.monthName}; Gregorian is still $dayMon."
     }
 
     fun getMonthNameEn(monthNumber: Int): String {
@@ -624,10 +724,18 @@ object HijriCalc {
         currentHijriDate: HijriDate? = null,
         fromDate: Date = Date(),
         timeZone: TimeZone = TimeZone.getDefault(),
-        maghribTimeMillis: Long? = null
+        maghribTimeMillis: Long? = null,
+        method: HijriDateMethod = currentHijriDate?.method ?: HijriDateMethod.REGIONAL_INDIA,
+        customOffsetDays: Int = 0
     ): Map<String, Int> {
         val result = mutableMapOf<String, Int>()
-        val currentHDate = currentHijriDate ?: getHijriDate(fromDate.time, timeZone, maghribTimeMillis = maghribTimeMillis)
+        val currentHDate = currentHijriDate ?: getHijriDate(
+            timestampMillis = fromDate.time,
+            timeZone = timeZone,
+            maghribTimeMillis = maghribTimeMillis,
+            method = method,
+            customOffsetDays = customOffsetDays
+        )
 
         for (event in KEY_ISLAMIC_EVENTS) {
             val matchesMonth = event.hijriMonthNumber == currentHDate.monthNumber ||
@@ -637,21 +745,17 @@ object HijriCalc {
             }
         }
 
-        val zoneId = try { timeZone.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
-        var checkLocalDate = Instant.ofEpochMilli(fromDate.time).atZone(zoneId).toLocalDate()
-        if (currentHDate.isAfterMaghrib) {
-            checkLocalDate = checkLocalDate.plusDays(1)
-        }
+        val checkLocalDate = hijriToGregorian(
+            year = currentHDate.year,
+            monthNumber = currentHDate.monthNumber,
+            day = currentHDate.day,
+            method = method,
+            adjustmentDays = customOffsetDays
+        )
 
         for (offset in 1..355) {
             val testDate = checkLocalDate.plusDays(offset.toLong())
-            val hDate = try {
-                HijrahDate.from(testDate)
-            } catch (e: Exception) {
-                HijrahChronology.INSTANCE.date(testDate)
-            }
-            val hMonth = hDate.get(ChronoField.MONTH_OF_YEAR)
-            val hDay = hDate.get(ChronoField.DAY_OF_MONTH)
+            val (hDay, hMonth, _) = gregorianToHijri(testDate, method, customOffsetDays)
             val monthName = MONTH_NAMES_EN[(hMonth - 1).coerceIn(0, 11)]
 
             for (event in KEY_ISLAMIC_EVENTS) {
