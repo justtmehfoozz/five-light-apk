@@ -54,7 +54,7 @@ fun FiveLightEdgeVignette(
     val calculatedBottomHeight = bottomHeight ?: (bottomInset + 96.dp).coerceIn(120.dp, 160.dp)
 
     // Subtle edge opacity tuned for dark and light modes
-    val topEdgeAlpha = topEdgeAlphaOverride ?: if (isDark) 0.72f else 0.66f
+    val topEdgeAlpha = topEdgeAlphaOverride ?: if (isDark) 0.84f else 0.66f
     val bottomEdgeAlpha = bottomEdgeAlphaOverride ?: if (isDark) 0.76f else 0.70f
 
     // Smooth multi-stop non-linear easing for natural falloff without harsh banding
