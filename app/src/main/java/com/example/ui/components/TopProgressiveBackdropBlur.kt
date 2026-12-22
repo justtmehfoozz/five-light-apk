@@ -54,16 +54,16 @@ private data class BlurLevelSpec(
 
 /**
  * Four overlapping native Gaussian blur levels blended back-to-front over the sharp scrolling
- * content. Adjacent levels overlap broadly (~36-40% of the transition each) and feather with
- * C2-continuous quintic smootherstep so effective blur radius drops monotonically and smoothly
- * from `maxBlurRadius` near the fixed header down to `0dp` with zero double-image ghosting or
- * visible horizontal boundaries.
+ * content, tuned to match an iOS-like cubic (`d^3`) scroll-edge progression:
+ * - Upper/sharp side (`p = 0.70..1.00`): stays crisp to barely perceptible (`0 -> ~0.6dp`).
+ * - Middle (`p = 0.35..0.65`): gentle, soft blur (`~0.8 -> ~3.5dp`) instead of saturating early.
+ * - Approaching header (`p = 0.00..0.30`): ramps progressively to full preserved `maxBlurRadius`.
  */
 private val TOP_BLUR_LEVELS = listOf(
-    BlurLevelSpec(radiusFraction = 1.5f / 18f, fadeStart = 0.60f, fadeEnd = 1.00f),
-    BlurLevelSpec(radiusFraction = 4.0f / 18f, fadeStart = 0.38f, fadeEnd = 0.78f),
-    BlurLevelSpec(radiusFraction = 8.5f / 18f, fadeStart = 0.18f, fadeEnd = 0.56f),
-    BlurLevelSpec(radiusFraction = 1.0f, fadeStart = 0.00f, fadeEnd = 0.36f)
+    BlurLevelSpec(radiusFraction = 1.0f / 18f, fadeStart = 0.45f, fadeEnd = 0.96f),
+    BlurLevelSpec(radiusFraction = 3.0f / 18f, fadeStart = 0.24f, fadeEnd = 0.70f),
+    BlurLevelSpec(radiusFraction = 7.5f / 18f, fadeStart = 0.08f, fadeEnd = 0.46f),
+    BlurLevelSpec(radiusFraction = 1.0f,       fadeStart = 0.00f, fadeEnd = 0.28f)
 )
 
 private fun topSmootherStep(fraction: Float): Float {
@@ -72,10 +72,16 @@ private fun topSmootherStep(fraction: Float): Float {
 }
 
 /**
+ * Exponent shaping each level's smootherstep fade so onset from the sharp end stays ultra-gentle
+ * while keeping zero slope at both ends (`pow(1 - smootherStep(u), 1.35)`).
+ */
+private const val TOP_LEVEL_EASE_POWER = 1.35f
+
+/**
  * Builds a C2-continuous vertical alpha mask mapped explicitly to `[0f, totalHeightPx]`:
  * - `[0, anchorHeightPx]`: fully opaque (`alpha = 1f`) behind the status bar and fixed header.
  * - `[anchorHeightPx + fadeStart * transitionHeightPx, anchorHeightPx + fadeEnd * transitionHeightPx]`:
- *   smooth quintic transition from `1f` down to `0f`.
+ *   smooth ease-in quintic transition from `1f` down to `0f`.
  * - Beyond `fadeEnd`: completely transparent (`alpha = 0f`), leaving underlying pixels untouched.
  */
 private fun buildTopLevelAlphaMask(
@@ -84,7 +90,7 @@ private fun buildTopLevelAlphaMask(
     totalHeightPx: Float,
     fadeStartFraction: Float,
     fadeEndFraction: Float,
-    steps: Int = 12
+    steps: Int = 14
 ): Brush {
     val safeTotal = totalHeightPx.coerceAtLeast(1f)
     val startY = (anchorHeightPx + transitionHeightPx * fadeStartFraction).coerceIn(0f, safeTotal)
@@ -102,7 +108,8 @@ private fun buildTopLevelAlphaMask(
         for (i in 0..steps) {
             val u = i.toFloat() / steps.toFloat()
             val pos = startStop + (endStop - startStop) * u
-            val alpha = 1f - topSmootherStep(u)
+            val baseAlpha = (1f - topSmootherStep(u)).coerceIn(0f, 1f)
+            val alpha = Math.pow(baseAlpha.toDouble(), TOP_LEVEL_EASE_POWER.toDouble()).toFloat()
             stops.add(pos to Color.White.copy(alpha = alpha.coerceIn(0f, 1f)))
         }
     } else {
