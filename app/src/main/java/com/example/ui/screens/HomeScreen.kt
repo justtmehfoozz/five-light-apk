@@ -530,6 +530,7 @@ fun HomeScreen(
     todayDateString: String = "",
     onClosePrayerMode: () -> Unit = {},
     onNavigateToQuranSurahVerse: (Int, Int) -> Unit = { _, _ -> },
+    onSelectRecentQuranLocation: (Int, Int) -> Unit = { s, v -> onNavigateToQuranSurahVerse(s, v) },
     onTogglePrayer: (PrayerName) -> Unit,
     onSetPrayerStatus: (PrayerName, com.example.data.model.PrayerStatus) -> Unit = { _, _ -> },
     onSetPrayerStatusWithDate: (PrayerName, String, com.example.data.model.PrayerStatus) -> Unit = { _, _, _ -> },
@@ -594,19 +595,8 @@ fun HomeScreen(
         }
     )
 
-    // DEDUPLICATION 1: Filter Recently Read to exclude the primary location shown in Continue Reading
-    val filteredRecentlyRead = remember(recentlyReadList, lastReadPosition) {
-        if (lastReadPosition != null) {
-            recentlyReadList.filterNot {
-                it.surahNumber == lastReadPosition.surahNumber && it.verseNumber == lastReadPosition.verseNumber
-            }
-        } else {
-            recentlyReadList
-        }
-    }
-
-    // DEDUPLICATION 2: Ensure Next Opportunity does not duplicate active Right Now item or Prayer Prep
-    val showNextOpportunity = remember(contextState.nextOpportunity, rightNowItem, contextState.prayerPrep) {
+    // Deduplicate Next Opportunity against active Right Now item
+    val showNextOpportunity = remember(contextState.nextOpportunity, rightNowItem) {
         val nextOpp = contextState.nextOpportunity ?: return@remember null
         if (rightNowItem != null && (
             nextOpp.title.equals(rightNowItem.title, ignoreCase = true) ||
@@ -804,41 +794,24 @@ fun HomeScreen(
         // 5. REORDERABLE HOME FEATURES & NAFL PRAYERS
         homeFeaturesPreferences.featureOrder.forEach { featureKey ->
             when (featureKey.uppercase()) {
-                "PRAYER_PREP" -> {
-                    if (homeFeaturesPreferences.prayerPrepEnabled) {
-                        val candidateNextPrayer = if (nextPrayer != null && nextPrayer.name != PrayerName.SUNRISE) nextPrayer else prayerTimes.find { it.isNext && it.name != PrayerName.SUNRISE }
-                        if (contextState.prayerPrep != null || candidateNextPrayer != null) {
-                            val cIdx = cardIndex++
-                            item(key = "feature_prayer_prep") {
-                                StaggeredCardEntrance(index = cIdx) {
-                                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                                        com.example.ui.components.PrayerPrepCard(
-                                            prep = contextState.prayerPrep,
-                                            nextPrayer = candidateNextPrayer,
-                                            onQiblaClick = { onQuickAccessNavigate(NavItem.QIBLA) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 "CONTINUE_READING" -> {
-                    if (lastReadPosition != null && homeFeaturesPreferences.continueReadingEnabled) {
+                    if (homeFeaturesPreferences.continueReadingEnabled) {
                         val cIdx = cardIndex++
-                        item(key = "feature_continue_reading") {
+                        item(key = "feature_continue_quran") {
                             StaggeredCardEntrance(index = cIdx) {
-                                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                                    com.example.ui.components.ContinueReadingCard(
-                                        lastRead = lastReadPosition,
-                                        onContinueClick = {
-                                            onNavigateToQuranSurahVerse(
-                                                lastReadPosition.surahNumber,
-                                                lastReadPosition.verseNumber
-                                            )
-                                        }
-                                    )
-                                }
+                                com.example.ui.components.ContinueQuranSection(
+                                    lastRead = lastReadPosition,
+                                    recentlyReadList = recentlyReadList,
+                                    onContinueClick = { surahNum, verseNum ->
+                                        onNavigateToQuranSurahVerse(surahNum, verseNum)
+                                    },
+                                    onSelectRecentItem = { surahNum, verseNum ->
+                                        onSelectRecentQuranLocation(surahNum, verseNum)
+                                    },
+                                    onStartReadingClick = {
+                                        onQuickAccessNavigate(NavItem.QURAN)
+                                    }
+                                )
                             }
                         }
                     }
@@ -883,21 +856,6 @@ fun HomeScreen(
                                         }
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-                "RECENTLY_READ" -> {
-                    if (filteredRecentlyRead.isNotEmpty() && homeFeaturesPreferences.recentlyReadEnabled) {
-                        val cIdx = cardIndex++
-                        item(key = "feature_recently_read") {
-                            StaggeredCardEntrance(index = cIdx) {
-                                com.example.ui.components.RecentlyReadSection(
-                                    recentlyReadList = filteredRecentlyRead,
-                                    onSelectReadItem = { surah, verseIdx ->
-                                        onNavigateToQuranSurahVerse(surah, verseIdx + 1)
-                                    }
-                                )
                             }
                         }
                     }

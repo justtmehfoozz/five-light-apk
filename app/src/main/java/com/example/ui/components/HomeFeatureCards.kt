@@ -98,11 +98,14 @@ import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
@@ -134,6 +137,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -141,11 +145,11 @@ import com.example.data.model.CalendarEventMoment
 import com.example.data.model.FiveLightMoment
 import com.example.data.model.NextOpportunityItem
 import com.example.data.model.PrayerItem
-import com.example.data.model.PrayerPrepItem
 import com.example.data.model.QuranLastRead
 import com.example.data.model.TonightSummary
 import com.example.data.model.WeeklyWorshipOverview
 import com.example.data.util.DailyContentProvider
+import com.example.data.util.QuranData
 import com.example.ui.theme.AmiriFont
 import com.example.ui.theme.ArabicText
 import com.example.ui.theme.SerifHeaderFont
@@ -153,427 +157,345 @@ import com.example.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.delay
 
 @Composable
-fun ContinueReadingCard(
-    lastRead: QuranLastRead,
-    onContinueClick: () -> Unit,
+fun ContinueQuranSection(
+    lastRead: QuranLastRead?,
+    recentlyReadList: List<QuranLastRead>,
+    onContinueClick: (surahNumber: Int, verseNumber: Int) -> Unit,
+    onSelectRecentItem: (surahNumber: Int, verseNumber: Int) -> Unit,
+    onStartReadingClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-    val progress = (lastRead.surahNumber.toFloat() / 114f).coerceIn(0f, 1f)
+    val accentColor = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary
+    val pillBg = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary
+    val pillContent = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary
+    val iconContainerBg = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primaryContainer
+    val iconTint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimaryContainer
 
-    Card(
-        onClick = onContinueClick,
+    // Validate the saved reading position against the canonical Quran directory.
+    val validLastRead = remember(lastRead) {
+        if (lastRead == null) return@remember null
+        val resolved = QuranData.resolveValidReadingPosition(lastRead.surahNumber, lastRead.verseNumber)
+            ?: return@remember null
+        val (surah, safeVerse) = resolved
+        val progress = QuranData.calculateReadingProgress(surah.number, safeVerse)
+        Triple(surah, safeVerse, progress)
+    }
+
+    // Validate, deduplicate by unique Surah, and cap recently accessed Surahs at 5 entries (newest first).
+    val validRecentChips = remember(recentlyReadList) {
+        val seen = mutableSetOf<Int>()
+        val result = mutableListOf<Triple<Int, String, Int>>()
+        for (item in recentlyReadList) {
+            val resolved = QuranData.resolveValidReadingPosition(item.surahNumber, item.verseNumber)
+                ?: continue
+            val (surah, safeVerse) = resolved
+            if (seen.add(surah.number)) {
+                result.add(Triple(surah.number, surah.nameEnglish, safeVerse))
+                if (result.size >= 5) break
+            }
+        }
+        result
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("continue_reading_card"),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            .testTag("continue_quran_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-            ) {
-                val isNarrow = maxWidth < 380.dp
-                if (isNarrow) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
+        // Unified Section Heading
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.AutoStories,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "Continue Quran",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        // Primary Resume Card (or clean Start Reading Quran state)
+        Card(
+            onClick = {
+                if (validLastRead != null) {
+                    onContinueClick(validLastRead.first.number, validLastRead.second)
+                } else {
+                    onStartReadingClick()
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag(if (validLastRead != null) "continue_reading_card" else "start_reading_quran_card"),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp)
+                ) {
+                    val isNarrow = maxWidth < 340.dp
+                    val primaryTitle = validLastRead?.first?.nameEnglish ?: "Start Reading Quran"
+                    val primarySubtitle = if (validLastRead != null) {
+                        "Ayah ${validLastRead.second}"
+                    } else {
+                        "Open the Quran to begin reading"
+                    }
+                    val actionLabel = if (validLastRead != null) "Continue Reading" else "Start Reading"
+                    val onAction: () -> Unit = {
+                        if (validLastRead != null) {
+                            onContinueClick(validLastRead.first.number, validLastRead.second)
+                        } else {
+                            onStartReadingClick()
+                        }
+                    }
+
+                    if (isNarrow) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoStories,
-                                    contentDescription = "Continue Reading",
-                                    tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(iconContainerBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoStories,
+                                        contentDescription = actionLabel,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = primaryTitle,
+                                        fontFamily = SerifHeaderFont,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = primarySubtitle,
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
-                            Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.home_feature_continue_reading),
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                                    letterSpacing = 0.5.sp
-                                )
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = "${lastRead.surahNameEnglish} • Verse ${lastRead.verseNumber}",
-                                    fontFamily = SerifHeaderFont,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Surface(
+                                    onClick = onAction,
+                                    shape = CircleShape,
+                                    color = pillBg,
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = actionLabel,
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = pillContent
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            tint = pillContent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
+                    } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(iconContainerBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoStories,
+                                        contentDescription = actionLabel,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(14.dp))
+
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Text(
+                                        text = primaryTitle,
+                                        fontFamily = SerifHeaderFont,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = primarySubtitle,
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
                             Surface(
-                                onClick = onContinueClick,
+                                onClick = onAction,
                                 shape = CircleShape,
-                                color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary
+                                color = pillBg,
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Continue",
+                                        text = actionLabel,
                                         fontFamily = SpaceGrotesk,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary
+                                        color = pillContent,
+                                        maxLines = 1
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                         contentDescription = null,
-                                        tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary,
+                                        tint = pillContent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
                         }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                }
+
+                // Subtle Ayah-based Quran reading progress sliver (only when reliable data exists)
+                val progress = validLastRead?.third
+                if (progress != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .height(2.5.dp)
+                                .background(accentColor.copy(alpha = 0.65f))
+                        )
+                    }
+                }
+            }
+        }
+
+        // Compact Recently Accessed Location Chips (secondary row below primary card)
+        if (validRecentChips.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp)
+            ) {
+                items(
+                    items = validRecentChips,
+                    key = { it.first }
+                ) { (surahNum, surahName, verseNum) ->
+                    Surface(
+                        onClick = { onSelectRecentItem(surahNum, verseNum) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("recent_read_chip_${surahNum}_${verseNum}")
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoStories,
-                                    contentDescription = "Continue Reading",
-                                    tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f, fill = false)) {
                                 Text(
-                                    text = stringResource(R.string.home_feature_continue_reading),
+                                    text = "$surahNum",
                                     fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                                    letterSpacing = 0.5.sp
-                                )
-
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = "${lastRead.surahNameEnglish} • Verse ${lastRead.verseNumber}",
-                                    fontFamily = SerifHeaderFont,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (isDark) Color(0xFFA8A8A2) else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        Surface(
-                            onClick = onContinueClick,
-                            shape = CircleShape,
-                            color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Continue",
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // PART 5: CONTINUE READING PROGRESS SLIVER (thin bar along bottom edge)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(2.5.dp)
-                        .background(if (isDark) Color(0xFFFFFFFF).copy(alpha = 0.65f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun PrayerPrepCard(
-    prep: PrayerPrepItem?,
-    nextPrayer: PrayerItem? = null,
-    onQiblaClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-
-    if (prep != null) {
-        var showSteps by remember { mutableStateOf(false) }
-
-        Card(
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("prayer_prep_card"),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Schedule,
-                            contentDescription = null,
-                            tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Prayer Preparation",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = "${prep.prayerName.displayName} in ${prep.minutesRemaining} min",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Prepare yourself for ${prep.prayerName.displayName} (${prep.formattedTime})",
-                    fontFamily = SerifHeaderFont,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                AnimatedVisibility(
-                    visible = showSteps,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        prep.steps.forEach { step ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "• ",
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = step,
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { showSteps = !showSteps },
-                        contentPadding = PaddingValues(horizontal = 0.dp)
-                    ) {
-                        Text(
-                            text = if (showSteps) "Hide checklist ↑" else "Show prep checklist (${prep.steps.size}) ↓",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    Surface(
-                        onClick = onQiblaClick,
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CompassCalibration,
-                                contentDescription = null,
-                                tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Qibla Direction →",
+                                text = "$surahName \u00B7 $verseNum",
                                 fontFamily = SpaceGrotesk,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onPrimary
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
                         }
-                    }
-                }
-            }
-        }
-    } else if (nextPrayer != null) {
-        Card(
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("prayer_prep_next_action"),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "Next Worship · ${nextPrayer.name.displayName}",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "${nextPrayer.name.displayName} at ${nextPrayer.timeFormatted}",
-                            fontFamily = SerifHeaderFont,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = onQiblaClick,
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isDark) Color(0xFF3A3845) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CompassCalibration,
-                            contentDescription = null,
-                            tint = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Qibla →",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.primary
-                        )
                     }
                 }
             }

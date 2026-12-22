@@ -1325,7 +1325,6 @@ class FirestoreSyncManager(
             put("rightNow", home.rightNowEnabled)
             put("tonight", home.tonightEnabled)
             put("nextOpportunity", home.nextOpportunityEnabled)
-            put("prayerPrep", home.prayerPrepEnabled)
             put("weeklyOverview", home.weeklyOverviewEnabled)
             put("moments", home.momentsEnabled)
             put("quietMode", home.quietModeEnabled)

@@ -497,22 +497,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     private val _surahScrollPositions = MutableStateFlow<Map<Int, Int>>(loadAllSurahScrollPositions())
     val surahScrollPositions: StateFlow<Map<Int, Int>> = _surahScrollPositions.asStateFlow()
 
-    fun saveSurahScrollPosition(surahNumber: Int, verseIndex: Int) {
+    fun saveSurahScrollPosition(
+        surahNumber: Int,
+        verseIndex: Int,
+        updateLastRead: Boolean = true,
+        resolvedVerseNumber: Int? = null
+    ) {
         if (surahNumber > 0 && verseIndex >= 0) {
             scrollPrefs.edit().putInt("surah_$surahNumber", verseIndex).apply()
             _surahScrollPositions.value = _surahScrollPositions.value + (surahNumber to verseIndex)
-            val surah = QuranData.SURAHS_DIRECTORY.find { it.number == surahNumber }
-            if (surah != null) {
-                val verseNum = (verseIndex + 1).coerceAtMost(surah.versesCount)
-                repository.saveLastReadPosition(
-                    surahNumber = surahNumber,
-                    surahNameEn = surah.nameEnglish,
-                    surahNameAr = surah.nameArabic,
-                    verseNumber = verseNum,
-                    verseIndex = verseIndex
-                )
+            if (updateLastRead) {
+                val surah = QuranData.SURAHS_DIRECTORY.find { it.number == surahNumber }
+                if (surah != null) {
+                    val verseNum = (resolvedVerseNumber ?: (verseIndex + 1)).coerceIn(1, surah.versesCount)
+                    repository.saveLastReadPosition(
+                        surahNumber = surahNumber,
+                        surahNameEn = surah.nameEnglish,
+                        surahNameAr = surah.nameArabic,
+                        verseNumber = verseNum,
+                        verseIndex = verseIndex
+                    )
+                }
             }
         }
+    }
+
+    fun recordRecentlyAccessed(surahNumber: Int, verseNumber: Int) {
+        repository.recordRecentlyAccessed(
+            surahNumber = surahNumber,
+            verseNumber = verseNumber
+        )
     }
 
     fun getSurahScrollPosition(surahNumber: Int): Int {
@@ -593,7 +607,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         rightNow: Boolean = homeFeaturesPreferences.value.rightNowEnabled,
         tonight: Boolean = homeFeaturesPreferences.value.tonightEnabled,
         nextOpportunity: Boolean = homeFeaturesPreferences.value.nextOpportunityEnabled,
-        prayerPrep: Boolean = homeFeaturesPreferences.value.prayerPrepEnabled,
         weeklyOverview: Boolean = homeFeaturesPreferences.value.weeklyOverviewEnabled,
         moments: Boolean = homeFeaturesPreferences.value.momentsEnabled,
         quietMode: Boolean = homeFeaturesPreferences.value.quietModeEnabled,
@@ -608,7 +621,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
             rightNow = rightNow,
             tonight = tonight,
             nextOpportunity = nextOpportunity,
-            prayerPrep = prayerPrep,
             weeklyOverview = weeklyOverview,
             moments = moments,
             quietMode = quietMode,

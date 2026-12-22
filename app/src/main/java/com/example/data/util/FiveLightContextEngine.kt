@@ -9,7 +9,6 @@ import com.example.data.model.HijriDate
 import com.example.data.model.NextOpportunityItem
 import com.example.data.model.PrayerItem
 import com.example.data.model.PrayerName
-import com.example.data.model.PrayerPrepItem
 import com.example.data.model.RightNowActionType
 import com.example.data.model.TonightSummary
 import com.example.data.model.WeeklyWorshipOverview
@@ -30,7 +29,6 @@ object FiveLightContextEngine {
         nowMillis: Long = System.currentTimeMillis(),
         rightNowItem: RightNowItem? = null
     ): FiveLightContextState {
-        val prep = computePrayerPrep(fardPrayers, is24Hour, nowMillis)
         val tonight = computeTonightSummary(fardPrayers, is24Hour, nowMillis)
         val nextOpp = computeNextOpportunity(fardPrayers, is24Hour, nowMillis, rightNowItem)
         val moment = computeMoment(fardPrayers, nowMillis)
@@ -38,40 +36,12 @@ object FiveLightContextEngine {
         val weeklyOverview = computeWeeklyOverview(fardPrayers, weeklyLogsMap, nowMillis)
 
         return FiveLightContextState(
-            prayerPrep = prep,
             tonight = tonight,
             nextOpportunity = nextOpp,
             moment = moment,
             calendarMoment = calendarMom,
             weeklyOverview = weeklyOverview
         )
-    }
-
-    private fun computePrayerPrep(
-        fardPrayers: List<PrayerItem>,
-        is24Hour: Boolean,
-        nowMillis: Long
-    ): PrayerPrepItem? {
-        val nextPrayer = fardPrayers.find { it.isNext && it.name != PrayerName.SUNRISE } ?: return null
-        val diffMillis = nextPrayer.timeMillis - nowMillis
-        val diffMinutes = (diffMillis / (1000 * 60)).toInt()
-
-        // Surface preparation guide if prayer is 1 to 30 minutes away
-        if (diffMinutes in 1..30) {
-            val steps = listOf(
-                "Perform wudu (ablution)",
-                "Find a clean, quiet place for prayer",
-                "Face the Qibla direction",
-                "Put away distractions and prepare your heart"
-            )
-            return PrayerPrepItem(
-                prayerName = nextPrayer.name,
-                minutesRemaining = diffMinutes,
-                formattedTime = nextPrayer.timeFormatted,
-                steps = steps
-            )
-        }
-        return null
     }
 
     private fun computeTonightSummary(

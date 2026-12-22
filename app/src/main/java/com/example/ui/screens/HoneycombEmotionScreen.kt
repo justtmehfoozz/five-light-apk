@@ -848,26 +848,29 @@ fun EmotionDetailBottomSheet(
                             color = Color.semanticPrimaryText,
                             lineHeight = 17.sp
                         )
+                        val openDialer: (String) -> Unit = { number ->
+                            try {
+                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+                                val activity = context.findActivity()
+                                if (activity != null) {
+                                    activity.startActivity(intent)
+                                } else {
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }
+                            } catch (_: Exception) {}
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
-                            onClick = {
-                                try {
-                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:988"))
-                                    val activity = context.findActivity()
-                                    if (activity != null) {
-                                        activity.startActivity(intent)
-                                    } else {
-                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(intent)
-                                    }
-                                } catch (_: Exception) {}
-                            },
+                            onClick = { openDialer("14416") },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFFDC2626),
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tele_manas_call_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PhoneInTalk,
@@ -876,10 +879,35 @@ fun EmotionDetailBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Call Crisis Helpline (988)",
+                                text = "Call Tele-MANAS Helpline (14416)",
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Free • 24/7 • Confidential",
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.semanticSecondaryText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TextButton(
+                            onClick = { openDialer("18008914416") },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tele_manas_alt_button")
+                        ) {
+                            Text(
+                                text = "Alternate: 1800-891-4416",
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFEF4444)
                             )
                         }
                     }

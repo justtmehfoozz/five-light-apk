@@ -18,7 +18,6 @@ data class HomeFeaturesPreferences(
     val rightNowEnabled: Boolean = true,
     val tonightEnabled: Boolean = true,
     val nextOpportunityEnabled: Boolean = true,
-    val prayerPrepEnabled: Boolean = true,
     val weeklyOverviewEnabled: Boolean = true,
     val momentsEnabled: Boolean = true,
     val quietModeEnabled: Boolean = false,
@@ -31,25 +30,15 @@ data class HomeFeaturesPreferences(
 ) {
     companion object {
         val DEFAULT_FEATURE_ORDER = listOf(
-            "PRAYER_PREP",
             "CONTINUE_READING",
             "NAFL_PRAYERS",
             "TONIGHT",
             "REFLECTION",
-            "RECENTLY_READ",
             "MOMENTS",
             "WEEKLY_OVERVIEW"
         )
     }
 }
-
-@Immutable
-data class PrayerPrepItem(
-    val prayerName: PrayerName,
-    val minutesRemaining: Int,
-    val formattedTime: String,
-    val steps: List<String>
-)
 
 @Immutable
 data class TonightSummary(
@@ -180,7 +169,6 @@ data class WeeklyWorshipOverview(
 
 @Immutable
 data class FiveLightContextState(
-    val prayerPrep: PrayerPrepItem? = null,
     val tonight: TonightSummary? = null,
     val nextOpportunity: NextOpportunityItem? = null,
     val moment: FiveLightMoment? = null,

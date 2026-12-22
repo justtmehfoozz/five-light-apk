@@ -203,7 +203,6 @@ class AppRepository(
         rightNowEnabled = prefs?.getBoolean("feat_right_now", true) ?: true,
         tonightEnabled = prefs?.getBoolean("feat_tonight", true) ?: true,
         nextOpportunityEnabled = prefs?.getBoolean("feat_next_opportunity", true) ?: true,
-        prayerPrepEnabled = prefs?.getBoolean("feat_prayer_prep", true) ?: true,
         weeklyOverviewEnabled = prefs?.getBoolean("feat_weekly_overview", true) ?: true,
         momentsEnabled = prefs?.getBoolean("feat_moments", true) ?: true,
         quietModeEnabled = prefs?.getBoolean("feat_quiet_mode", false) ?: false,
@@ -264,11 +263,57 @@ class AppRepository(
         return selected
     }
 
-    // Quran Last Read Position
+    private fun normalizeReadingLocation(
+        surahNumber: Int,
+        surahNameEnglish: String,
+        surahNameArabic: String,
+        verseNumber: Int,
+        verseIndex: Int,
+        timestamp: Long
+    ): com.example.data.model.QuranLastRead? {
+        val (surah, safeVerse) = com.example.data.util.QuranData.resolveValidReadingPosition(surahNumber, verseNumber)
+            ?: return null
+        val safeIndex = if (verseIndex in 0 until surah.versesCount) verseIndex else (safeVerse - 1).coerceAtLeast(0)
+        return com.example.data.model.QuranLastRead(
+            surahNumber = surah.number,
+            surahNameEnglish = surahNameEnglish.ifBlank { surah.nameEnglish },
+            surahNameArabic = surahNameArabic.ifBlank { surah.nameArabic },
+            verseNumber = safeVerse,
+            verseIndex = safeIndex,
+            timestamp = timestamp
+        )
+    }
+
+    private fun deduplicateAndCapRecent(list: List<com.example.data.model.QuranLastRead>): List<com.example.data.model.QuranLastRead> {
+        val bySurah = LinkedHashMap<Int, Pair<Int, com.example.data.model.QuranLastRead>>()
+        list.forEachIndexed { index, raw ->
+            val valid = normalizeReadingLocation(
+                surahNumber = raw.surahNumber,
+                surahNameEnglish = raw.surahNameEnglish,
+                surahNameArabic = raw.surahNameArabic,
+                verseNumber = raw.verseNumber,
+                verseIndex = raw.verseIndex,
+                timestamp = raw.timestamp
+            ) ?: return@forEachIndexed
+            val existing = bySurah[valid.surahNumber]
+            if (existing == null || valid.timestamp > existing.second.timestamp) {
+                bySurah[valid.surahNumber] = index to valid
+            }
+        }
+        return bySurah.values
+            .sortedWith(
+                compareByDescending<Pair<Int, com.example.data.model.QuranLastRead>> { it.second.timestamp }
+                    .thenBy { it.first }
+            )
+            .map { it.second }
+            .take(MAX_RECENTLY_READ_COUNT)
+    }
+
+    // Quran Last Read Position (validated against QuranData)
     private val initialLastRead: com.example.data.model.QuranLastRead? = run {
         val surahNum = prefs?.getInt("last_read_surah", -1) ?: -1
         if (surahNum > 0) {
-            com.example.data.model.QuranLastRead(
+            normalizeReadingLocation(
                 surahNumber = surahNum,
                 surahNameEnglish = prefs?.getString("last_read_surah_en", "") ?: "",
                 surahNameArabic = prefs?.getString("last_read_surah_ar", "") ?: "",
@@ -281,7 +326,7 @@ class AppRepository(
     private val _lastReadPosition = MutableStateFlow<com.example.data.model.QuranLastRead?>(initialLastRead)
     val lastReadPosition: StateFlow<com.example.data.model.QuranLastRead?> = _lastReadPosition
 
-    // Recently Read History (Last 7 Verses)
+    // Recently Accessed Surahs History (up to 5 unique Surahs, newest first)
     private val _recentlyReadList = MutableStateFlow<List<com.example.data.model.QuranLastRead>>(loadRecentlyReadFromPrefs())
     val recentlyReadList: StateFlow<List<com.example.data.model.QuranLastRead>> = _recentlyReadList
 
@@ -294,7 +339,7 @@ class AppRepository(
                 val obj = array.getJSONObject(i)
                 list.add(
                     com.example.data.model.QuranLastRead(
-                        surahNumber = obj.getInt("surahNumber"),
+                        surahNumber = obj.optInt("surahNumber", -1),
                         surahNameEnglish = obj.optString("surahNameEnglish", ""),
                         surahNameArabic = obj.optString("surahNameArabic", ""),
                         verseNumber = obj.optInt("verseNumber", 1),
@@ -303,7 +348,11 @@ class AppRepository(
                     )
                 )
             }
-            list.take(7)
+            val migrated = deduplicateAndCapRecent(list)
+            if (migrated != list) {
+                saveRecentlyReadToPrefs(migrated)
+            }
+            migrated
         } catch (e: Exception) {
             initialLastRead?.let { listOf(it) } ?: emptyList()
         }
@@ -311,7 +360,7 @@ class AppRepository(
 
     private fun saveRecentlyReadToPrefs(list: List<com.example.data.model.QuranLastRead>) {
         val array = org.json.JSONArray()
-        list.forEach { item ->
+        list.take(MAX_RECENTLY_READ_COUNT).forEach { item ->
             val obj = org.json.JSONObject()
             obj.put("surahNumber", item.surahNumber)
             obj.put("surahNameEnglish", item.surahNameEnglish)
@@ -689,7 +738,6 @@ class AppRepository(
         rightNow: Boolean = _homeFeaturesPreferences.value.rightNowEnabled,
         tonight: Boolean = _homeFeaturesPreferences.value.tonightEnabled,
         nextOpportunity: Boolean = _homeFeaturesPreferences.value.nextOpportunityEnabled,
-        prayerPrep: Boolean = _homeFeaturesPreferences.value.prayerPrepEnabled,
         weeklyOverview: Boolean = _homeFeaturesPreferences.value.weeklyOverviewEnabled,
         moments: Boolean = _homeFeaturesPreferences.value.momentsEnabled,
         quietMode: Boolean = _homeFeaturesPreferences.value.quietModeEnabled,
@@ -704,7 +752,6 @@ class AppRepository(
             rightNowEnabled = rightNow,
             tonightEnabled = tonight,
             nextOpportunityEnabled = nextOpportunity,
-            prayerPrepEnabled = prayerPrep,
             weeklyOverviewEnabled = weeklyOverview,
             momentsEnabled = moments,
             quietModeEnabled = quietMode,
@@ -721,7 +768,6 @@ class AppRepository(
             ?.putBoolean("feat_right_now", rightNow)
             ?.putBoolean("feat_tonight", tonight)
             ?.putBoolean("feat_next_opportunity", nextOpportunity)
-            ?.putBoolean("feat_prayer_prep", prayerPrep)
             ?.putBoolean("feat_weekly_overview", weeklyOverview)
             ?.putBoolean("feat_moments", moments)
             ?.putBoolean("feat_quiet_mode", quietMode)
@@ -751,6 +797,37 @@ class AppRepository(
         setHomeFeatureOrder(com.example.data.model.HomeFeaturesPreferences.DEFAULT_FEATURE_ORDER)
     }
 
+    /**
+     * Records a recently accessed Surah (with its meaningful Ayah metadata) in the capped
+     * 5-Surah history WITHOUT overwriting the user's saved last reading position.
+     * Reopening a Surah already in history updates its timestamp/Ayah and moves it to index 0.
+     */
+    fun recordRecentlyAccessed(
+        surahNumber: Int,
+        verseNumber: Int,
+        verseIndex: Int = (verseNumber - 1).coerceAtLeast(0)
+    ) {
+        val currentList = _recentlyReadList.value
+        val maxExistingTimestamp = currentList.maxOfOrNull { it.timestamp } ?: 0L
+        val now = maxOf(System.currentTimeMillis(), maxExistingTimestamp + 1L)
+        val entry = normalizeReadingLocation(
+            surahNumber = surahNumber,
+            surahNameEnglish = "",
+            surahNameArabic = "",
+            verseNumber = verseNumber,
+            verseIndex = verseIndex,
+            timestamp = now
+        ) ?: return
+
+        val trimmed = deduplicateAndCapRecent(
+            listOf(entry) + currentList.filterNot { it.surahNumber == entry.surahNumber }
+        )
+        _recentlyReadList.value = trimmed
+        saveRecentlyReadToPrefs(trimmed)
+        prefs?.edit()?.putLong("quran_progress_updated_at", now)?.apply()
+        if (syncManager?.isSyncingFromRemote?.get() != true) syncManager?.notifyQuranProgressChanged()
+    }
+
     fun saveLastReadPosition(
         surahNumber: Int,
         surahNameEn: String,
@@ -759,31 +836,43 @@ class AppRepository(
         verseIndex: Int
     ) {
         val now = System.currentTimeMillis()
-        val lastRead = com.example.data.model.QuranLastRead(
+        val lastRead = normalizeReadingLocation(
             surahNumber = surahNumber,
             surahNameEnglish = surahNameEn,
             surahNameArabic = surahNameAr,
             verseNumber = verseNumber,
             verseIndex = verseIndex,
             timestamp = now
-        )
+        ) ?: return
         _lastReadPosition.value = lastRead
 
-        // Update recently read list (max 7 items, deduplicated)
-        val currentList = _recentlyReadList.value.filterNot {
-            it.surahNumber == surahNumber && it.verseNumber == verseNumber
-        }.toMutableList()
-        currentList.add(0, lastRead)
-        val trimmed = currentList.take(7)
-        _recentlyReadList.value = trimmed
-        saveRecentlyReadToPrefs(trimmed)
+        // Never generate new history chips from scroll/automatic reading-position saves.
+        // Only update the Ayah metadata of an existing Surah entry in place.
+        val currentList = _recentlyReadList.value
+        val existingIndex = currentList.indexOfFirst { it.surahNumber == lastRead.surahNumber }
+        if (existingIndex >= 0) {
+            val existing = currentList[existingIndex]
+            if (existing.verseNumber != lastRead.verseNumber || existing.verseIndex != lastRead.verseIndex) {
+                val updatedList = currentList.toMutableList().apply {
+                    this[existingIndex] = existing.copy(
+                        surahNameEnglish = lastRead.surahNameEnglish,
+                        surahNameArabic = lastRead.surahNameArabic,
+                        verseNumber = lastRead.verseNumber,
+                        verseIndex = lastRead.verseIndex
+                    )
+                }
+                val trimmed = deduplicateAndCapRecent(updatedList)
+                _recentlyReadList.value = trimmed
+                saveRecentlyReadToPrefs(trimmed)
+            }
+        }
 
         prefs?.edit()
-            ?.putInt("last_read_surah", surahNumber)
-            ?.putString("last_read_surah_en", surahNameEn)
-            ?.putString("last_read_surah_ar", surahNameAr)
-            ?.putInt("last_read_verse", verseNumber)
-            ?.putInt("last_read_verse_index", verseIndex)
+            ?.putInt("last_read_surah", lastRead.surahNumber)
+            ?.putString("last_read_surah_en", lastRead.surahNameEnglish)
+            ?.putString("last_read_surah_ar", lastRead.surahNameArabic)
+            ?.putInt("last_read_verse", lastRead.verseNumber)
+            ?.putInt("last_read_verse_index", lastRead.verseIndex)
             ?.putLong("last_read_timestamp", lastRead.timestamp)
             ?.putLong("quran_progress_updated_at", now)
             ?.apply()
@@ -1281,17 +1370,28 @@ class AppRepository(
         dailyGoal: Int,
         timestamp: Long
     ) {
-        _lastReadPosition.value = lastRead
-        _recentlyReadList.value = recentlyRead
-        saveRecentlyReadToPrefs(recentlyRead)
+        val validLastRead = lastRead?.let {
+            normalizeReadingLocation(
+                surahNumber = it.surahNumber,
+                surahNameEnglish = it.surahNameEnglish,
+                surahNameArabic = it.surahNameArabic,
+                verseNumber = it.verseNumber,
+                verseIndex = it.verseIndex,
+                timestamp = it.timestamp
+            )
+        }
+        val validRecent = deduplicateAndCapRecent(recentlyRead)
+        _lastReadPosition.value = validLastRead
+        _recentlyReadList.value = validRecent
+        saveRecentlyReadToPrefs(validRecent)
         val editor = prefs?.edit()
-        if (lastRead != null) {
-            editor?.putInt("last_read_surah", lastRead.surahNumber)
-                ?.putString("last_read_surah_en", lastRead.surahNameEnglish)
-                ?.putString("last_read_surah_ar", lastRead.surahNameArabic)
-                ?.putInt("last_read_verse", lastRead.verseNumber)
-                ?.putInt("last_read_verse_index", lastRead.verseIndex)
-                ?.putLong("last_read_timestamp", lastRead.timestamp)
+        if (validLastRead != null) {
+            editor?.putInt("last_read_surah", validLastRead.surahNumber)
+                ?.putString("last_read_surah_en", validLastRead.surahNameEnglish)
+                ?.putString("last_read_surah_ar", validLastRead.surahNameArabic)
+                ?.putInt("last_read_verse", validLastRead.verseNumber)
+                ?.putInt("last_read_verse_index", validLastRead.verseIndex)
+                ?.putLong("last_read_timestamp", validLastRead.timestamp)
         }
         editor?.putInt("daily_quran_goal", dailyGoal)
         editor?.putLong("quran_progress_updated_at", timestamp)
@@ -1459,6 +1559,8 @@ class AppRepository(
     }
 
     companion object {
+        const val MAX_RECENTLY_READ_COUNT = 5
+
         @Volatile
         private var INSTANCE: AppRepository? = null
 

@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 val selectorController = rememberDockSelectorController(initialIndex = pagerState.currentPage)
                 val currentRoute = selectorController.activeNavItem.value.route
                 var openQuranReadingDirectly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                var targetQuranVerseNumber by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
                 var isQuranReadingModeActive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 var showSettingsSheet by remember { mutableStateOf(false) }
                 var initialSettingsSubScreen by remember { mutableStateOf(com.example.ui.screens.PreferencesSubScreen.MAIN) }
@@ -561,9 +562,23 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     todayDateString = viewModel.currentDateString.collectAsStateWithLifecycle().value,
                                     onClosePrayerMode = { viewModel.closePrayerMode() },
                                     onNavigateToQuranSurahVerse = { surahNum, verseNum ->
-                                        val surah = com.example.data.util.QuranData.SURAHS_DIRECTORY.find { it.number == surahNum }
-                                        if (surah != null) {
+                                        val resolved = com.example.data.util.QuranData.resolveValidReadingPosition(surahNum, verseNum)
+                                        if (resolved != null) {
+                                            val (surah, safeVerse) = resolved
+                                            viewModel.recordRecentlyAccessed(surah.number, safeVerse)
                                             viewModel.selectSurah(surah)
+                                            targetQuranVerseNumber = safeVerse
+                                            openQuranReadingDirectly = true
+                                        }
+                                        navigateToPage(NavItem.QURAN.ordinal)
+                                    },
+                                    onSelectRecentQuranLocation = { surahNum, verseNum ->
+                                        val resolved = com.example.data.util.QuranData.resolveValidReadingPosition(surahNum, verseNum)
+                                        if (resolved != null) {
+                                            val (surah, safeVerse) = resolved
+                                            viewModel.recordRecentlyAccessed(surah.number, safeVerse)
+                                            viewModel.selectSurah(surah)
+                                            targetQuranVerseNumber = safeVerse
                                             openQuranReadingDirectly = true
                                         }
                                         navigateToPage(NavItem.QURAN.ordinal)
@@ -671,10 +686,25 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     onToggleSurahBookmark = { surah, isBk -> viewModel.toggleBookmarkForSurah(surah, isBk) },
                                     lastReadPosition = lastReadPosition,
                                     surahScrollPositions = surahScrollPositions,
-                                    onSaveScrollPosition = { sNum, vIdx -> viewModel.saveSurahScrollPosition(sNum, vIdx) },
+                                    onSaveScrollPosition = { sNum, vIdx ->
+                                        viewModel.saveSurahScrollPosition(sNum, vIdx, updateLastRead = false)
+                                    },
+                                    onSaveReadingPosition = { sNum, vNum, vIdx ->
+                                        viewModel.saveSurahScrollPosition(
+                                            surahNumber = sNum,
+                                            verseIndex = vIdx,
+                                            updateLastRead = true,
+                                            resolvedVerseNumber = vNum
+                                        )
+                                    },
+                                    onRecordRecentlyAccessed = { sNum, vNum ->
+                                        viewModel.recordRecentlyAccessed(sNum, vNum)
+                                    },
                                     onGetScrollPosition = { sNum -> viewModel.getSurahScrollPosition(sNum) },
                                     initialOpenReadingView = openQuranReadingDirectly,
                                     onResetInitialReadingView = { openQuranReadingDirectly = false },
+                                    initialTargetVerseNumber = targetQuranVerseNumber,
+                                    onResetInitialTargetVerse = { targetQuranVerseNumber = 0 },
                                     onScrolledAwayFromActiveVerseChange = { isAway ->
                                         isScrolledAwayFromActiveVerse = isAway
                                     },
@@ -842,6 +872,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         searchScope = exploreSearchScope,
                         onSelectSurah = { surah ->
                             showSearchOverlay = false
+                            viewModel.recordRecentlyAccessed(surah.number, 1)
+                            targetQuranVerseNumber = 1
                             openQuranReadingDirectly = true
                             viewModel.selectSurah(surah)
                             navigateToPage(2)
@@ -990,8 +1022,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             naflPreferences = naflPreferences,
                             onUpdateNaflPreference = { t, i, d, a -> viewModel.setNaflPreference(t, i, d, a) },
                             homeFeaturesPreferences = homeFeaturesPreferences,
-                            onUpdateHomeFeaturesPreference = { cr, rn, tn, no, pp, wo, mo, qm, pj, rr, ql, nc, rf ->
-                                viewModel.setHomeFeaturesPreference(cr, rn, tn, no, pp, wo, mo, qm, pj, rr, ql, nc, rf)
+                            onUpdateHomeFeaturesPreference = { cr, rn, tn, no, wo, mo, qm, pj, rr, ql, nc, rf ->
+                                viewModel.setHomeFeaturesPreference(cr, rn, tn, no, wo, mo, qm, pj, rr, ql, nc, rf)
                             },
                             onUpdateHomeFeatureOrder = { order -> viewModel.setHomeFeatureOrder(order) },
                             onResetHomeFeatureOrder = { viewModel.resetHomeFeatureOrder() },

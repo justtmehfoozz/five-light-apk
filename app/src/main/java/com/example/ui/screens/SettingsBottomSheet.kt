@@ -164,7 +164,6 @@ fun SettingsBottomSheet(
         rightNow: Boolean,
         tonight: Boolean,
         nextOpportunity: Boolean,
-        prayerPrep: Boolean,
         weeklyOverview: Boolean,
         moments: Boolean,
         quietMode: Boolean,
@@ -173,7 +172,7 @@ fun SettingsBottomSheet(
         quranLens: Boolean,
         nightIsComing: Boolean,
         reflection: Boolean
-    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onUpdateHomeFeatureOrder: (List<String>) -> Unit = {},
     onResetHomeFeatureOrder: () -> Unit = {},
     onUpdateNaflOrder: (List<String>) -> Unit = {},
@@ -799,12 +798,6 @@ fun SettingsBottomSheet(
                             .filter { validFeatureIds.contains(it.uppercase()) }
                             .map { featId ->
                             when (featId.uppercase()) {
-                                "PRAYER_PREP" -> com.example.ui.components.ReorderableItemData(
-                                    id = "PRAYER_PREP",
-                                    title = "Contextual Next Action & Prep",
-                                    subtitle = "Upcoming prayer guidance and Qibla shortcut",
-                                    isEnabled = homeFeaturesPreferences.prayerPrepEnabled
-                                )
                                 "NAFL_PRAYERS" -> com.example.ui.components.ReorderableItemData(
                                     id = "NAFL_PRAYERS",
                                     title = "Nafl Prayers",
@@ -819,8 +812,8 @@ fun SettingsBottomSheet(
                                 )
                                 "CONTINUE_READING" -> com.example.ui.components.ReorderableItemData(
                                     id = "CONTINUE_READING",
-                                    title = "Continue Reading",
-                                    subtitle = "Resume Quran reading position",
+                                    title = "Continue Quran",
+                                    subtitle = "Resume reading and recent Surah locations",
                                     isEnabled = homeFeaturesPreferences.continueReadingEnabled
                                 )
                                 "REFLECTION" -> com.example.ui.components.ReorderableItemData(
@@ -828,12 +821,6 @@ fun SettingsBottomSheet(
                                     title = "Reflection of the Day",
                                     subtitle = "Daily spiritual verse reflection",
                                     isEnabled = homeFeaturesPreferences.reflectionEnabled
-                                )
-                                "RECENTLY_READ" -> com.example.ui.components.ReorderableItemData(
-                                    id = "RECENTLY_READ",
-                                    title = "Recently Read History",
-                                    subtitle = "Horizontal chips of recent Quran locations",
-                                    isEnabled = homeFeaturesPreferences.recentlyReadEnabled
                                 )
                                 "MOMENTS" -> com.example.ui.components.ReorderableItemData(
                                     id = "MOMENTS",
@@ -890,7 +877,7 @@ fun SettingsBottomSheet(
                                         when (id.uppercase()) {
                                             "CONTINUE_READING" -> onUpdateHomeFeaturesPreference(
                                                 isChecked, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
+                                                homeFeaturesPreferences.nextOpportunityEnabled,
                                                 homeFeaturesPreferences.weeklyOverviewEnabled, homeFeaturesPreferences.momentsEnabled,
                                                 homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
                                                 homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
@@ -898,23 +885,15 @@ fun SettingsBottomSheet(
                                             )
                                             "TONIGHT" -> onUpdateHomeFeaturesPreference(
                                                 homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, isChecked,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
+                                                homeFeaturesPreferences.nextOpportunityEnabled,
                                                 homeFeaturesPreferences.weeklyOverviewEnabled, homeFeaturesPreferences.momentsEnabled,
                                                 homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
                                                 homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
                                                 isChecked, homeFeaturesPreferences.reflectionEnabled
                                             )
-                                            "PRAYER_PREP" -> onUpdateHomeFeaturesPreference(
-                                                homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, isChecked,
-                                                homeFeaturesPreferences.weeklyOverviewEnabled, homeFeaturesPreferences.momentsEnabled,
-                                                homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
-                                                homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
-                                                homeFeaturesPreferences.nightIsComingEnabled, homeFeaturesPreferences.reflectionEnabled
-                                            )
                                             "REFLECTION" -> onUpdateHomeFeaturesPreference(
                                                 homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
+                                                homeFeaturesPreferences.nextOpportunityEnabled,
                                                 homeFeaturesPreferences.weeklyOverviewEnabled, homeFeaturesPreferences.momentsEnabled,
                                                 homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
                                                 homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
@@ -925,7 +904,7 @@ fun SettingsBottomSheet(
                                             }
                                             "WEEKLY_OVERVIEW" -> onUpdateHomeFeaturesPreference(
                                                 homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
+                                                homeFeaturesPreferences.nextOpportunityEnabled,
                                                 isChecked, homeFeaturesPreferences.momentsEnabled,
                                                 homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
                                                 homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
@@ -933,18 +912,10 @@ fun SettingsBottomSheet(
                                             )
                                             "MOMENTS" -> onUpdateHomeFeaturesPreference(
                                                 homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
+                                                homeFeaturesPreferences.nextOpportunityEnabled,
                                                 homeFeaturesPreferences.weeklyOverviewEnabled, isChecked,
                                                 homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
                                                 homeFeaturesPreferences.recentlyReadEnabled, homeFeaturesPreferences.quranLensEnabled,
-                                                homeFeaturesPreferences.nightIsComingEnabled, homeFeaturesPreferences.reflectionEnabled
-                                            )
-                                            "RECENTLY_READ" -> onUpdateHomeFeaturesPreference(
-                                                homeFeaturesPreferences.continueReadingEnabled, homeFeaturesPreferences.rightNowEnabled, homeFeaturesPreferences.tonightEnabled,
-                                                homeFeaturesPreferences.nextOpportunityEnabled, homeFeaturesPreferences.prayerPrepEnabled,
-                                                homeFeaturesPreferences.weeklyOverviewEnabled, homeFeaturesPreferences.momentsEnabled,
-                                                homeFeaturesPreferences.quietModeEnabled, homeFeaturesPreferences.prayerJourneyEnabled,
-                                                isChecked, homeFeaturesPreferences.quranLensEnabled,
                                                 homeFeaturesPreferences.nightIsComingEnabled, homeFeaturesPreferences.reflectionEnabled
                                             )
                                         }

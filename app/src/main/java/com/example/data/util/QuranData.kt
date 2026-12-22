@@ -149,6 +149,38 @@ object QuranData {
         Surah(114, "An-Nas", "الناس", "Mankind", 6, "Meccan")
     )
 
+    val TOTAL_VERSES_IN_QURAN: Int = SURAHS_DIRECTORY.sumOf { it.versesCount }
+
+    /**
+     * Validates a stored or requested Quran reading location.
+     * Returns null when the Surah number is invalid; otherwise clamps the Ayah
+     * number into 1..surah.versesCount (falling back to Ayah 1 for invalid Ayah values).
+     */
+    fun resolveValidReadingPosition(surahNumber: Int, verseNumber: Int): Pair<Surah, Int>? {
+        val surah = SURAHS_DIRECTORY.find { it.number == surahNumber } ?: return null
+        val safeVerse = if (verseNumber in 1..surah.versesCount) verseNumber else 1
+        return surah to safeVerse
+    }
+
+    /**
+     * Computes exact cumulative Ayah-based progress across the entire Quran (0f..1f).
+     * Returns null if the Surah or Ayah cannot be validated.
+     */
+    fun calculateReadingProgress(surahNumber: Int, verseNumber: Int): Float? {
+        if (TOTAL_VERSES_IN_QURAN <= 0) return null
+        val (surah, safeVerse) = resolveValidReadingPosition(surahNumber, verseNumber) ?: return null
+        var precedingVerses = 0
+        for (item in SURAHS_DIRECTORY) {
+            if (item.number < surah.number) {
+                precedingVerses += item.versesCount
+            } else {
+                break
+            }
+        }
+        val completedVerses = (precedingVerses + safeVerse).coerceIn(1, TOTAL_VERSES_IN_QURAN)
+        return (completedVerses.toFloat() / TOTAL_VERSES_IN_QURAN.toFloat()).coerceIn(0f, 1f)
+    }
+
     @Volatile
     private var cachedVersesMap: Map<Int, List<Verse>>? = null
 

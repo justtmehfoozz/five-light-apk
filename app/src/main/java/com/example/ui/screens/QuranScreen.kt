@@ -222,9 +222,15 @@ fun QuranScreen(
     lastReadPosition: QuranLastRead? = null,
     surahScrollPositions: androidx.compose.runtime.State<Map<Int, Int>>,
     onSaveScrollPosition: (surahNumber: Int, verseIndex: Int) -> Unit = { _, _ -> },
+    onSaveReadingPosition: (surahNumber: Int, verseNumber: Int, verseIndex: Int) -> Unit = { s, _, i ->
+        onSaveScrollPosition(s, i)
+    },
+    onRecordRecentlyAccessed: (surahNumber: Int, verseNumber: Int) -> Unit = { _, _ -> },
     onGetScrollPosition: (surahNumber: Int) -> Int = { 0 },
     initialOpenReadingView: Boolean = false,
     onResetInitialReadingView: () -> Unit = {},
+    initialTargetVerseNumber: Int = 0,
+    onResetInitialTargetVerse: () -> Unit = {},
     onScrolledAwayFromActiveVerseChange: (Boolean) -> Unit = {},
     jumpToActiveVerseTrigger: Long = 0L,
     isActiveTab: Boolean = true,
@@ -286,12 +292,20 @@ fun QuranScreen(
         }
     }
 
-    LaunchedEffect(initialOpenReadingView) {
+    var pendingTargetVerse by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(initialOpenReadingView, initialTargetVerseNumber) {
         if (initialOpenReadingView && selectedSurah != null) {
+            if (initialTargetVerseNumber > 0) {
+                pendingTargetVerse = initialTargetVerseNumber
+            }
             isReadingViewActive = true
             surahSubTab = 0
             onReadingModeChange(true)
             onResetInitialReadingView()
+            if (initialTargetVerseNumber > 0) {
+                onResetInitialTargetVerse()
+            }
         }
     }
 
@@ -386,34 +400,83 @@ fun QuranScreen(
                 }
             }
 
-            // Restore scroll position ONLY AFTER loading verses if list state is at 0 and target is non-zero
+            val hasBismillah = remember(selectedSurah.number, displayVerses) {
+                selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }
+            }
+
+            // Track whether the user actively scrolled during this reading session so
+            // merely opening another Surah for reference never overwrites lastReadPosition.
+            var hasUserScrolled by remember(currentSurah.number) { mutableStateOf(false) }
+
+            LaunchedEffect(listState, currentSurah.number) {
+                snapshotFlow { listState.isScrollInProgress }
+                    .collect { inProgress ->
+                        if (inProgress) {
+                            hasUserScrolled = true
+                        }
+                    }
+            }
+
+            // Navigate directly to a requested Ayah (from Continue Reading, Recent chips,
+            // Bookmarks, Lens, or Word Explorer), accounting for the Bismillah header item.
+            LaunchedEffect(currentSurah.number, displayVerses.isNotEmpty(), pendingTargetVerse) {
+                if (displayVerses.isNotEmpty() && pendingTargetVerse > 0) {
+                    val verseIdx = displayVerses.indexOfFirst { it.verseNumber == pendingTargetVerse }
+                        .takeIf { it >= 0 }
+                        ?: (pendingTargetVerse - 1).coerceIn(0, displayVerses.lastIndex)
+                    val targetListIdx = if (hasBismillah) verseIdx + 1 else verseIdx
+                    listState.scrollToItem(targetListIdx, scrollOffset = 0)
+                    pendingTargetVerse = 0
+                }
+            }
+
+            // Restore saved scroll position ONLY AFTER loading verses if no explicit Ayah target is pending
             LaunchedEffect(currentSurah.number, displayVerses.isNotEmpty()) {
-                if (displayVerses.isNotEmpty()) {
+                if (displayVerses.isNotEmpty() && pendingTargetVerse == 0) {
                     val savedIndex = onGetScrollPosition(currentSurah.number)
-                    val targetIndex = if (savedIndex in 0 until displayVerses.size) savedIndex else 0
-                    if (listState.firstVisibleItemIndex != targetIndex && listState.firstVisibleItemIndex == 0 && targetIndex > 0) {
-                        listState.scrollToItem(targetIndex)
+                    val clampedVerseIdx = if (savedIndex in 0 until displayVerses.size) savedIndex else 0
+                    val targetListIdx = if (hasBismillah && clampedVerseIdx > 0) clampedVerseIdx + 1 else clampedVerseIdx
+                    if (listState.firstVisibleItemIndex != targetListIdx && listState.firstVisibleItemIndex == 0 && targetListIdx > 0) {
+                        listState.scrollToItem(targetListIdx, scrollOffset = 0)
                     }
                 }
             }
 
-            // Save scroll position as user scrolls (debounced to avoid jank during scrolling)
-            LaunchedEffect(listState, currentSurah.number) {
+            // Save scroll & actual reading position as user actively scrolls (debounced to avoid jank)
+            LaunchedEffect(listState, currentSurah.number, displayVerses.size, hasBismillah) {
                 snapshotFlow { listState.firstVisibleItemIndex }
                     .distinctUntilChanged()
                     .debounce(250L)
-                    .collect { index ->
-                        if (displayVerses.isNotEmpty() && index >= 0) {
-                            onSaveScrollPosition(currentSurah.number, index)
+                    .collect { listIndex ->
+                        if (hasUserScrolled && displayVerses.isNotEmpty() && listIndex >= 0) {
+                            val actualVerseIdx = if (hasBismillah) {
+                                (listIndex - 1).coerceIn(0, displayVerses.lastIndex)
+                            } else {
+                                listIndex.coerceIn(0, displayVerses.lastIndex)
+                            }
+                            val actualVerse = displayVerses.getOrNull(actualVerseIdx)
+                            if (actualVerse != null) {
+                                onSaveReadingPosition(currentSurah.number, actualVerse.verseNumber, actualVerseIdx)
+                            }
                         }
                     }
             }
 
             DisposableEffect(currentSurah.number) {
                 onDispose {
-                    val currentIndex = listState.firstVisibleItemIndex
-                    if (currentIndex >= 0) {
-                        onSaveScrollPosition(currentSurah.number, currentIndex)
+                    if (hasUserScrolled && displayVerses.isNotEmpty()) {
+                        val listIndex = listState.firstVisibleItemIndex
+                        if (listIndex >= 0) {
+                            val actualVerseIdx = if (hasBismillah) {
+                                (listIndex - 1).coerceIn(0, displayVerses.lastIndex)
+                            } else {
+                                listIndex.coerceIn(0, displayVerses.lastIndex)
+                            }
+                            val actualVerse = displayVerses.getOrNull(actualVerseIdx)
+                            if (actualVerse != null) {
+                                onSaveReadingPosition(currentSurah.number, actualVerse.verseNumber, actualVerseIdx)
+                            }
+                        }
                     }
                 }
             }
@@ -422,9 +485,6 @@ fun QuranScreen(
             val coroutineScope = rememberCoroutineScope()
 
             // Find playing item index in the list
-            val hasBismillah = remember(selectedSurah.number, displayVerses) {
-                selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }
-            }
             val currentPlayingIndex = remember(playingVerseNumberProvider(), playingSurahNumberProvider(), currentSurah.number, displayVerses, hasBismillah) {
                 if (playingSurahNumberProvider() == currentSurah.number && playingVerseNumberProvider() != null && displayVerses.isNotEmpty()) {
                     val rawIndex = displayVerses.indexOfFirst { it.verseNumber == playingVerseNumberProvider() }
@@ -1091,6 +1151,10 @@ fun QuranScreen(
                             val onDownload = remember(surah.number) { { onDownloadSurah(surah.number) } }
                             val onSurahClick = remember(surah) {
                                 {
+                                    val savedIdx = onGetScrollPosition(surah.number)
+                                    val verseForHistory = (savedIdx + 1).coerceIn(1, surah.versesCount)
+                                    onRecordRecentlyAccessed(surah.number, verseForHistory)
+                                    pendingTargetVerse = verseForHistory
                                     onSelectSurah(surah)
                                     isReadingViewActive = true
                                 }
@@ -1146,6 +1210,9 @@ fun QuranScreen(
                                     onClick = {
                                         val surahMeta = QuranData.SURAHS_DIRECTORY.find { it.number == bookmark.surahNumber }
                                         if (surahMeta != null) {
+                                            val safeVerse = bookmark.verseNumber.coerceIn(1, surahMeta.versesCount)
+                                            onRecordRecentlyAccessed(surahMeta.number, safeVerse)
+                                            pendingTargetVerse = safeVerse
                                             onSelectSurah(surahMeta)
                                             isReadingViewActive = true
                                         }
@@ -1212,6 +1279,9 @@ fun QuranScreen(
                     onDeleteDownloadedSurah(surah.number)
                 },
                 onJumpToLastRead = {
+                    val savedIdx = onGetScrollPosition(surah.number)
+                    val verseForHistory = (savedIdx + 1).coerceIn(1, surah.versesCount)
+                    onRecordRecentlyAccessed(surah.number, verseForHistory)
                     onSelectSurah(surah)
                     isReadingViewActive = true
                 },
@@ -1233,6 +1303,9 @@ fun QuranScreen(
                 onSelectOccurrence = { surahNum, verseNum ->
                     val surahMeta = com.example.data.util.QuranData.SURAHS_DIRECTORY.find { it.number == surahNum }
                     if (surahMeta != null) {
+                        val safeVerse = verseNum.coerceIn(1, surahMeta.versesCount)
+                        onRecordRecentlyAccessed(surahMeta.number, safeVerse)
+                        pendingTargetVerse = safeVerse
                         onSelectSurah(surahMeta)
                         isReadingViewActive = true
                     }
@@ -1320,7 +1393,9 @@ fun QuranScreen(
                 onNavigateToVerse = { surahNum, verseNum ->
                     val surahMeta = QuranData.SURAHS_DIRECTORY.find { it.number == surahNum }
                     if (surahMeta != null) {
-                        onSaveScrollPosition(surahNum, (verseNum - 1).coerceAtLeast(0))
+                        val safeVerse = verseNum.coerceIn(1, surahMeta.versesCount)
+                        onRecordRecentlyAccessed(surahMeta.number, safeVerse)
+                        pendingTargetVerse = safeVerse
                         onSelectSurah(surahMeta)
                         isReadingViewActive = true
                         surahSubTab = 0
