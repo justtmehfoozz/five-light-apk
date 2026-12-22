@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.os.Build
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +61,22 @@ object SoftScrollEdgeBlurDefaults {
     val SmoothFalloffEasing: Easing = Easing { fraction ->
         smootherStep(fraction)
     }
+
+    /**
+     * Perceptually balanced ease curve for the top scroll-edge blur transition (`startIntensity = 1`
+     * at the header edge to `endIntensity = 0` at the sharp edge).
+     *
+     * Because perceived blur grows sub-linearly with Gaussian radius (~log(1 + r)), a symmetric
+     * smootherstep curve keeps the top ~40% looking uniformly blurred and compresses the visible
+     * fade into a narrow strip near the end. `CubicBezierEasing(0.22f, 0f, 0.18f, 1f)` preserves
+     * zero slope at both ends while distributing perceived blur smoothly across the full region:
+     * - 0%: 100% perceived blur
+     * - 25%: ~82% perceived blur
+     * - 50%: ~49% perceived blur
+     * - 75%: ~18% perceived blur
+     * - 100%: 0% perceived blur
+     */
+    val TopProgressiveEasing: Easing = CubicBezierEasing(0.22f, 0.0f, 0.18f, 1.0f)
 
     /**
      * Smooth ease-in curve (`t^2`) for the bottom strip below the navigation dock so blur stays
@@ -131,7 +148,7 @@ fun TopScrollEdgeProgressiveBlur(
     transitionHeight: Dp = SoftScrollEdgeBlurDefaults.TopTransitionHeight,
     maxBlurRadius: Dp = SoftScrollEdgeBlurDefaults.TopMaxBlurRadius,
     backgroundColor: Color = MaterialTheme.colorScheme.background,
-    easing: Easing = SoftScrollEdgeBlurDefaults.SmoothFalloffEasing,
+    easing: Easing = SoftScrollEdgeBlurDefaults.TopProgressiveEasing,
     alphaProvider: (() -> Float)? = null
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
@@ -174,11 +191,25 @@ fun TopScrollEdgeProgressiveBlur(
         )
     }
 
-    // Fade the blurred layer alpha smoothly to 0 strictly before BLUR_SKSL crosses radius = 1.0px
-    // (which occurs around t = 0.85..0.88 on 2.0x-3.5x displays for 14-18dp blur radii).
-    val alphaMaskBrush = remember(anchorHeightPx, transitionHeightPx, totalHeightPx) {
-        val fadeStart = (anchorHeightPx + transitionHeightPx * 0.45f) / totalHeightPx
-        val fadeEnd = (anchorHeightPx + transitionHeightPx * 0.84f) / totalHeightPx
+    // Fade the blurred layer alpha smoothly to 0 strictly before BLUR_SKSL breaks out of its
+    // integer Gaussian loop near radius = 1.0px (using a 1.5px margin across all densities).
+    val alphaMaskBrush = remember(anchorHeightPx, transitionHeightPx, totalHeightPx, maxBlurRadiusPx, easing) {
+        val targetIntensity = (1.5f / maxBlurRadiusPx.coerceAtLeast(1f)).coerceIn(0.01f, 0.5f)
+        var cutoffProgress = 1f
+        val samples = 64
+        for (i in 0..samples) {
+            val p = i.toFloat() / samples.toFloat()
+            val intensity = 1f - easing.transform(p)
+            if (intensity <= targetIntensity) {
+                cutoffProgress = p
+                break
+            }
+        }
+        val fadeEndProgress = cutoffProgress.coerceIn(0.65f, 0.96f)
+        val fadeStartProgress = (fadeEndProgress - 0.26f).coerceIn(0.38f, fadeEndProgress - 0.12f)
+
+        val fadeStart = (anchorHeightPx + transitionHeightPx * fadeStartProgress) / totalHeightPx
+        val fadeEnd = (anchorHeightPx + transitionHeightPx * fadeEndProgress) / totalHeightPx
         buildVerticalAlphaMask(
             fadeStartFraction = fadeStart,
             fadeEndFraction = fadeEnd,
