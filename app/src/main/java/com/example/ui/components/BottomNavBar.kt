@@ -326,6 +326,7 @@ fun SereneBottomNavBar(
     onExpandNavBar: () -> Unit = {},
     scrollCompactProgress: Float = 0f,
     onSpaceBelowDockPxChanged: ((Float) -> Unit)? = null,
+    onDockCenterToBottomPxChanged: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isPlaybackMode = isPlaybackModeProvider()
@@ -855,8 +856,12 @@ fun SereneBottomNavBar(
                 .onGloballyPositioned { coords ->
                     if (!isSearchActive && morphFraction < 0.01f) {
                         val parentHeight = coords.parentLayoutCoordinates?.size?.height ?: return@onGloballyPositioned
-                        val belowDockPx = (parentHeight - coords.boundsInParent().bottom).coerceAtLeast(0f)
+                        val dockBounds = coords.boundsInParent()
+                        val belowDockPx = (parentHeight - dockBounds.bottom).coerceAtLeast(0f)
+                        val dockCenterY = (dockBounds.top + dockBounds.bottom) * 0.5f
+                        val dockCenterToBottomPx = (parentHeight - dockCenterY).coerceAtLeast(0f)
                         onSpaceBelowDockPxChanged?.invoke(belowDockPx)
+                        onDockCenterToBottomPxChanged?.invoke(dockCenterToBottomPx)
                     }
                 },
             hazeState = hazeState,

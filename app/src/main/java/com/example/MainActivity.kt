@@ -447,6 +447,27 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         )
                     )
 
+                    // Measure exact vertical distance from the floating dock's centreline to the bottom screen edge.
+                    var measuredDockCenterToBottomPx by remember { mutableFloatStateOf(-1f) }
+                    val densityForBottomBlur = androidx.compose.ui.platform.LocalDensity.current
+                    val fallbackDockCenterToBottom = WindowInsets.navigationBars
+                        .asPaddingValues()
+                        .calculateBottomPadding() + 24.dp + 30.dp
+                    val dockCenterToBottomDp = if (measuredDockCenterToBottomPx >= 0f) {
+                        with(densityForBottomBlur) { measuredDockCenterToBottomPx.toDp() }
+                    } else {
+                        fallbackDockCenterToBottom
+                    }
+
+                    // Smooth progressive backdrop blur starting at the dock's vertical centreline and
+                    // deepening toward the bottom screen edge. Drawn behind the dock so LiquidGlassSurface
+                    // stays completely crisp in the foreground.
+                    BottomScrollEdgeProgressiveBlur(
+                        regionHeight = dockCenterToBottomDp,
+                        backgroundColor = MaterialTheme.colorScheme.background,
+                        enabled = !showSearchOverlay,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                     HorizontalPager(
                         state = pagerState,
                         userScrollEnabled = isPagerSwipeEnabled,
@@ -792,6 +813,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             }
                         }
                     }
+                    }
                 }
 
                     // Part 3: App-Wide "Last Light" Maghrib Ambient Overlay (Passive top atmospheric glow)
@@ -830,29 +852,6 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         else -> ExploreSearchScope.GLOBAL_EXPLORE
                     }
 
-                    // Measure the exact empty space between the dock's bottom edge and the screen bottom.
-                    var measuredSpaceBelowDockPx by remember { mutableFloatStateOf(-1f) }
-                    val densityForBottomBlur = androidx.compose.ui.platform.LocalDensity.current
-
-                    // Soft progressive backdrop blur strictly BELOW the bottom navigation dock.
-                    // Never extends upward into, behind, or across the dock.
-                    if (!showSearchOverlay) {
-                        val fallbackSpaceBelowDock = WindowInsets.navigationBars
-                            .asPaddingValues()
-                            .calculateBottomPadding() + 24.dp
-                        val spaceBelowDockDp = if (measuredSpaceBelowDockPx >= 0f) {
-                            with(densityForBottomBlur) { measuredSpaceBelowDockPx.toDp() }
-                        } else {
-                            fallbackSpaceBelowDock
-                        }
-                        BottomScrollEdgeProgressiveBlur(
-                            hazeState = hazeState,
-                            regionHeight = spaceBelowDockDp,
-                            backgroundColor = MaterialTheme.colorScheme.background,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-
                     // Persistent app-wide Top and Bottom Edge Vignette
                     FiveLightEdgeVignette()
 
@@ -873,9 +872,9 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         },
                         onExpandNavBar = { navBarCompactTarget = 0f },
                         scrollCompactProgress = navBarCompactProgress,
-                        onSpaceBelowDockPxChanged = { belowPx ->
-                            if (kotlin.math.abs(measuredSpaceBelowDockPx - belowPx) > 0.5f) {
-                                measuredSpaceBelowDockPx = belowPx
+                        onDockCenterToBottomPxChanged = { centerToBottomPx ->
+                            if (kotlin.math.abs(measuredDockCenterToBottomPx - centerToBottomPx) > 0.5f) {
+                                measuredDockCenterToBottomPx = centerToBottomPx
                             }
                         },
                         hazeState = hazeState,
