@@ -47,9 +47,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -57,8 +59,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.GlassHeader
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.data.db.DuaCategoryEntity
@@ -71,6 +76,8 @@ import com.example.data.util.PastelTheme
 import com.example.ui.components.PageHeader
 import com.example.ui.components.SegmentedTabs
 import com.example.ui.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -400,129 +407,133 @@ fun DuaLibraryMainContent(
         allDuas.filter { bookmarkedIds.contains(it.id) }
     }
 
-    Column(
+    val headerHazeState = remember { HazeState() }
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val listTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
+    val duaTabs = remember { listOf("Categories", "Saved Bookmarks") }
+    val categoryCounts = remember(allDuas) {
+        allDuas.groupingBy { it.category }.eachCount()
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .statusBarsPadding()
             .graphicsLayer {
                 alpha = entranceAlpha
                 translationY = entranceTranslateY.toPx()
             }
     ) {
-        // Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("dua_library_back_btn")
-            ) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = textPrimary)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            PageHeader(
-                title = stringResource(R.string.explore_dua_library),
-                subtitle = "Supplications from Qur'an & Sahih Hadith",
-                titleColor = textPrimary,
-                subtitleColor = textSecondary,
-                includeStatusBarPadding = false,
-                horizontalPadding = 0.dp
-            )
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Font Size Control Action
-            IconButton(
-                onClick = onToggleFontControls,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("dua_library_font_size_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.FormatSize,
-                    contentDescription = "Adjust Font Size",
-                    tint = if (showFontControls) accentColor else textPrimary
-                )
-            }
-        }
-
-        // PART 6: Expandable Font Size Controls Bar
-        AnimatedVisibility(
-            visible = showFontControls,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Surface(
-                color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Arabic Text Size",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = "${arabicFontSizeSp.toInt()} sp",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Slider(
-                        value = arabicFontSizeSp,
-                        onValueChange = onFontSizeChange,
-                        valueRange = 20f..38f,
-                        steps = 8,
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = cardBorder
-                        )
-                    )
-                }
-            }
-        }
-
-        // Filter Tabs: [Categories] & [Saved Bookmarks]
-        val duaTabs = remember { listOf("Categories", "Saved Bookmarks") }
-        SegmentedTabs(
-            tabs = duaTabs,
-            selectedIndex = selectedTab,
-            onTabSelected = onTabSelect,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            testTagPrefix = "dua_tab"
-        )
-
-        val categoryCounts = remember(allDuas) {
-            allDuas.groupingBy { it.category }.eachCount()
-        }
-
         LazyColumn(
             state = categoryListState,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 120.dp),
-            modifier = Modifier.fillMaxSize()
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = listTopPadding,
+                bottom = 120.dp
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = headerHazeState)
+                .background(bgColor)
         ) {
+            // Subtitle and font-size toggle scroll with page content below the floating glass header.
+            item(key = "dua_subtitle_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Supplications from Qur'an & Sahih Hadith",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                        color = textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onToggleFontControls,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .testTag("dua_library_font_size_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FormatSize,
+                            contentDescription = "Adjust Font Size",
+                            tint = if (showFontControls) accentColor else textPrimary
+                        )
+                    }
+                }
+            }
+
+            // PART 6: Expandable Font Size Controls Bar
+            item(key = "dua_font_controls") {
+                AnimatedVisibility(
+                    visible = showFontControls,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Surface(
+                        color = cardBg,
+                        border = BorderStroke(1.dp, cardBorder),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Arabic Text Size",
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = "${arabicFontSizeSp.toInt()} sp",
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Slider(
+                                value = arabicFontSizeSp,
+                                onValueChange = onFontSizeChange,
+                                valueRange = 20f..38f,
+                                steps = 8,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = accentColor,
+                                    activeTrackColor = accentColor,
+                                    inactiveTrackColor = cardBorder
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Independent page-level Filter Tabs: [Categories] & [Saved Bookmarks]
+            item(key = "dua_segmented_tabs") {
+                SegmentedTabs(
+                    tabs = duaTabs,
+                    selectedIndex = selectedTab,
+                    onTabSelected = onTabSelect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 14.dp),
+                    testTagPrefix = "dua_tab"
+                )
+            }
             if (selectedTab == 0) {
                 // PART 2: Daily Rotating Featured Dua Hero Card
                 item {
@@ -657,6 +668,22 @@ fun DuaLibraryMainContent(
                 }
             }
         }
+
+        // Floating glass header matching the finalized 99 Names of Allah header.
+        GlassHeader(
+            title = stringResource(R.string.explore_dua_library),
+            hazeState = headerHazeState,
+            onBack = onBack,
+            titleColor = textPrimary,
+            backIconTint = textPrimary,
+            backContentDescription = stringResource(R.string.action_back),
+            backButtonTestTag = "dua_library_back_btn",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
+        )
     }
 }
 
@@ -1112,156 +1139,56 @@ fun DuaCategoryDetailScreen(
         label = "categoryDetailEntranceTranslateY"
     )
 
-    Column(
+    val headerHazeState = remember { HazeState() }
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val contentTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .statusBarsPadding()
             .graphicsLayer {
                 alpha = entranceAlpha
                 translationY = entranceTranslateY.toPx()
             }
     ) {
-        // Header Bar
-        Row(
+        // Content sits behind the floating glass header so Haze blurs cards as they scroll under it.
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .haze(state = headerHazeState)
+                .background(bgColor)
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("dua_detail_back_btn")
-            ) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = textPrimary)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = categoryTitle,
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${categoryDuas.size} Authenticated Supplications",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    color = textSecondary
-                )
-            }
-
-            // Toggle Mode Action (Carousel vs List)
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    isFocusCarouselMode = !isFocusCarouselMode
-                },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("dua_view_mode_toggle_btn")
-            ) {
-                Icon(
-                    imageVector = if (isFocusCarouselMode) Icons.Filled.ViewAgenda else Icons.Filled.ViewCarousel,
-                    contentDescription = if (isFocusCarouselMode) "Switch to List View" else "Switch to Focus Reader",
-                    tint = textPrimary
-                )
-            }
-
-            // Font Size Control Action
-            IconButton(
-                onClick = onToggleFontControls,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("dua_detail_font_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.FormatSize,
-                    contentDescription = "Font Size",
-                    tint = if (showFontControls) accentColor else textPrimary
-                )
-            }
-        }
-
-        // Expandable Font Size Slider
-        AnimatedVisibility(
-            visible = showFontControls,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Surface(
-                color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Arabic Text Size",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = "${arabicFontSizeSp.toInt()} sp",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Slider(
-                        value = arabicFontSizeSp,
-                        onValueChange = onFontSizeChange,
-                        valueRange = 20f..38f,
-                        steps = 8,
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = cardBorder
-                        )
+            if (categoryDuas.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = contentTopPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No supplications available in this category.",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 14.sp,
+                        color = textSecondary
                     )
                 }
-            }
-        }
-
-        if (categoryDuas.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No supplications available in this category.",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 14.sp,
-                    color = textSecondary
-                )
-            }
-        } else if (isFocusCarouselMode) {
-            // =================================================================
-            // PART 3: FOCUS READER MODE (HORIZONTAL SWIPE WITH POSITION COUNTER)
-            // =================================================================
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 110.dp)
-            ) {
-                // Top Position Indicator Strip: [Dua 2 of 6] + Upgraded Segmented Pill Indicator
-                Row(
+            } else if (isFocusCarouselMode) {
+                // =================================================================
+                // PART 3: FOCUS READER MODE (HORIZONTAL SWIPE WITH POSITION COUNTER)
+                // =================================================================
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
+                        .fillMaxSize()
+                        .padding(top = contentTopPadding, bottom = 110.dp)
+                ) {
+                    // Top Position Indicator Strip: [Dua 2 of 6] + Upgraded Segmented Pill Indicator
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1456,7 +1383,12 @@ fun DuaCategoryDetailScreen(
             // =================================================================
             LazyColumn(
                 state = detailListState,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = contentTopPadding,
+                    bottom = 120.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -1474,6 +1406,30 @@ fun DuaCategoryDetailScreen(
                 }
             }
         }
+        }
+
+        // Floating symmetric three-part glass header: Back | Centred Category Title | View Mode.
+        CenteredGlassActionHeader(
+            title = categoryTitle,
+            hazeState = headerHazeState,
+            onBack = onBack,
+            trailingIcon = if (isFocusCarouselMode) Icons.Filled.ViewAgenda else Icons.Filled.ViewCarousel,
+            trailingContentDescription = if (isFocusCarouselMode) "Switch to List View" else "Switch to Focus Reader",
+            onTrailingClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                isFocusCarouselMode = !isFocusCarouselMode
+            },
+            titleColor = textPrimary,
+            iconTint = textPrimary,
+            backContentDescription = stringResource(R.string.action_back),
+            backButtonTestTag = "dua_detail_back_btn",
+            trailingButtonTestTag = "dua_view_mode_toggle_btn",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
+        )
     }
 }
 

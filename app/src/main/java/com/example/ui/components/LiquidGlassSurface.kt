@@ -31,10 +31,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.AppBackground
+import com.example.ui.theme.semanticDockBackground
+import com.example.ui.theme.semanticDockBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -95,25 +99,16 @@ fun LiquidGlassSurface(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .shadow(
-                    elevation = elevation,
+                .fiveLightGlass(
+                    hazeState = hazeState,
                     shape = shape,
-                    spotColor = spotShadowColor,
-                    ambientColor = ambientShadowColor
-                )
-                .clip(shape)
-                .hazeChild(
-                    state = hazeState,
-                    style = HazeStyle(
-                        backgroundColor = backgroundColor,
-                        tint = HazeTint(Color.Transparent),
-                        blurRadius = 24.dp
-                    )
-                )
-                .border(
-                    width = borderWidth,
-                    color = borderColor,
-                    shape = shape
+                    backgroundColor = backgroundColor,
+                    borderColor = borderColor,
+                    borderWidth = borderWidth,
+                    elevation = elevation,
+                    spotShadowColor = spotShadowColor,
+                    ambientShadowColor = ambientShadowColor,
+                    blurRadius = 24.dp
                 )
         ) {
             // SVG/Canvas Refraction & Specular Edge Simulation Layer
@@ -206,4 +201,73 @@ fun LiquidGlassSurface(
             content()
         }
     }
+}
+
+/**
+ * Shared dock glass modifier (shadow, clip, Haze backdrop blur, border).
+ * Excludes LiquidGlassSurface's Canvas refraction/specular/chromatic overlays.
+ */
+internal fun Modifier.fiveLightGlass(
+    hazeState: HazeState,
+    shape: Shape,
+    backgroundColor: Color,
+    borderColor: Color,
+    borderWidth: Dp = 1.5.dp,
+    elevation: Dp = 16.dp,
+    spotShadowColor: Color = Color.Black.copy(alpha = 0.25f),
+    ambientShadowColor: Color = Color.Black.copy(alpha = 0.12f),
+    blurRadius: Dp = 24.dp
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        spotColor = spotShadowColor,
+        ambientColor = ambientShadowColor
+    )
+    .clip(shape)
+    .hazeChild(
+        state = hazeState,
+        style = HazeStyle(
+            backgroundColor = backgroundColor,
+            tint = HazeTint(Color.Transparent),
+            blurRadius = blurRadius
+        )
+    )
+    .border(
+        width = borderWidth,
+        color = borderColor,
+        shape = shape
+    )
+
+/**
+ * Exact dock glass preset using SereneBottomNavBar's light/dark colors, blur radius,
+ * border width, and shadow parameters.
+ */
+@Composable
+internal fun Modifier.fiveLightDockGlass(
+    hazeState: HazeState,
+    shape: Shape,
+    isDark: Boolean
+): Modifier {
+    val spotShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.45f)
+    } else {
+        AppBackground.copy(alpha = 0.22f)
+    }
+    val ambientShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.20f)
+    } else {
+        AppBackground.copy(alpha = 0.09f)
+    }
+    return fiveLightGlass(
+        hazeState = hazeState,
+        shape = shape,
+        backgroundColor = Color.semanticDockBackground,
+        borderColor = Color.semanticDockBorder,
+        borderWidth = 1.5.dp,
+        elevation = 16.dp,
+        spotShadowColor = spotShadowColor,
+        ambientShadowColor = ambientShadowColor,
+        blurRadius = 24.dp
+    )
 }

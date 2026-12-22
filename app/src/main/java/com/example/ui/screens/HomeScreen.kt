@@ -90,6 +90,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
@@ -504,6 +505,13 @@ fun HomeScreen(
     onUpdateQadaCount: (PrayerName, Int) -> Unit = { _, _ -> },
     onMakeUpQadaPrayer: (PrayerName) -> Unit = {},
     countdownFormatted: androidx.compose.runtime.State<String>,
+    remainingMillis: androidx.compose.runtime.State<Long> = remember(nextPrayer?.timeMillis, countdownFormatted) {
+        androidx.compose.runtime.derivedStateOf {
+            countdownFormatted.value
+            val next = nextPrayer ?: return@derivedStateOf 0L
+            (next.timeMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+    },
     selectedCity: CityLocation,
     hijriDate: HijriDate,
     islamicDateState: com.example.data.model.IslamicDateState = com.example.data.model.IslamicDateState(),
@@ -646,6 +654,18 @@ fun HomeScreen(
 
     val homeFlingBehavior = rememberNaturalFlingBehavior()
 
+    // Retain the last valid next prayer so transient nulls never fall back to Fajr and flicker the clock.
+    var lastValidNextPrayer by remember { mutableStateOf<PrayerItem?>(null) }
+    if (nextPrayer != null) {
+        lastValidNextPrayer = nextPrayer
+    }
+    val stableNextPrayer = nextPrayer ?: lastValidNextPrayer
+    val isHeroCardInViewport by remember(listState, isActiveTab) {
+        androidx.compose.runtime.derivedStateOf {
+            isActiveTab && listState.layoutInfo.visibleItemsInfo.any { it.key == "home_hero_card" }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -757,7 +777,7 @@ fun HomeScreen(
         }
 
         // 4. CURRENT / NEXT PRAYER HIGHLIGHT HERO CARD
-        val heroPrayer = nextPrayer ?: prayerTimes.firstOrNull()
+        val heroPrayer = stableNextPrayer ?: prayerTimes.firstOrNull()
 
         if (heroPrayer != null) {
             val heroStatus = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(todayLog, heroPrayer.name, heroPrayer.timeMillis, todayStr, todayStr)
@@ -768,6 +788,9 @@ fun HomeScreen(
                     FeaturedPrayerHeroCard(
                         prayer = heroPrayer,
                         countdown = countdownFormatted,
+                        remainingMillis = remainingMillis,
+                        prayerIdentity = stableNextPrayer?.name,
+                        isCardOnScreen = isHeroCardInViewport,
                         status = heroStatus,
                         onToggle = { onTogglePrayer(heroPrayer.name) },
                         onSetStatus = { s -> onSetPrayerStatus(heroPrayer.name, s) },
@@ -1313,6 +1336,14 @@ fun QuickActionChip(
 fun FeaturedPrayerHeroCard(
     prayer: PrayerItem,
     countdown: androidx.compose.runtime.State<String>,
+    remainingMillis: androidx.compose.runtime.State<Long> = remember(prayer.timeMillis, countdown) {
+        androidx.compose.runtime.derivedStateOf {
+            countdown.value
+            (prayer.timeMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+    },
+    prayerIdentity: PrayerName? = prayer.name,
+    isCardOnScreen: Boolean = true,
     status: com.example.data.model.PrayerStatus = com.example.data.model.PrayerStatus.FUTURE,
     onToggle: () -> Unit = {},
     onSetStatus: (com.example.data.model.PrayerStatus) -> Unit = {},
@@ -1351,13 +1382,10 @@ fun FeaturedPrayerHeroCard(
 
     val infiniteTransition = rememberInfiniteTransition(label = "hero_alive_transitions")
 
-    // Feature 2: Last 15 Minutes Urgency State
-    val isUrgent by remember(prayer.timeMillis, countdown) {
+    // Feature 2: Last 15 Minutes Urgency State (from the single remainingMillis source)
+    val isUrgent by remember(remainingMillis, prayerIdentity) {
         androidx.compose.runtime.derivedStateOf {
-            countdown.value // re-evaluate on existing 1s ticker; only recomposes when Boolean flips
-            val now = System.currentTimeMillis()
-            val diff = prayer.timeMillis - now
-            diff in 1..(15 * 60 * 1000 + 999)
+            prayerIdentity != null && remainingMillis.value in 1L..(15 * 60 * 1000L + 999L)
         }
     }
     // Subtle 6% size emphasis when <=15m (350ms smooth transition)
@@ -1413,7 +1441,9 @@ fun FeaturedPrayerHeroCard(
             ) {
                 HeroAnalogClock(
                     prayer = prayer,
-                    countdown = countdown,
+                    remainingMillis = remainingMillis,
+                    prayerIdentity = prayerIdentity,
+                    isCardOnScreen = isCardOnScreen,
                     ringColor = clockRingColor,
                     tickColor = clockTickColor,
                     handColor = clockHandColor,
@@ -1630,10 +1660,26 @@ private fun HeroPrayerTimeText(
     )
 }
 
+private const val SECONDS_HAND_SHOW_THRESHOLD_MS = 60L * 60L * 1000L
+private const val SECONDS_HAND_HIDE_THRESHOLD_MS = 61L * 60L * 1000L
+private const val TIME_JUMP_THRESHOLD_MS = 2L * 60L * 1000L
+
+private fun evaluateSecondsHandTarget(
+    remainingMillis: Long,
+    currentlyVisible: Boolean
+): Boolean = when {
+    remainingMillis <= 0L -> false
+    remainingMillis <= SECONDS_HAND_SHOW_THRESHOLD_MS -> true
+    remainingMillis > SECONDS_HAND_HIDE_THRESHOLD_MS -> false
+    else -> currentlyVisible
+}
+
 @Composable
 private fun HeroAnalogClock(
     prayer: PrayerItem,
-    countdown: androidx.compose.runtime.State<String>,
+    remainingMillis: androidx.compose.runtime.State<Long>,
+    prayerIdentity: PrayerName?,
+    isCardOnScreen: Boolean,
     ringColor: Color,
     tickColor: Color,
     handColor: Color,
@@ -1643,11 +1689,31 @@ private fun HeroAnalogClock(
     isReducedMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    // Recompute every second from the existing countdown ticker — no extra timer.
-    val nowMillis = remember(countdown.value, prayer.timeMillis) {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val latestPrayerTimeMillis = androidx.compose.runtime.rememberUpdatedState(prayer.timeMillis)
+    val hasValidNextPrayer = prayerIdentity != null
+    val stablePrayerKey = prayerIdentity?.name
+
+    // Immediate override timestamp set when system time/timezone/date changes.
+    val timeOverrideRemaining = remember { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    val timeOverrideElapsed = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val currentRemainingMillis = run {
+        val tickerRemaining = remainingMillis.value
+        val override = timeOverrideRemaining.value
+        if (override != null && (android.os.SystemClock.elapsedRealtime() - timeOverrideElapsed.longValue) < 1500L) {
+            override
+        } else {
+            tickerRemaining
+        }
+    }
+
+    // Derive the dial's 1-second reference clock from the same single remainingMillis source.
+    val nowMillis = if (hasValidNextPrayer && currentRemainingMillis > 0L) {
+        prayer.timeMillis - currentRemainingMillis
+    } else {
         System.currentTimeMillis()
     }
-    val remainingMillis = prayer.timeMillis - nowMillis
     val calendar = remember(nowMillis) {
         java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone).apply {
             timeInMillis = nowMillis
@@ -1662,29 +1728,121 @@ private fun HeroAnalogClock(
     val hourSweepFrom12 = ((hour + currentMinuteFloat / 60f) / 12f) * 360f
     val minuteAngleDeg = minuteSweepFrom12 - 90f
     val tickSecondsAngleDeg = second * 6f - 90f
-    val showArc = remainingMillis in 1L..3_600_000L
-    val sweepAngle = if (showArc) (remainingMillis / 3_600_000f) * 360f else 0f
-    val latestTargetSweep = rememberUpdatedState(sweepAngle)
-    val prayerKey = "${prayer.name.name}_${prayer.timeMillis}"
 
-    // Track visibility on screen (disposed when scrolled off-screen or leaving Home).
-    var isAttached by remember { mutableStateOf(false) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        isAttached = true
-        onDispose { isAttached = false }
+    val showArc = hasValidNextPrayer && currentRemainingMillis in 1L..SECONDS_HAND_SHOW_THRESHOLD_MS
+    val sweepAngle = if (showArc) (currentRemainingMillis / SECONDS_HAND_SHOW_THRESHOLD_MS.toFloat()) * 360f else 0f
+    val latestTargetSweep = rememberUpdatedState(sweepAngle)
+    val arcPrayerKey = stablePrayerKey ?: prayer.name.name
+
+    // Track real lifecycle foreground state immediately without a false->true bounce.
+    var isAppInForeground by remember(lifecycleOwner) {
+        mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        )
     }
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            isAppInForeground = lifecycleOwner.lifecycle.currentState.isAtLeast(
+                androidx.lifecycle.Lifecycle.State.STARTED
+            )
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Hysteresis visibility target updated from the single remainingMillis source & time broadcasts.
+    var targetVisible by remember { mutableStateOf(false) }
+    val tickTracker = remember {
+        object {
+            var lastPrayerKey: String? = null
+            var lastRemaining: Long? = null
+            var lastElapsedMillis: Long = 0L
+        }
+    }
 
     // Per-frame timestamp read strictly inside Canvas draw phase (zero recomposition per frame).
     val smoothNowMillis = remember { androidx.compose.runtime.mutableLongStateOf(nowMillis) }
-    androidx.compose.runtime.LaunchedEffect(showArc, isReducedMotion, isAttached, lifecycleOwner) {
-        if (showArc && !isReducedMotion && isAttached) {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                while (true) {
-                    androidx.compose.runtime.withFrameNanos {
-                        smoothNowMillis.longValue = System.currentTimeMillis()
-                    }
-                }
+
+    // Observe single remainingMillis source via snapshotFlow so effects never restart every second.
+    androidx.compose.runtime.LaunchedEffect(stablePrayerKey) {
+        if (stablePrayerKey == null) {
+            tickTracker.lastPrayerKey = null
+            tickTracker.lastRemaining = null
+            targetVisible = false
+            return@LaunchedEffect
+        }
+
+        val prayerChanged = tickTracker.lastPrayerKey != stablePrayerKey
+        tickTracker.lastPrayerKey = stablePrayerKey
+        if (prayerChanged) {
+            tickTracker.lastRemaining = null
+            tickTracker.lastElapsedMillis = 0L
+            timeOverrideRemaining.value = null
+            val initialRem = remainingMillis.value
+            targetVisible = evaluateSecondsHandTarget(initialRem, currentlyVisible = false)
+            tickTracker.lastRemaining = initialRem
+            tickTracker.lastElapsedMillis = android.os.SystemClock.elapsedRealtime()
+        }
+
+        androidx.compose.runtime.snapshotFlow { remainingMillis.value }.collect { rem ->
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            val prevRem = tickTracker.lastRemaining
+            val prevElapsed = tickTracker.lastElapsedMillis
+            val elapsedDelta = if (prevElapsed > 0L) nowElapsed - prevElapsed else 0L
+            val isTimeJump = prevRem != null && prevElapsed > 0L &&
+                kotlin.math.abs((prevRem - rem) - elapsedDelta) > TIME_JUMP_THRESHOLD_MS
+
+            tickTracker.lastRemaining = rem
+            tickTracker.lastElapsedMillis = nowElapsed
+
+            if (isTimeJump) {
+                smoothNowMillis.longValue = System.currentTimeMillis()
+                timeOverrideRemaining.value = null
+            }
+
+            targetVisible = evaluateSecondsHandTarget(
+                remainingMillis = rem,
+                currentlyVisible = targetVisible
+            )
+        }
+    }
+
+    // Listen for system time, timezone, and date changes while composed.
+    androidx.compose.runtime.DisposableEffect(context, stablePrayerKey) {
+        if (stablePrayerKey == null) {
+            return@DisposableEffect onDispose { }
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+                val now = System.currentTimeMillis()
+                val freshRemaining = (latestPrayerTimeMillis.value - now).coerceAtLeast(0L)
+                val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                tickTracker.lastRemaining = freshRemaining
+                tickTracker.lastElapsedMillis = nowElapsed
+                timeOverrideRemaining.value = freshRemaining
+                timeOverrideElapsed.longValue = nowElapsed
+                smoothNowMillis.longValue = now
+                targetVisible = evaluateSecondsHandTarget(
+                    remainingMillis = freshRemaining,
+                    currentlyVisible = targetVisible
+                )
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(android.content.Intent.ACTION_DATE_CHANGED)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
             }
         }
     }
@@ -1700,77 +1858,66 @@ private fun HeroAnalogClock(
         label = "hero_seconds_hand_color"
     )
 
-    // Seconds hand grow-out (~500ms ease-out) / retract (~300ms) presence animation.
-    val secondsPresence = remember {
-        Animatable(if (showArc && isReducedMotion) 1f else 0f)
-    }
-    val secondsAnimState = remember {
-        object {
-            var initialized = false
-            var lastPrayerKey: String = ""
-            var wasVisible: Boolean = false
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(prayerKey, showArc, isReducedMotion, isAttached) {
-        if (!isAttached) return@LaunchedEffect
+    // Single Animatable for seconds hand length & alpha. Always starts at 0f so entering
+    // while already inside the 60-minute window grows in instead of popping.
+    val handProgress = remember { Animatable(0f) }
 
+    // Keyed strictly on stable identity, hysteresis target, visibility, foreground, and reduced motion.
+    androidx.compose.runtime.LaunchedEffect(
+        stablePrayerKey,
+        targetVisible,
+        isCardOnScreen,
+        isAppInForeground,
+        isReducedMotion
+    ) {
         if (isReducedMotion) {
-            secondsAnimState.initialized = true
-            secondsAnimState.lastPrayerKey = prayerKey
-            secondsAnimState.wasVisible = showArc
-            secondsPresence.snapTo(if (showArc) 1f else 0f)
+            handProgress.snapTo(if (targetVisible && isCardOnScreen) 1f else 0f)
             return@LaunchedEffect
         }
 
-        if (!secondsAnimState.initialized) {
-            secondsAnimState.initialized = true
-            secondsAnimState.lastPrayerKey = prayerKey
-            secondsAnimState.wasVisible = showArc
-            if (showArc) {
-                secondsPresence.snapTo(0f)
-                secondsPresence.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 500, easing = LinearOutSlowInEasing)
-                )
-            } else {
-                secondsPresence.snapTo(0f)
-            }
+        if (!isCardOnScreen) {
+            // Reset while off-screen or on another tab so returning always grows in cleanly from 0f.
+            handProgress.snapTo(0f)
             return@LaunchedEffect
         }
 
-        val prayerChanged = prayerKey != secondsAnimState.lastPrayerKey
-        val wasVisible = secondsAnimState.wasVisible
-        secondsAnimState.lastPrayerKey = prayerKey
-        secondsAnimState.wasVisible = showArc
+        if (!isAppInForeground) {
+            return@LaunchedEffect
+        }
 
-        when {
-            prayerChanged -> {
-                if (wasVisible && secondsPresence.value > 0.01f) {
-                    secondsPresence.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    )
-                }
-                if (showArc) {
-                    secondsPresence.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 500, easing = LinearOutSlowInEasing)
-                    )
-                } else {
-                    secondsPresence.snapTo(0f)
-                }
-            }
-            !wasVisible && showArc -> {
-                secondsPresence.animateTo(
+        if (targetVisible) {
+            if (handProgress.value < 1f) {
+                handProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 500, easing = LinearOutSlowInEasing)
                 )
             }
-            wasVisible && !showArc -> {
-                secondsPresence.animateTo(
+        } else {
+            if (handProgress.value > 0f) {
+                handProgress.animateTo(
                     targetValue = 0f,
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                 )
+            }
+        }
+    }
+
+    // Single guarded frame loop: runs only while visible or retracting, on screen, foreground, and motion enabled.
+    val shouldRunFrameLoop by remember(isReducedMotion, isCardOnScreen, isAppInForeground) {
+        androidx.compose.runtime.derivedStateOf {
+            !isReducedMotion &&
+                isCardOnScreen &&
+                isAppInForeground &&
+                (targetVisible || handProgress.value > 0f)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(shouldRunFrameLoop) {
+        if (shouldRunFrameLoop) {
+            smoothNowMillis.longValue = System.currentTimeMillis()
+            while (isActive) {
+                androidx.compose.runtime.withFrameNanos {
+                    smoothNowMillis.longValue = System.currentTimeMillis()
+                }
             }
         }
     }
@@ -1806,13 +1953,13 @@ private fun HeroAnalogClock(
         }
     }
     // Track the live idle sweep for the current prayer only (never overwrite with the new prayer's sweep on change frame).
-    if (arcState.initialized && !arcState.isAnimating && prayerKey == arcState.lastPrayerKey) {
+    if (arcState.initialized && !arcState.isAnimating && arcPrayerKey == arcState.lastPrayerKey) {
         arcState.lastIdleSweep = sweepAngle
     }
-    androidx.compose.runtime.LaunchedEffect(prayerKey, showArc, isReducedMotion) {
+    androidx.compose.runtime.LaunchedEffect(arcPrayerKey, showArc, isReducedMotion) {
         if (!arcState.initialized) {
             arcState.initialized = true
-            arcState.lastPrayerKey = prayerKey
+            arcState.lastPrayerKey = arcPrayerKey
             arcState.wasInWindow = showArc
             arcState.isAnimating = false
             arcState.lastIdleSweep = latestTargetSweep.value
@@ -1821,7 +1968,7 @@ private fun HeroAnalogClock(
         }
 
         if (isReducedMotion) {
-            arcState.lastPrayerKey = prayerKey
+            arcState.lastPrayerKey = arcPrayerKey
             arcState.wasInWindow = showArc
             arcState.isAnimating = false
             arcState.lastIdleSweep = latestTargetSweep.value
@@ -1829,12 +1976,12 @@ private fun HeroAnalogClock(
             return@LaunchedEffect
         }
 
-        val prayerChanged = prayerKey != arcState.lastPrayerKey
+        val prayerChanged = arcPrayerKey != arcState.lastPrayerKey
         val enteredWindow = !arcState.wasInWindow && showArc
         val shrinkStartSweep = if (prayerChanged && arcState.isAnimating) arcSweepAnim.value else arcState.lastIdleSweep
         val hadVisibleArc = arcState.wasInWindow && shrinkStartSweep > 0.5f
 
-        arcState.lastPrayerKey = prayerKey
+        arcState.lastPrayerKey = arcPrayerKey
         arcState.wasInWindow = showArc
 
         if (prayerChanged) {
@@ -1912,13 +2059,13 @@ private fun HeroAnalogClock(
         } else {
             0f
         }
-        val handProgress = handSweepProgress.value
-        val sPresence = secondsPresence.value.coerceIn(0f, 1f)
+        val dialSweepProgress = handSweepProgress.value
+        val sPresence = handProgress.value.coerceIn(0f, 1f)
 
         val liveMinuteSweepFrom12: Float
         val liveHourSweepFrom12: Float
         val drawnSecondsAngleDeg: Float
-        if ((showArc || sPresence > 0.001f) && !isReducedMotion) {
+        if ((targetVisible || sPresence > 0f) && !isReducedMotion) {
             val activeTz = com.example.data.util.PrayerCalc.activeTimeZone
             if (drawCalendar.timeZone.id != activeTz.id) {
                 drawCalendar.timeZone = activeTz
@@ -1940,8 +2087,8 @@ private fun HeroAnalogClock(
             drawnSecondsAngleDeg = tickSecondsAngleDeg
         }
 
-        val drawnHourAngleDeg = -90f + liveHourSweepFrom12 * handProgress
-        val drawnMinuteAngleDeg = -90f + liveMinuteSweepFrom12 * handProgress
+        val drawnHourAngleDeg = -90f + liveHourSweepFrom12 * dialSweepProgress
+        val drawnMinuteAngleDeg = -90f + liveMinuteSweepFrom12 * dialSweepProgress
 
         // 1. Thin outer ring
         drawCircle(
@@ -2022,14 +2169,14 @@ private fun HeroAnalogClock(
         )
 
         // 6. Smooth-sweeping seconds hand (visible only when <= 60 min remain), with ~15% counterweight tail
-        if (sPresence > 0.001f) {
-            val secColor = secondsHandColorState.value
-            val secondsRad = Math.toRadians(drawnSecondsAngleDeg.toDouble())
-            val cosS = cos(secondsRad).toFloat()
-            val sinS = sin(secondsRad).toFloat()
-            val secondsFullLength = radius * 0.88f
-            val secondsLength = secondsFullLength * sPresence
-            val tailLength = secondsFullLength * 0.15f * sPresence
+        val secColor = secondsHandColorState.value
+        val secondsRad = Math.toRadians(drawnSecondsAngleDeg.toDouble())
+        val cosS = cos(secondsRad).toFloat()
+        val sinS = sin(secondsRad).toFloat()
+        val secondsFullLength = radius * 0.88f
+        val secondsLength = secondsFullLength * sPresence
+        val tailLength = secondsFullLength * 0.15f * sPresence
+        if (sPresence > 0f) {
             drawLine(
                 color = secColor.copy(alpha = secColor.alpha * sPresence),
                 start = Offset(center.x - cosS * tailLength, center.y - sinS * tailLength),

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
@@ -51,9 +52,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.CenteredGlassActionHeader
 import com.example.ui.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.util.Calendar
 
 // ---------------------------------------------------------------------------
@@ -381,13 +386,13 @@ fun AdhkarScreen(
                 handleTabSelect(0)
                 val targetIndex = morningAdhkar.indexOfFirst { it.title.equals(initialItemTitle, ignoreCase = true) }
                 if (targetIndex >= 0) {
-                    adhkarListState.animateScrollToItem(targetIndex)
+                    adhkarListState.animateScrollToItem(targetIndex + 1)
                 }
             } else if (isEvening) {
                 handleTabSelect(1)
                 val targetIndex = eveningAdhkar.indexOfFirst { it.title.equals(initialItemTitle, ignoreCase = true) }
                 if (targetIndex >= 0) {
-                    adhkarListState.animateScrollToItem(targetIndex)
+                    adhkarListState.animateScrollToItem(targetIndex + 1)
                 }
             }
         }
@@ -427,106 +432,85 @@ fun AdhkarScreen(
         return
     }
 
-    Column(
+    val headerHazeState = remember { HazeState() }
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val contentTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 13.dp
+
+    // Segmented Tabs with Completion Checkmarks (Part 7)
+    val morningLabel = if (isMorningComplete) "Morning ✓" else "Morning"
+    val eveningLabel = if (isEveningComplete) "Evening ✓" else "Evening"
+    val adhkarTabs = listOf(morningLabel, eveningLabel)
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.semanticBackground)
-            .statusBarsPadding()
     ) {
-        // Top Header with Focus Mode Entry (Part 8)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = Color.semanticPrimaryText
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.explore_daily_adhkar),
-                    fontFamily = SerifHeaderFont,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.semanticPrimaryText
-                )
-            }
-
-            // Focus Mode Button
-            IconButton(
-                onClick = { isFocusMode = true },
-                modifier = Modifier.testTag("adhkar_focus_mode_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.CenterFocusStrong,
-                    contentDescription = "Focus Mode",
-                    tint = Color.semanticPrimaryText
-                )
-            }
-        }
-
-        // Segmented Tabs with Completion Checkmarks (Part 7)
-        val morningLabel = if (isMorningComplete) "Morning ✓" else "Morning"
-        val eveningLabel = if (isEveningComplete) "Evening ✓" else "Evening"
-        val adhkarTabs = listOf(morningLabel, eveningLabel)
-
-        AdhkarSegmentedTabs(
-            tabs = adhkarTabs,
-            selectedIndex = selectedTab,
-            onTabSelected = handleTabSelect,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-        )
-
-        // PART 7: SECTION-COMPLETE BANNER ACKNOWLEDGMENT
-        AnimatedVisibility(
-            visible = isCurrentSectionComplete,
-            enter = fadeIn(tween(240)) + expandVertically(tween(240)),
-            exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color.semanticPrimaryAccent.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, Color.semanticPrimaryAccent.copy(alpha = 0.25f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = Color.semanticPrimaryAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (selectedTab == 0) "Morning Adhkar completed" else "Evening Adhkar completed",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.semanticPrimaryText
-                    )
-                }
-            }
-        }
-
         LazyColumn(
             state = adhkarListState,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = contentTopPadding,
+                bottom = 120.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = headerHazeState)
+                .background(Color.semanticBackground)
         ) {
+            // Segmented tabs and section-complete banner scroll beneath the floating glass header.
+            item(key = "adhkar_top_controls") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AdhkarSegmentedTabs(
+                        tabs = adhkarTabs,
+                        selectedIndex = selectedTab,
+                        onTabSelected = handleTabSelect,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // PART 7: SECTION-COMPLETE BANNER ACKNOWLEDGMENT
+                    AnimatedVisibility(
+                        visible = isCurrentSectionComplete,
+                        enter = fadeIn(tween(240)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.semanticPrimaryAccent.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, Color.semanticPrimaryAccent.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color.semanticPrimaryAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (selectedTab == 0) "Morning Adhkar completed" else "Evening Adhkar completed",
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.semanticPrimaryText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             items(adhkarList.size, key = { index -> "${selectedTab}_${adhkarList[index].title}" }) { index ->
                 val item = adhkarList[index]
                 val currentCount = activeProgressMap[index] ?: 0
@@ -548,6 +532,26 @@ fun AdhkarScreen(
                 )
             }
         }
+
+        // Floating symmetric three-part glass header: Back | Centred Daily Adhkar | Focus Mode (Part 8).
+        CenteredGlassActionHeader(
+            title = stringResource(R.string.explore_daily_adhkar),
+            hazeState = headerHazeState,
+            onBack = onBack,
+            trailingIcon = Icons.Outlined.CenterFocusStrong,
+            trailingContentDescription = "Focus Mode",
+            onTrailingClick = { isFocusMode = true },
+            titleColor = Color.semanticPrimaryText,
+            iconTint = Color.semanticPrimaryText,
+            backContentDescription = stringResource(R.string.action_back),
+            backButtonTestTag = "adhkar_back_button",
+            trailingButtonTestTag = "adhkar_focus_mode_button",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
+        )
     }
 }
 

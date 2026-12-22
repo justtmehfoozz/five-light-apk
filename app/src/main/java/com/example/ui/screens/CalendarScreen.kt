@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -107,14 +108,11 @@ import com.example.data.repository.IslamicDateRepository
 import com.example.data.util.HijriCalc
 import com.example.data.util.MoonPhaseCalculator
 import com.example.ui.components.MoonPhaseIndicatorRow
-import com.example.ui.components.PageHeader
 import com.example.ui.theme.ArabicText
 import com.example.ui.theme.SerifHeaderFont
 import com.example.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 import androidx.compose.animation.core.Animatable
@@ -129,6 +127,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -150,6 +151,8 @@ fun CalendarScreen(
     getMaghribMillisForDate: (LocalDate) -> Long? = { date ->
         IslamicDateRepository.getInstance().getMaghribMillisForDate(date)
     },
+    topContentPadding: Dp = 0.dp,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     // Real-time astronomical Moon Phase calculated from current date & time, refreshed periodically
@@ -164,10 +167,6 @@ fun CalendarScreen(
             delay(60_000L)
             liveMoonPhase = MoonPhaseCalculator.calculateMoonPhase(System.currentTimeMillis())
         }
-    }
-
-    val todayGregorian = hijriDate.gregorianDateString.ifEmpty {
-        SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
     }
 
     val cardBg = Color.semanticSurface
@@ -242,21 +241,14 @@ fun CalendarScreen(
 
     LazyColumn(
         state = calendarListState,
+        contentPadding = PaddingValues(top = topContentPadding),
         modifier = modifier
             .fillMaxSize()
+            .then(if (hazeState != null) Modifier.haze(state = hazeState) else Modifier)
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Header Section
-        item {
-            PageHeader(
-                title = "Islamic Calendar",
-                subtitle = todayGregorian,
-                horizontalPadding = 0.dp
-            )
-        }
-
         // Hijri Hero Date Card (tune icon + adjusted chip + Gregorian/Maghrib line)
         item {
             val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }

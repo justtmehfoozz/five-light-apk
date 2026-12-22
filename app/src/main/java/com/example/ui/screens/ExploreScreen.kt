@@ -36,19 +36,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.HijriDate
 import com.example.data.model.IslamicDateState
 import com.example.data.util.PrayerDisplayUtils
+import com.example.ui.components.GlassHeader
 import com.example.ui.components.PageHeader
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.ui.theme.*
+import dev.chrisbanes.haze.HazeState
 
 // ---------------------------------------------------------------------------
 // Category Usage Tracker (Local On-Device Storage)
@@ -178,37 +183,17 @@ fun ExploreScreen(
                 )
             }
             "calendar" -> {
-                Column(
+                val headerHazeState = remember { HazeState() }
+                val density = LocalDensity.current
+                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+                val listTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
+
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
-                        .statusBarsPadding()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        IconButton(
-                            onClick = { onSubRouteChange("main") },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .testTag("calendar_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Text(
-                            text = "Hijri Calendar",
-                            fontFamily = SerifHeaderFont,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
                     CalendarScreen(
                         hijriDate = hijriDate,
                         islamicDateState = islamicDateState ?: remember(hijriDate) {
@@ -218,7 +203,24 @@ fun ExploreScreen(
                         onUpdateHijriAdjustment = onUpdateHijriAdjustment,
                         hasSavedLocation = hasSavedLocation,
                         is24Hour = is24Hour,
-                        getMaghribMillisForDate = getMaghribMillisForDate
+                        getMaghribMillisForDate = getMaghribMillisForDate,
+                        topContentPadding = listTopPadding,
+                        hazeState = headerHazeState
+                    )
+
+                    GlassHeader(
+                        title = "Hijri Calendar",
+                        hazeState = headerHazeState,
+                        onBack = { onSubRouteChange("main") },
+                        titleColor = MaterialTheme.colorScheme.onBackground,
+                        backIconTint = MaterialTheme.colorScheme.onBackground,
+                        backContentDescription = stringResource(R.string.action_back),
+                        backButtonTestTag = "calendar_back_button",
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .onSizeChanged { size ->
+                                measuredHeaderHeight = with(density) { size.height.toDp() }
+                            }
                     )
                 }
             }

@@ -514,6 +514,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                 val nextPrayer by viewModel.nextPrayer.collectAsStateWithLifecycle()
                                 val prayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
                                 val countdownFormatted = viewModel.countdownFormatted.collectAsStateWithLifecycle()
+                                val remainingMillis = viewModel.remainingMillis.collectAsStateWithLifecycle()
                                 val selectedCity by viewModel.selectedCity.collectAsStateWithLifecycle()
                                 val hijriDate by viewModel.hijriDate.collectAsStateWithLifecycle()
                                 val islamicDateState by viewModel.islamicDateState.collectAsStateWithLifecycle()
@@ -540,6 +541,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     onUpdateQadaCount = { p, c -> viewModel.updateQadaCount(p, c) },
                                     onMakeUpQadaPrayer = { pName -> viewModel.makeUpQadaPrayer(pName) },
                                     countdownFormatted = countdownFormatted,
+                                    remainingMillis = remainingMillis,
                                     selectedCity = selectedCity,
                                     hijriDate = hijriDate,
                                     islamicDateState = islamicDateState,

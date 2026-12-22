@@ -31,18 +31,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.NameOfAllah
 import com.example.data.model.NamesOfAllahData
+import com.example.ui.components.GlassHeader
 import com.example.ui.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,7 +66,8 @@ fun NamesOfAllahScreen(
 
     val initialIndex = remember(initialNameNumber) {
         if (initialNameNumber != null) {
-            NamesOfAllahData.NAMES.indexOfFirst { it.number == initialNameNumber }.coerceAtLeast(0)
+            val match = NamesOfAllahData.NAMES.indexOfFirst { it.number == initialNameNumber }
+            if (match >= 0) match + 1 else 0
         } else {
             0
         }
@@ -71,64 +78,49 @@ fun NamesOfAllahScreen(
         if (initialNameNumber != null) {
             val targetIndex = NamesOfAllahData.NAMES.indexOfFirst { it.number == initialNameNumber }
             if (targetIndex >= 0) {
-                namesListState.animateScrollToItem(targetIndex)
+                namesListState.animateScrollToItem(targetIndex + 1)
             }
         }
     }
 
-    Column(
+    val headerHazeState = remember { HazeState() }
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val listTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(bgColor)
-            .statusBarsPadding()
             .testTag("names_of_allah_screen")
     ) {
-        // Header
-        Row(
+        // List drawn behind the floating glass header so Haze blurs scrolled cards.
+        LazyColumn(
+            state = namesListState,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = listTopPadding,
+                bottom = 120.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .haze(state = headerHazeState)
+                .background(bgColor)
+                .testTag("names_of_allah_list")
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .testTag("names_of_allah_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = textPrimary
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.explore_names_of_allah),
-                    fontFamily = SerifHeaderFont,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary
-                )
+            item(key = "names_subtitle") {
                 Text(
                     text = stringResource(R.string.explore_names_subtitle),
                     fontFamily = SpaceGrotesk,
                     fontSize = 12.sp,
-                    color = textSecondary
+                    color = textSecondary,
+                    // 6dp + LazyColumn spacedBy(10dp) = 16dp total bottom spacing before the first card.
+                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
                 )
             }
-        }
-
-        // List
-        LazyColumn(
-            state = namesListState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("names_of_allah_list")
-        ) {
             items(
                 items = NamesOfAllahData.NAMES,
                 key = { it.number }
@@ -142,6 +134,22 @@ fun NamesOfAllahScreen(
                 )
             }
         }
+
+        // Floating glass header matching the bottom dock's Haze glass styling.
+        GlassHeader(
+            title = stringResource(R.string.explore_names_of_allah),
+            hazeState = headerHazeState,
+            onBack = onBack,
+            titleColor = textPrimary,
+            backIconTint = textPrimary,
+            backContentDescription = stringResource(R.string.action_back),
+            backButtonTestTag = "names_of_allah_back_button",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
+        )
     }
 }
 

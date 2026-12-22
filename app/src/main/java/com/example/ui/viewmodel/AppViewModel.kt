@@ -280,6 +280,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     private val _countdownFormatted = MutableStateFlow("00:00:00")
     val countdownFormatted: StateFlow<String> = _countdownFormatted.asStateFlow()
 
+    private val _remainingMillis = MutableStateFlow(0L)
+    val remainingMillis: StateFlow<Long> = _remainingMillis.asStateFlow()
+
     // Part 3: App-Wide "Last Light" Maghrib Ambient Overlay State
     private val _maghribOverlayAlpha = MutableStateFlow(0f)
     val maghribOverlayAlpha: StateFlow<Float> = _maghribOverlayAlpha.asStateFlow()
@@ -789,6 +792,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
             it.copy(isNext = true, timeMillis = it.timeMillis + (24 * 3600 * 1000L))
         }
         _nextPrayer.value = next
+        if (next != null) {
+            _remainingMillis.value = (next.timeMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
 
         refreshHijriDate()
 
@@ -883,7 +889,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                         } else 0
                     }
 
-                    val totalSeconds = diffMillis / 1000
+                    val safeDiffMillis = diffMillis.coerceAtLeast(0L)
+                    _remainingMillis.value = safeDiffMillis
+
+                    val totalSeconds = safeDiffMillis / 1000
                     val hours = totalSeconds / 3600
                     val minutes = (totalSeconds % 3600) / 60
                     val seconds = totalSeconds % 60

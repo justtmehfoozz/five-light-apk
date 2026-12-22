@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,13 +53,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.EmotionItem
 import com.example.data.util.EmotionData
+import com.example.ui.components.GlassHeader
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.example.ui.theme.SerifHeaderFont
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.semanticBorder
@@ -364,45 +369,20 @@ fun HoneycombEmotionScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .testTag("honeycomb_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = Color.semanticPrimaryText
-                    )
-                }
-                Text(
-                    text = "I am feeling...",
-                    fontFamily = SerifHeaderFont,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.semanticPrimaryText,
-                    letterSpacing = (-0.3).sp,
-                    modifier = Modifier.padding(start = 10.dp)
-                )
-            }
-        },
-        modifier = modifier.fillMaxSize()
-    ) { innerPadding ->
+    val headerHazeState = remember { HazeState() }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val headerBottomDp = measuredHeaderHeight ?: (statusBarTop + 56.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .haze(state = headerHazeState)
                 .background(MaterialTheme.colorScheme.background)
         ) {
             BoxWithConstraints(
@@ -725,7 +705,7 @@ fun HoneycombEmotionScreen(
                     exit = fadeOut(animationSpec = tween(250)),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 16.dp)
+                        .padding(top = headerBottomDp + 8.dp, end = 16.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -745,6 +725,22 @@ fun HoneycombEmotionScreen(
                 }
             }
         }
+
+        // Floating glass header matching the finalized 99 Names of Allah header.
+        GlassHeader(
+            title = "I Am Feeling",
+            hazeState = headerHazeState,
+            onBack = onBack,
+            titleColor = Color.semanticPrimaryText,
+            backIconTint = Color.semanticPrimaryText,
+            backContentDescription = stringResource(R.string.action_back),
+            backButtonTestTag = "honeycomb_back_button",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
+        )
     }
 
     // Emotion Detail Bottom Sheet
