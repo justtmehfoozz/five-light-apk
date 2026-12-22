@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import com.example.ui.components.RegisterPredictiveBackHandler
-import com.example.ui.components.SoftScrollEdgeBlurDefaults
-import com.example.ui.components.TopScrollEdgeProgressiveBlur
+import com.example.ui.components.TopProgressiveBackdropBlurDefaults
+import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.rememberPredictiveBackState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -671,6 +671,20 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        TopProgressiveBlurContainer(
+            anchorHeight = homeStatusBarTop,
+            transitionHeight = TopProgressiveBackdropBlurDefaults.HomeStatusBarTransitionHeight,
+            maxBlurRadius = TopProgressiveBackdropBlurDefaults.HomeStatusBarMaxBlurRadius,
+            backgroundColor = MaterialTheme.colorScheme.background,
+            alphaProvider = {
+                if (listState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    (listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
         androidx.compose.foundation.lazy.LazyColumn(
             state = listState,
             flingBehavior = homeFlingBehavior,
@@ -940,23 +954,7 @@ fun HomeScreen(
         item(key = "home_bottom_spacer") { Spacer(modifier = Modifier.height(140.dp)) }
     }
 
-        // Scroll-activated soft progressive backdrop blur behind the status bar.
-        // Stays completely transparent at rest so the Home title remains crisp.
-        TopScrollEdgeProgressiveBlur(
-            hazeState = homeHazeState,
-            anchorHeight = homeStatusBarTop,
-            transitionHeight = SoftScrollEdgeBlurDefaults.HomeStatusBarTransitionHeight,
-            maxBlurRadius = SoftScrollEdgeBlurDefaults.HomeStatusBarMaxBlurRadius,
-            backgroundColor = MaterialTheme.colorScheme.background,
-            alphaProvider = {
-                if (listState.firstVisibleItemIndex > 0) {
-                    1f
-                } else {
-                    (listState.firstVisibleItemScrollOffset / 96f).coerceIn(0f, 1f)
-                }
-            },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+        }
 
     if (showPrayerJourneySheet) {
         com.example.ui.components.PrayerJourneySheet(

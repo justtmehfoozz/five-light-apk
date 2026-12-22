@@ -50,7 +50,7 @@ import com.example.data.model.IslamicDateState
 import com.example.data.util.PrayerDisplayUtils
 import com.example.ui.components.GlassHeader
 import com.example.ui.components.PageHeader
-import com.example.ui.components.TopScrollEdgeProgressiveBlur
+import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.ui.theme.*
@@ -195,26 +195,25 @@ fun ExploreScreen(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
-                    CalendarScreen(
-                        hijriDate = hijriDate,
-                        islamicDateState = islamicDateState ?: remember(hijriDate) {
-                            com.example.data.repository.IslamicDateRepository.getInstance().getCurrentIslamicDateState()
-                        },
-                        hijriAdjustment = hijriAdjustment,
-                        onUpdateHijriAdjustment = onUpdateHijriAdjustment,
-                        hasSavedLocation = hasSavedLocation,
-                        is24Hour = is24Hour,
-                        getMaghribMillisForDate = getMaghribMillisForDate,
-                        topContentPadding = listTopPadding,
-                        hazeState = headerHazeState
-                    )
-
-                    TopScrollEdgeProgressiveBlur(
-                        hazeState = headerHazeState,
+                    TopProgressiveBlurContainer(
                         anchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp),
                         backgroundColor = MaterialTheme.colorScheme.background,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        CalendarScreen(
+                            hijriDate = hijriDate,
+                            islamicDateState = islamicDateState ?: remember(hijriDate) {
+                                com.example.data.repository.IslamicDateRepository.getInstance().getCurrentIslamicDateState()
+                            },
+                            hijriAdjustment = hijriAdjustment,
+                            onUpdateHijriAdjustment = onUpdateHijriAdjustment,
+                            hasSavedLocation = hasSavedLocation,
+                            is24Hour = is24Hour,
+                            getMaghribMillisForDate = getMaghribMillisForDate,
+                            topContentPadding = listTopPadding,
+                            hazeState = headerHazeState
+                        )
+                    }
 
                     GlassHeader(
                         title = "Hijri Calendar",
