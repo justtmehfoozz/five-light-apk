@@ -182,14 +182,18 @@ fun ExploreScreen(
             "names" -> {
                 NamesOfAllahScreen(
                     onBack = { onSubRouteChange("main") },
-                    initialNameNumber = targetNameNumber
+                    initialNameNumber = targetNameNumber,
+                    selectedTranslation = selectedTranslation,
+                    onSelectTranslation = onSelectTranslation
                 )
             }
             "feelings" -> {
                 HoneycombEmotionScreen(
                     onBack = { onSubRouteChange("main") },
                     dockHeightPx = dockHeightPx,
-                    dockBottomMarginPx = dockBottomMarginPx
+                    dockBottomMarginPx = dockBottomMarginPx,
+                    selectedTranslation = selectedTranslation,
+                    onSelectTranslation = onSelectTranslation
                 )
             }
             "calendar" -> {

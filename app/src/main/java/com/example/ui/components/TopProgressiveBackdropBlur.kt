@@ -38,7 +38,7 @@ import kotlin.math.ceil
  */
 object TopProgressiveBackdropBlurDefaults {
     /** Default transition length below fixed headers. */
-    val TransitionHeight: Dp = 50.dp
+    val TransitionHeight: Dp = 30.dp
 
     /**
      * Maximum Skia Gaussian sigma passed to `RenderEffect.createBlurEffect` (~20dp CSS/iOS blur).

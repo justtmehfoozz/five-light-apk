@@ -1,103 +1,521 @@
 {
-"format": "duas: id -> [title, repetition_note, meaning, benefit]. Arabic, transliteration and reference stay as in the app, except items listed in the fix prompt.",
-"screen_text": {
- "Dua Library":"Dua Library","Back":"Wapas","Supplications from Qur'an & Sahih Hadith":"Qur'an aur Mustanad Ahadith se Duayein",
- "Adjust Font Size":"Font Size Badlein","Arabic Text Size":"Arabi Text ka Size","Categories":"Categories","Saved Bookmarks":"Mehfooz Duayein",
- "TODAY'S FEATURED DUA":"AAJ KI KHAAS DUA","ALL CATEGORIES":"TAMAM CATEGORIES","SAVED BOOKMARKS (n)":"MEHFOOZ DUAYEIN (n)",
- "Dua":"Dua","Duas":"Duayein","Bookmark":"Mehfooz Karein","Copy Supplication":"Dua Copy Karein","Share":"Share Karein","Share Supplication":"Dua Share Karein","Read Category":"Category Padhein",
- "No Bookmarked Duas Yet":"Abhi Koi Dua Mehfooz Nahi","Tap the bookmark icon on any supplication to save it here for quick daily access.":"Kisi bhi dua par bookmark ka nishaan dabayein, woh yahan mehfooz ho jayegi.",
- "No supplications available in this category.":"Is category mein abhi koi dua nahi.","Dua n of m":"Dua n / m","Previous":"Pichli","Next Dua":"Agli Dua","Next":"Agli","End of Category":"Category Mukammal",
- "Switch to List View":"List View","Switch to Focus Reader":"Focus Reader","Save to Bookmarks":"Mehfooz Karein","Remove Bookmark":"Mehfooz se Hatayein","Verified Reference":"Tasdeeq Shuda Hawala","View Source Details":"Hawale ki Tafseel",
- "Source & Authenticity":"Hawala aur Sehat","Strictly Verified Reference":"Hadith aur Qur'an ka Hawala","PRIMARY RECORD & COLLECTION":"ASAL HAWALA","Standard Prophetic Supplication":"Masnoon Dua",
- "TRANSMITTED BENEFIT & CONTEXT":"FAZILAT AUR PAS-E-MANZAR","RECOMMENDED TIMING & REPETITION":"WAQT AUR TADAAD","Close Source Details":"Band Karein",
- "Supplication copied to clipboard":"Dua copy ho gayi","Translation:":"Tarjuma:","Source:":"Hawala:","Recommended:":"Waqt:","Shared via FiveLight":"FiveLight se share kiya gaya","FiveLight Supplications":"FiveLight Duayein",
- "All Duas":"Tamam Duayein","Saved Duas":"Mehfooz Duayein","Reference: %1$s":"Hawala: %1$s"
-},
-"grades": {
- "Authentic (Sahih)":"Sahih","Authentic (Hasan)":"Hasan","Authentic (Hasan Sahih)":"Hasan Sahih","Noble Qur'an (Mutawatir)":"Qur'an (Mutawatir)","Noble Qur'an (Sahih)":"Qur'an aur Sahih Hadith","Noble Qur'an & Sahih Hadith":"Qur'an aur Sahih Hadith","Qur'anic":"Qur'an"
-},
-"categories": {
- "protection":["Hifazat","Har nuqsaan, burai aur museebat se bachao"],
- "anxiety_sorrow":["Pareshani aur Gham","Bechaini, gham aur takleef se raahat"],
- "forgiveness":["Maghfirat","Tauba aur Allah ki be-hisaab rehmat ki talab"],
- "rizq_provision":["Rizq","Halal barkat, qarz se najaat aur kifayat"],
- "health_healing":["Sehat aur Shifa","Bimari aur dard mein shifa"],
- "difficulty_ease":["Mushkil aur Aasani","Sakhtiyon aur aazmaishon mein madad"],
- "sleep_rest":["Neend aur Aaraam","Sukoon ki raat aur jaagne ke azkaar"],
- "travel":["Safar","Raaston aur safar mein hifazat"],
- "parents_family":["Walidain aur Khandan","Ghar mein neki aur ittefaq"],
- "guidance_knowledge":["Hidayat aur Ilm","Hikmat, samajh aur istiqamat"],
- "gratitude_praise":["Shukr aur Hamd","Allah ka shukr aur tasbeeh"],
- "daily_home":["Rozmarra aur Ghar","Aane jaane, khane aur rozana kaamon ki duayein"]
-},
-"duas": {
-"prot_1":["Har Nuqsaan se Hifazat","3 baar (subah aur shaam)","Allah ke naam se, jis ke naam ke saath zameen aur aasman mein koi cheez nuqsaan nahi pahuncha sakti, aur wohi sab kuch sunne wala, jaanne wala hai.","Subah aur shaam 3 baar. Nabi ﷺ ne farmaya ke padhne wale ko koi cheez nuqsaan nahi pahunchayegi."],
-"prot_2":["Ayat al-Kursi","Har farz namaz ke baad aur sote waqt","Allah, us ke siwa koi mabood nahi, zinda hai, sab ko qaayam rakhne wala. Na use oongh aati hai na neend. Jo kuch aasmanon aur zameen mein hai sab usi ka hai. Kaun hai jo us ki ijazat ke baghair us ke paas sifarish kare? Jo un ke aage aur peeche hai woh sab jaanta hai, aur woh us ke ilm mein se kuch bhi ihata nahi kar sakte magar jitna woh chahe. Us ki Kursi aasmanon aur zameen par haawi hai, aur un ki hifazat use thakati nahi. Aur wohi buland, azmat wala hai.","Sote waqt padhne par Allah ki taraf se ek muhafiz raat bhar saath rehta hai (Bukhari). Farz namaz ke baad padhne ki fazilat alag riwayat mein hai."],
-"prot_3":["Allah ke Kalimaat ki Panah","3 baar (shaam ko ya kisi jagah pahunch kar)","Main Allah ke mukammal kalimaat ki panah maangta hoon us ki makhlooq ke shar se.","Kisi jagah thehar kar padhein to wahan se rawana hone tak koi cheez nuqsaan nahi pahunchayegi."],
-"prot_4":["Teeno Qul","3 baar (subah, shaam aur sote waqt)","Kaho, woh Allah yakta hai... Kaho, main subah ke Rab ki panah maangta hoon... Kaho, main insaanon ke Rab ki panah maangta hoon...","Subah aur shaam 3 baar padhein. Nabi ﷺ ne farmaya ke yeh har cheez se kaafi hongi."],
-"prot_5":["Gham, Qarz aur Zulm se Panah","Subah aur shaam","Ae Allah! Main teri panah maangta hoon fikr aur gham se, aajizi aur susti se, kanjoosi aur buzdili se, qarz ke bojh aur logon ke ghalbe se.","Nabi ﷺ yeh jaame dua aksar maanga karte the."],
-"prot_6":["Allah Kaafi Hai","7 baar (subah aur shaam)","Mujhe Allah kaafi hai, us ke siwa koi mabood nahi. Usi par maine bharosa kiya, aur wohi arsh-e-azeem ka Rab hai.","Abu Darda (RA) ke qaul mein hai ke 7 baar padhne wale ki fikron ke liye Allah kaafi ho jata hai. Is riwayat ke darje mein ulama ka ikhtilaf hai."],
-"prot_7":["Bachchon ki Hifazat","Bachchon aur azeezon ke liye rozana","Main tum dono ko Allah ke mukammal kalimaat ki panah mein deta hoon, har shaitan aur zehreele jaanwar se, aur har buri nazar se.","Nabi ﷺ Hasan aur Husain (RA) par yeh padhte the, aur farmaya ke Ibrahim (AS) bhi Ismail aur Ishaq (AS) ke liye yeh padhte the."],
-"prot_8":["Ghar se Nikalte Waqt","Har baar ghar se nikalte waqt","Allah ke naam se, maine Allah par bharosa kiya. Allah ke baghair na koi taaqat hai na quwwat.","Padhne wale se kaha jata hai ke tujhe hidayat, kifayat aur hifazat mil gayi, aur shaitan door ho jata hai."],
-"anx_1":["Hazrat Yunus (AS) ki Dua","Pareshani aur takleef ke waqt","Tere siwa koi mabood nahi, tu paak hai. Beshak main hi qusoorwaron mein se tha.","Nabi ﷺ ne farmaya ke jo Musalman is se dua kare, Allah us ki dua qubool karta hai."],
-"anx_2":["Shadeed Gham se Najaat","Gham ya ghabrahat ke waqt","Ae Allah! Main tera banda hoon, tere bande ka beta, teri bandi ka beta. Meri peshani tere haath mein hai. Mujh par tera hukm jaari hai, aur mere baare mein tera faisla insaaf wala hai. Main tere har us naam ke waaste se sawaal karta hoon jo tera hai, jo tu ne khud apna rakha, ya apni makhlooq mein se kisi ko sikhaya, ya apni kitaab mein naazil kiya, ya apne paas ilm-e-ghaib mein mehfooz rakha, ke tu Qur'an ko mere dil ki bahaar, mere seene ka noor, mere gham ka ilaaj aur meri fikr ko door karne wala bana de.","Nabi ﷺ ne farmaya ke Allah padhne wale ka gham door karke use khushi se badal deta hai."],
-"anx_3":["Pareshaan-haal ki Dua","Subah, shaam aur mushkil mein","Ae Allah! Main teri hi rehmat ki umeed rakhta hoon, mujhe palak jhapakne ke barabar bhi mere nafs ke hawale na kar. Mere tamam kaam durust farma de. Tere siwa koi mabood nahi.","Nabi ﷺ ne ise pareshaan-haal shakhs ki dua farmaya."],
-"anx_4":["Ya Hayyu Ya Qayyum","Tension aur bechaini mein baar baar","Ae hamesha zinda rehne wale! Ae sab ko qaayam rakhne wale! Main teri rehmat ke waaste se madad maangta hoon.","Jab koi baat Nabi ﷺ ko pareshan karti to aap yeh padhte."],
-"anx_5":["Sakht Museebat ki Dua","Mushkil ghadi mein","Allah ke siwa koi mabood nahi, jo azmat wala aur burdbaar hai. Allah ke siwa koi mabood nahi, jo arsh-e-azeem ka Rab hai. Allah ke siwa koi mabood nahi, jo aasmanon ka Rab, zameen ka Rab aur arsh-e-kareem ka Rab hai.","Nabi ﷺ sakht bechaini ke waqt yeh kalimaat padhte the."],
-"anx_6":["Hazrat Ayyub (AS) ki Dua","Aazmaish ya bimari mein","Beshak mujhe takleef pahunchi hai, aur tu sab rehm karne walon se badh kar rehm karne wala hai.","Sakht bimari aur nuqsaan mein Ayyub (AS) ki pukaar, jise Allah ne qubool farmaya."],
-"forg_1":["Sayyid-ul-Istighfar","Subah aur shaam, ek ek baar","Ae Allah! Tu mera Rab hai, tere siwa koi mabood nahi. Tu ne mujhe paida kiya aur main tera banda hoon. Main apni taaqat bhar tere ahd aur waade par qaayam hoon. Apne kiye ke shar se teri panah maangta hoon. Apne upar teri nemat ka iqraar karta hoon aur apne gunah ka bhi. Mujhe bakhsh de, kyunki tere siwa koi gunah nahi bakhsh sakta.","Jo yaqeen ke saath shaam ko padhe aur usi raat wafaat paaye woh jannati hai, aur isi tarah subah padhne wala bhi."],
-"forg_2":["Mukammal Maghfirat ki Dua","Jab chahein, kasrat se","Main Allah-e-azeem se bakhshish maangta hoon, jis ke siwa koi mabood nahi, jo hamesha zinda aur sab ko qaayam rakhne wala hai, aur main usi ki taraf tauba karta hoon.","Nabi ﷺ ne farmaya ke padhne wale ki maghfirat ho jati hai, chahe woh maidan-e-jang se bhaaga ho."],
-"forg_3":["Adam (AS) aur Hawwa ki Dua","Har sachchi tauba mein","Ae hamare Rab! Hum ne apni jaanon par zulm kiya, aur agar tu ne hamein maaf na kiya aur hum par rehm na kiya to hum zaroor nuqsaan uthane walon mein se ho jayenge.","Adam (AS) aur Hawwa ke tauba ke alfaaz."],
-"forg_4":["Hazrat Musa (AS) ki Dua","Apni tauba ke waqt","Ae mere Rab! Beshak maine apni jaan par zulm kiya, pas mujhe bakhsh de.","Musa (AS) ne apni khata ke foran baad yeh kaha aur Allah ne unhein maaf farma diya."],
-"forg_5":["Laylatul Qadr ki Dua","Ramzan ke aakhri ashre mein kasrat se aur rozana","Ae Allah! Tu bahut maaf karne wala hai, maafi ko pasand karta hai, pas mujhe maaf farma de.","Aisha (RA) ne Laylatul Qadr ki dua poochi to Nabi ﷺ ne yeh sikhayi."],
-"forg_6":["Majlis mein Tauba","Rozana 100 baar","Ae mere Rab! Mujhe bakhsh de aur meri tauba qubool farma. Beshak tu hi tauba qubool karne wala, rehm karne wala hai.","Sahaba ek majlis mein Nabi ﷺ se yeh 100 baar gin lete the."],
-"forg_7":["Salam se Pehle ki Dua","Aakhri tashahhud mein","Ae Allah! Maine apni jaan par bahut zulm kiya, aur tere siwa koi gunah nahi bakhsh sakta. Pas apni taraf se mujhe maghfirat ata farma aur mujh par rehm kar. Beshak tu hi bakhshne wala, rehm karne wala hai.","Nabi ﷺ ne yeh Abu Bakr (RA) ko namaz mein padhne ke liye sikhayi."],
-"rizq_1":["Qarz Adaaygi ki Dua","Namaz ke baad aur subah shaam","Ae Allah! Apni halal cheezon ke zariye mujhe haram se bacha le, aur apne fazl se mujhe apne siwa har kisi se be-niyaz kar de.","Ali (RA) ne sikhaya ke pahad jitna qarz bhi ho to Allah ada karwa dega."],
-"rizq_2":["Rizq ke liye Musa (AS) ki Dua","Rozgaar, rizq ya nikah ki talab mein","Ae mere Rab! Jo bhalai bhi tu meri taraf utaare, main us ka mohtaj hoon.","Madyan mein be-ghar aur be-rozgaar Musa (AS) ne yeh dua ki; Allah ne panah, kaam aur nikah ata kiya."],
-"rizq_3":["Ilm, Paak Rizq aur Maqbool Amal","Har subah Fajr ke baad","Ae Allah! Main tujh se nafa dene wala ilm, paak rizq aur qubool hone wala amal maangta hoon.","Nabi ﷺ Fajr ka salam pherne ke baad yeh padhte the."],
-"rizq_4":["Isa (AS) ki Rizq ki Dua","Kushadgi aur barkat maangte waqt","Ae hamare Rab! Hum par aasman se dastarkhwan utaar jo hamare aglon aur pichhlon ke liye eid ho aur teri taraf se nishani ho. Aur hamein rizq de, tu sab se behtar rizq dene wala hai.","Isa (AS) ki dua, jis mein Allah ko behtareen Raziq keh kar pukara gaya."],
-"rizq_5":["Deen aur Duniya ki Islaah","Rozana","Ae Allah! Mere deen ko durust kar de jo mere kaam ki hifazat hai, meri duniya ko durust kar de jis mein meri rozi hai, meri aakhirat ko durust kar de jahan mujhe lautna hai, zindagi ko mere liye har bhalai mein izafe ka sabab aur maut ko har burai se raahat bana de.","Deen, rozi aur aakhirat teeno ko samet'ne wali jaame dua."],
-"rizq_6":["Kufr aur Faqr se Panah","3 baar (subah aur shaam)","Ae Allah! Main kufr aur faqr se teri panah maangta hoon, aur qabr ke azaab se teri panah maangta hoon. Tere siwa koi mabood nahi.","Nabi ﷺ ne faqr se panah ko kufr se panah ke saath zikr kiya."],
-"health_1":["Mareez par Nabawi Ruqyah","Mareez ki ayaadat ya teemaardari mein","Ae Allah! Logon ke Rab! Takleef door kar de. Shifa de, tu hi shifa dene wala hai. Teri shifa ke siwa koi shifa nahi, aisi shifa jo koi bimari na chhode.","Nabi ﷺ mareez par daayan haath pherte hue yeh padhte the."],
-"health_2":["Jism ke Dard ki Dua","Bismillah 3 baar, phir dua 7 baar","Allah ke naam se (3 baar). Main Allah aur us ki qudrat ki panah maangta hoon us takleef ke shar se jo main mehsoos karta hoon aur jis se darta hoon (7 baar).","Dard wali jagah par haath rakh kar padhein."],
-"health_3":["Arsh ke Rab se Shifa","Mareez ke paas 7 baar","Main azmat wale Allah, arsh-e-azeem ke Rab se sawaal karta hoon ke woh tumhein shifa de.","Jis mareez ki maut ka waqt na aaya ho, us ke paas 7 baar padhne se Allah use shifa deta hai."],
-"health_4":["Shifa Allah hi Deta Hai","Bimari mein yaad karein","Aur jab main bimar hota hoon to wohi mujhe shifa deta hai.","Ibrahim (AS) ka iqraar ke asal shifa Allah ke haath mein hai."],
-"health_5":["Jism, Kaan aur Aankh ki Aafiyat","3 baar (subah aur shaam)","Ae Allah! Mere jism mein aafiyat de. Ae Allah! Meri samaat mein aafiyat de. Ae Allah! Meri basarat mein aafiyat de. Tere siwa koi mabood nahi.","Nabi ﷺ subah aur shaam 3 baar padhte the."],
-"diff_1":["Mushkil Aasan Karne ki Dua","Mushkil kaam ya faisle ke waqt","Ae Allah! Koi kaam aasan nahi magar jise tu aasan kar de, aur tu jab chahe mushkil ko aasan kar deta hai.","Imtihaan, sakht kaam ya uljhan ke waqt padhein."],
-"diff_2":["Seena Khulne ki Dua","Bolne, padhane ya aazmaish se pehle","Ae mere Rab! Mera seena khol de, mera kaam aasan kar de, aur meri zabaan ki girah khol de taake log meri baat samajh sakein.","Musa (AS) ne Firaun ke paas jaane ka hukm milne par yeh dua ki."],
-"diff_3":["Hasbunallahu wa Ni'mal-Wakil","Aazmaish, zulm ya fikr mein","Hamein Allah kaafi hai aur woh behtareen kaarsaaz hai.","Ibrahim (AS) ne aag mein daale jaate waqt aur Muhammad ﷺ ne dushman ke jama hone par yeh kaha."],
-"diff_4":["Jannat ka Khazana","Din bhar kasrat se","Allah ke baghair na (gunah se bachne ki) koi taaqat hai, na (neki karne ki) quwwat.","Nabi ﷺ ne ise jannat ke khazanon mein se ek khazana farmaya."],
-"sleep_1":["Bistar par Letne ki Dua","Har raat bistar par letete waqt","Ae mere Rab! Tere naam se maine apna pehlu rakha aur tere hi sahare ise uthaunga. Agar tu meri jaan rok le to us par rehm farma, aur agar wapas bhej de to us ki waise hi hifazat farma jaise apne nek bandon ki karta hai.","Nabi ﷺ ne bistar jhaad kar, daayen karwat let kar padhne ka hukm diya."],
-"sleep_2":["Sone ki Dua","Sone se theek pehle","Ae Allah! Tere naam se marta aur jeeta hoon.","Sone se pehle aakhri alfaaz."],
-"sleep_3":["Jaagne ki Dua","Aankh khulte hi","Tamam tareef Allah ke liye hai jis ne hamein maut (neend) dene ke baad zinda kiya, aur usi ki taraf uth kar jaana hai.","Nabi ﷺ jaagte hi yeh padhte the."],
-"sleep_4":["Aakhirat ke Azaab se Panah","Sone se pehle 3 baar","Ae Allah! Jis din tu apne bandon ko uthaye, mujhe apne azaab se bacha lena.","Nabi ﷺ daayan haath rukhsar ke neeche rakh kar padhte the."],
-"sleep_5":["Khana aur Thikana Milne ka Shukr","Sote waqt","Tamam tareef Allah ke liye hai jis ne hamein khilaya, pilaya, hamari zaroorat poori ki aur thikana diya. Kitne hi log hain jin ka na koi kifayat karne wala hai na thikana dene wala.","Nabi ﷺ sone se pehle nematon ko yaad karke yeh padhte the."],
-"travel_1":["Sawari ki Dua","Sawari par sawaar hote waqt","Paak hai woh jis ne ise hamare qaabu mein kar diya, warna hum ise qaabu karne wale na the. Aur beshak hum apne Rab hi ki taraf lautne wale hain.","Gaadi, jahaz ya kisi bhi sawari par padhein."],
-"travel_2":["Safar ki Mukammal Dua","Har safar ke aaghaaz par","Ae Allah! Hum apne is safar mein tujh se neki, taqwa aur aise amal maangte hain jin se tu raazi ho. Ae Allah! Yeh safar hum par aasan kar de aur is ki doori samet de. Ae Allah! Safar mein tu hi saathi hai aur ghar walon ka nigehbaan bhi.","Safar mein salaamati aur deen par saabit qadmi ki masnoon dua."],
-"travel_3":["Musafir ko Rukhsat Karne ki Dua","Kisi ko safar par bhejte waqt","Main tumhara deen, tumhari amanat aur tumhare aamaal ka anjaam Allah ke supurd karta hoon.","Safar par jaane wale azeez ya dost ko rukhsat karte waqt kahein."],
-"travel_4":["Safar se Wapsi ki Dua","Ghar lautte waqt","Hum laut'ne wale, tauba karne wale, ibadat karne wale aur apne Rab ki hamd karne wale hain.","Nabi ﷺ apna sheher dikhne par yeh baar baar kehte."],
-"family_1":["Walidain par Rehmat ki Dua","Har namaz mein aur rozana","Ae mere Rab! In dono par rehm farma jaise inhon ne bachpan mein meri parvarish ki.","Walidain ki zindagi mein aur un ke baad bhi yeh dua karein."],
-"family_2":["Ibrahim (AS) ki Maghfirat ki Dua","Tashahhud aur Qunoot mein","Ae hamare Rab! Mujhe, mere walidain ko aur sab momineen ko us din bakhsh dena jis din hisaab qaayam hoga.","Ibrahim (AS) ki apne liye, walidain aur tamam momineen ke liye dua."],
-"family_3":["Nek Biwi aur Aulaad ki Dua","Ghar ke sukoon aur nek aulaad ke liye","Ae hamare Rab! Hamein hamari biwiyon aur aulaad se aankhon ki thandak ata farma, aur hamein parhezgaron ka peshwa bana.","Ibaad-ur-Rahman ki dua."],
-"family_4":["Zakariyya (AS) ki Aulaad ki Dua","Aulaad maangte waqt","Ae mere Rab! Mujhe apne paas se paak aulaad ata farma. Beshak tu dua sunne wala hai.","Budhape mein Zakariyya (AS) ne yeh maanga aur Yahya (AS) ata hue."],
-"family_5":["Shukr aur Aulaad ki Islaah","Khandan ki neki ke liye","Ae mere Rab! Mujhe taufeeq de ke teri us nemat ka shukr karoon jo tu ne mujhe aur mere walidain ko di, aur aisa nek amal karoon jis se tu raazi ho, aur meri aulaad ko mere liye nek bana. Maine teri taraf tauba ki aur main farmabardaron mein se hoon.","Qur'an mein 40 saal ki pukhtagi ko pahunchne wale ki dua."],
-"know_1":["Ilm mein Izafe ki Dua","Padhne se pehle","Ae mere Rab! Mere ilm mein izafa farma.","Allah ne Nabi ﷺ ko ilm mein izafa maangne ka hukm diya."],
-"know_2":["Dil ki Saabit Qadmi","Sajde mein aur namaz ke baad","Ae dilon ko phairne wale! Mera dil apne deen par jamaye rakh.","Umm Salamah (RA) ne bataya ke Nabi ﷺ yeh dua sab se zyada karte the."],
-"know_3":["Hidayat, Taqwa, Paakdamani aur Ghina","Rozana","Ae Allah! Main tujh se hidayat, taqwa, paakdamani aur be-niyazi maangta hoon.","Chaar bunyadi bhalaiyon ko sametne wali dua."],
-"know_4":["Dil ko Gumrahi se Bachane ki Dua","Imaan ki hifazat ke liye","Ae hamare Rab! Hidayat dene ke baad hamare dil tedhe na karna, aur hamein apne paas se rehmat ata farma. Beshak tu hi bahut ata karne wala hai.","Ilm mein pukhta logon ki dua."],
-"know_5":["Istikhara ki Dua","Faisle se pehle 2 rakat nafl ke baad","Ae Allah! Main tere ilm ke zariye tujh se bhalai talab karta hoon, teri qudrat ke zariye taaqat maangta hoon aur tera azeem fazl maangta hoon. Tu qudrat rakhta hai, main nahi; tu jaanta hai, main nahi; aur tu ghaib ki baaton ko khoob jaanne wala hai.","Nabi ﷺ har maamle ke liye istikhara Qur'an ki surat ki tarah sikhate the."],
-"grat_1":["Chaar Wazni Kalimaat","Har subah 3 baar","Allah paak hai aur usi ki tareef hai, us ki makhlooq ki tadaad ke barabar, us ki raza ke mutabiq, us ke arsh ke wazan ke barabar aur us ke kalimaat ki siyahi ke barabar.","Nabi ﷺ ne Juwayriyah (RA) se farmaya ke yeh kalimaat un ke subah bhar ke zikr par bhaari hain."],
-"grat_2":["Do Halke, Bhaari Kalimaat","Zabaan par har waqt","Allah paak hai aur usi ki tareef hai; azmat wala Allah paak hai.","Nabi ﷺ ne farmaya: zabaan par halke, mizaan mein bhaari aur Rahman ko mehboob. Imam Bukhari ne apni Sahih isi hadith par khatam ki."],
-"grat_3":["Zikr aur Shukr mein Madad","Har farz namaz ke baad","Ae Allah! Apna zikr, apna shukr aur achhi tarah apni ibadat karne mein meri madad farma.","Nabi ﷺ ne Mu'adh (RA) ko har namaz ke baad ise na chhodne ki naseehat ki."],
-"grat_4":["Khushi Milne par Hamd","Kaamyabi ya nemat dekh kar","Tamam tareef Allah ke liye hai jis ki nemat se nek kaam poore hote hain.","Nabi ﷺ pasandeeda baat dekhte to yeh kehte."],
-"grat_5":["Duniya aur Aakhirat ki Bhalai","Tawaf, sajde aur rozana duaon mein","Ae hamare Rab! Hamein duniya mein bhalai de aur aakhirat mein bhi bhalai de, aur hamein aag ke azaab se bacha.","Anas (RA) ke mutabiq Nabi ﷺ ki sab se zyada maangi jaane wali dua."],
-"home_1":["Khane se Pehle","Khane peene se pehle","Allah ke naam se. (Shuru mein bhool jayein to: Allah ke naam se, is ke shuru aur aakhir mein.)","Shaitan khane mein shareek nahi hota aur barkat hoti hai."],
-"home_2":["Khane ke Baad","Khana khatam karke","Tamam tareef Allah ke liye hai jis ne hamein khilaya, pilaya aur Musalman banaya.","Khane ke baad rizq ka shukr."],
-"home_3":["Masjid mein Daakhil Hote Waqt","Masjid mein jaate waqt","Ae Allah! Mere liye apni rehmat ke darwaze khol de.","Daayan paaon pehle rakhein, durood bhejein aur yeh padhein."],
-"home_4":["Masjid se Nikalte Waqt","Masjid se bahar aate waqt","Ae Allah! Main tujh se tera fazl maangta hoon.","Baayan paaon pehle nikalein."],
-"home_5":["Baarish ki Dua","Jab baarish ho","Ae Allah! Ise nafa dene wali baarish bana.","Baarish ke waqt dua ki qubooliyat ki umeed hai."],
-"home_6":["Naya Kapda Pehente Waqt","Kapde pehente waqt","Tamam tareef Allah ke liye hai jis ne mujhe yeh libaas pehnaya aur meri kisi taaqat aur quwwat ke baghair ata kiya.","Padhne wale ke pichhle (chhote) gunah maaf hone ki riwayat hai."],
-"home_7":["Bazaar ki Dua","Bazaar ya mall mein daakhil hote waqt","Allah ke siwa koi mabood nahi, woh akela hai, us ka koi shareek nahi. Baadshahi aur tareef usi ki hai. Wohi zindagi aur maut deta hai, woh zinda hai, kabhi nahi marega. Bhalai usi ke haath mein hai aur woh har cheez par qaadir hai.","Is par bade sawab ki riwayat hai, lekin us ki sanad par ikhtilaf hai: baaz muhaddiseen ne hasan aur baaz ne zaeef kaha."],
-"home_8":["Bait-ul-Khala se Nikalte Waqt","Har baar bahar aakar","(Ae Allah!) Main teri bakhshish chahta hoon.","Nabi ﷺ bahar aakar yeh kehte the."]
-}
+ "format": "duas: id -> [title, repetition_note, meaning, benefit]. Arabic, transliteration and reference stay as in the app, except items listed in the fix prompt.",
+ "screen_text": {
+  "Dua Library": "Dua Library",
+  "Back": "Wapas",
+  "Supplications from Qur'an & Sahih Hadith": "Qur'an aur Mustanad Ahadith se Duayein",
+  "Adjust Font Size": "Font Size Badlein",
+  "Arabic Text Size": "Arabi Text ka Size",
+  "Categories": "Categories",
+  "Saved Bookmarks": "Saved Bookmarks",
+  "TODAY'S FEATURED DUA": "AAJ KI KHAAS DUA",
+  "ALL CATEGORIES": "TAMAM CATEGORIES",
+  "SAVED BOOKMARKS (n)": "SAVED BOOKMARKS (n)",
+  "Dua": "Dua",
+  "Duas": "Duayein",
+  "Bookmark": "Bookmark",
+  "Copy Supplication": "Dua Copy Karein",
+  "Share": "Share Karein",
+  "Share Supplication": "Dua Share Karein",
+  "Read Category": "Category Padhein",
+  "No Bookmarked Duas Yet": "Abhi Koi Bookmark Nahi",
+  "Tap the bookmark icon on any supplication to save it here for quick daily access.": "Kisi bhi dua par bookmark icon dabayein, woh yahan save ho jayegi.",
+  "No supplications available in this category.": "Is category mein abhi koi dua nahi.",
+  "Dua n of m": "Dua n / m",
+  "Previous": "Pichli",
+  "Next Dua": "Agli Dua",
+  "Next": "Agli",
+  "End of Category": "Category Mukammal",
+  "Switch to List View": "List View",
+  "Switch to Focus Reader": "Focus Reader",
+  "Save to Bookmarks": "Bookmark Karein",
+  "Remove Bookmark": "Bookmark Hatayein",
+  "Verified Reference": "Tasdeeq Shuda Hawala",
+  "View Source Details": "Hawale ki Tafseel",
+  "Source & Authenticity": "Hawala aur Sehat",
+  "Strictly Verified Reference": "Hadith aur Qur'an ka Hawala",
+  "PRIMARY RECORD & COLLECTION": "ASAL HAWALA",
+  "Standard Prophetic Supplication": "Masnoon Dua",
+  "TRANSMITTED BENEFIT & CONTEXT": "FAZILAT AUR PAS-E-MANZAR",
+  "RECOMMENDED TIMING & REPETITION": "WAQT AUR TADAAD",
+  "Close Source Details": "Band Karein",
+  "Supplication copied to clipboard": "Dua copy ho gayi",
+  "Translation:": "Tarjuma:",
+  "Source:": "Hawala:",
+  "Recommended:": "Waqt:",
+  "Shared via FiveLight": "FiveLight se share kiya gaya",
+  "FiveLight Supplications": "FiveLight Duayein",
+  "All Duas": "Tamam Duayein",
+  "Saved Duas": "Saved Duas",
+  "Reference: %1$s": "Hawala: %1$s"
+ },
+ "grades": {
+  "Authentic (Sahih)": "Sahih",
+  "Authentic (Hasan)": "Hasan",
+  "Authentic (Hasan Sahih)": "Hasan Sahih",
+  "Noble Qur'an (Mutawatir)": "Qur'an (Mutawatir)",
+  "Noble Qur'an (Sahih)": "Qur'an aur Sahih Hadith",
+  "Noble Qur'an & Sahih Hadith": "Qur'an aur Sahih Hadith",
+  "Qur'anic": "Qur'an"
+ },
+ "categories": {
+  "protection": [
+   "Hifazat",
+   "Har nuqsaan, burai aur museebat se bachao"
+  ],
+  "anxiety_sorrow": [
+   "Pareshani aur Gham",
+   "Bechaini, gham aur takleef se raahat"
+  ],
+  "forgiveness": [
+   "Maghfirat",
+   "Tauba aur Allah ki be-hisaab rehmat ki talab"
+  ],
+  "rizq_provision": [
+   "Rizq",
+   "Halal barkat, qarz se najaat aur kifayat"
+  ],
+  "health_healing": [
+   "Sehat aur Shifa",
+   "Bimari aur dard mein shifa"
+  ],
+  "difficulty_ease": [
+   "Mushkil aur Aasani",
+   "Sakhtiyon aur aazmaishon mein madad"
+  ],
+  "sleep_rest": [
+   "Neend aur Aaraam",
+   "Sukoon ki raat aur jaagne ke azkaar"
+  ],
+  "travel": [
+   "Safar",
+   "Raaston aur safar mein hifazat"
+  ],
+  "parents_family": [
+   "Walidain aur Khandan",
+   "Ghar mein neki aur ittefaq"
+  ],
+  "guidance_knowledge": [
+   "Hidayat aur Ilm",
+   "Hikmat, samajh aur istiqamat"
+  ],
+  "gratitude_praise": [
+   "Shukr aur Hamd",
+   "Allah ka shukr aur tasbeeh"
+  ],
+  "daily_home": [
+   "Rozmarra aur Ghar",
+   "Aane jaane, khane aur rozana kaamon ki duayein"
+  ]
+ },
+ "duas": {
+  "prot_1": [
+   "Har Nuqsaan se Hifazat",
+   "3 baar (subah aur shaam)",
+   "Allah ke naam se, jis ke naam ke saath zameen aur aasman mein koi cheez nuqsaan nahi pahuncha sakti, aur wohi sab kuch sunne wala, jaanne wala hai.",
+   "Subah aur shaam 3 baar. Nabi ﷺ ne farmaya ke padhne wale ko koi cheez nuqsaan nahi pahunchayegi."
+  ],
+  "prot_2": [
+   "Ayat al-Kursi",
+   "Har farz namaz ke baad aur sote waqt",
+   "Allah, us ke siwa koi mabood nahi, zinda hai, sab ko qaayam rakhne wala. Na use oongh aati hai na neend. Jo kuch aasmanon aur zameen mein hai sab usi ka hai. Kaun hai jo us ki ijazat ke baghair us ke paas sifarish kare? Jo un ke aage aur peeche hai woh sab jaanta hai, aur woh us ke ilm mein se kuch bhi ihata nahi kar sakte magar jitna woh chahe. Us ki Kursi aasmanon aur zameen par haawi hai, aur un ki hifazat use thakati nahi. Aur wohi buland, azmat wala hai.",
+   "Sote waqt padhne par Allah ki taraf se ek muhafiz raat bhar saath rehta hai (Bukhari). Farz namaz ke baad padhne ki fazilat alag riwayat mein hai."
+  ],
+  "prot_3": [
+   "Allah ke Kalimaat ki Panah",
+   "3 baar (shaam ko ya kisi jagah pahunch kar)",
+   "Main Allah ke mukammal kalimaat ki panah maangta hoon us ki makhlooq ke shar se.",
+   "Kisi jagah thehar kar padhein to wahan se rawana hone tak koi cheez nuqsaan nahi pahunchayegi."
+  ],
+  "prot_4": [
+   "Teeno Qul",
+   "3 baar (subah, shaam aur sote waqt)",
+   "Kaho, woh Allah yakta hai... Kaho, main subah ke Rab ki panah maangta hoon... Kaho, main insaanon ke Rab ki panah maangta hoon...",
+   "Subah aur shaam 3 baar padhein. Nabi ﷺ ne farmaya ke yeh har cheez se kaafi hongi."
+  ],
+  "prot_5": [
+   "Gham, Qarz aur Zulm se Panah",
+   "Subah aur shaam",
+   "Ae Allah! Main teri panah maangta hoon fikr aur gham se, aajizi aur susti se, kanjoosi aur buzdili se, qarz ke bojh aur logon ke ghalbe se.",
+   "Nabi ﷺ yeh jaame dua aksar maanga karte the."
+  ],
+  "prot_6": [
+   "Allah Kaafi Hai",
+   "7 baar (subah aur shaam)",
+   "Mujhe Allah kaafi hai, us ke siwa koi mabood nahi. Usi par maine bharosa kiya, aur wohi arsh-e-azeem ka Rab hai.",
+   "Abu Darda (RA) ke qaul mein hai ke 7 baar padhne wale ki fikron ke liye Allah kaafi ho jata hai. Is riwayat ke darje mein ulama ka ikhtilaf hai."
+  ],
+  "prot_7": [
+   "Bachchon ki Hifazat",
+   "Bachchon aur azeezon ke liye rozana",
+   "Main tum dono ko Allah ke mukammal kalimaat ki panah mein deta hoon, har shaitan aur zehreele jaanwar se, aur har buri nazar se.",
+   "Nabi ﷺ Hasan aur Husain (RA) par yeh padhte the, aur farmaya ke Ibrahim (AS) bhi Ismail aur Ishaq (AS) ke liye yeh padhte the."
+  ],
+  "prot_8": [
+   "Ghar se Nikalte Waqt",
+   "Har baar ghar se nikalte waqt",
+   "Allah ke naam se, maine Allah par bharosa kiya. Allah ke baghair na koi taaqat hai na quwwat.",
+   "Padhne wale se kaha jata hai ke tujhe hidayat, kifayat aur hifazat mil gayi, aur shaitan door ho jata hai."
+  ],
+  "anx_1": [
+   "Hazrat Yunus (AS) ki Dua",
+   "Pareshani aur takleef ke waqt",
+   "Tere siwa koi mabood nahi, tu paak hai. Beshak main hi qusoorwaron mein se tha.",
+   "Nabi ﷺ ne farmaya ke jo Musalman is se dua kare, Allah us ki dua qubool karta hai."
+  ],
+  "anx_2": [
+   "Shadeed Gham se Najaat",
+   "Gham ya ghabrahat ke waqt",
+   "Ae Allah! Main tera banda hoon, tere bande ka beta, teri bandi ka beta. Meri peshani tere haath mein hai. Mujh par tera hukm jaari hai, aur mere baare mein tera faisla insaaf wala hai. Main tere har us naam ke waaste se sawaal karta hoon jo tera hai, jo tu ne khud apna rakha, ya apni makhlooq mein se kisi ko sikhaya, ya apni kitaab mein naazil kiya, ya apne paas ilm-e-ghaib mein mehfooz rakha, ke tu Qur'an ko mere dil ki bahaar, mere seene ka noor, mere gham ka ilaaj aur meri fikr ko door karne wala bana de.",
+   "Nabi ﷺ ne farmaya ke Allah padhne wale ka gham door karke use khushi se badal deta hai."
+  ],
+  "anx_3": [
+   "Pareshaan-haal ki Dua",
+   "Subah, shaam aur mushkil mein",
+   "Ae Allah! Main teri hi rehmat ki umeed rakhta hoon, mujhe palak jhapakne ke barabar bhi mere nafs ke hawale na kar. Mere tamam kaam durust farma de. Tere siwa koi mabood nahi.",
+   "Nabi ﷺ ne ise pareshaan-haal shakhs ki dua farmaya."
+  ],
+  "anx_4": [
+   "Ya Hayyu Ya Qayyum",
+   "Tension aur bechaini mein baar baar",
+   "Ae hamesha zinda rehne wale! Ae sab ko qaayam rakhne wale! Main teri rehmat ke waaste se madad maangta hoon.",
+   "Jab koi baat Nabi ﷺ ko pareshan karti to aap yeh padhte."
+  ],
+  "anx_5": [
+   "Sakht Museebat ki Dua",
+   "Mushkil ghadi mein",
+   "Allah ke siwa koi mabood nahi, jo azmat wala aur burdbaar hai. Allah ke siwa koi mabood nahi, jo arsh-e-azeem ka Rab hai. Allah ke siwa koi mabood nahi, jo aasmanon ka Rab, zameen ka Rab aur arsh-e-kareem ka Rab hai.",
+   "Nabi ﷺ sakht bechaini ke waqt yeh kalimaat padhte the."
+  ],
+  "anx_6": [
+   "Hazrat Ayyub (AS) ki Dua",
+   "Aazmaish ya bimari mein",
+   "Beshak mujhe takleef pahunchi hai, aur tu sab rehm karne walon se badh kar rehm karne wala hai.",
+   "Sakht bimari aur nuqsaan mein Ayyub (AS) ki pukaar, jise Allah ne qubool farmaya."
+  ],
+  "forg_1": [
+   "Sayyid-ul-Istighfar",
+   "Subah aur shaam, ek ek baar",
+   "Ae Allah! Tu mera Rab hai, tere siwa koi mabood nahi. Tu ne mujhe paida kiya aur main tera banda hoon. Main apni taaqat bhar tere ahd aur waade par qaayam hoon. Apne kiye ke shar se teri panah maangta hoon. Apne upar teri nemat ka iqraar karta hoon aur apne gunah ka bhi. Mujhe bakhsh de, kyunki tere siwa koi gunah nahi bakhsh sakta.",
+   "Jo yaqeen ke saath shaam ko padhe aur usi raat wafaat paaye woh jannati hai, aur isi tarah subah padhne wala bhi."
+  ],
+  "forg_2": [
+   "Mukammal Maghfirat ki Dua",
+   "Jab chahein, kasrat se",
+   "Main Allah-e-azeem se bakhshish maangta hoon, jis ke siwa koi mabood nahi, jo hamesha zinda aur sab ko qaayam rakhne wala hai, aur main usi ki taraf tauba karta hoon.",
+   "Nabi ﷺ ne farmaya ke padhne wale ki maghfirat ho jati hai, chahe woh maidan-e-jang se bhaaga ho."
+  ],
+  "forg_3": [
+   "Adam (AS) aur Hawwa ki Dua",
+   "Har sachchi tauba mein",
+   "Ae hamare Rab! Hum ne apni jaanon par zulm kiya, aur agar tu ne hamein maaf na kiya aur hum par rehm na kiya to hum zaroor nuqsaan uthane walon mein se ho jayenge.",
+   "Adam (AS) aur Hawwa ke tauba ke alfaaz."
+  ],
+  "forg_4": [
+   "Hazrat Musa (AS) ki Dua",
+   "Apni tauba ke waqt",
+   "Ae mere Rab! Beshak maine apni jaan par zulm kiya, pas mujhe bakhsh de.",
+   "Musa (AS) ne apni khata ke foran baad yeh kaha aur Allah ne unhein maaf farma diya."
+  ],
+  "forg_5": [
+   "Laylatul Qadr ki Dua",
+   "Ramzan ke aakhri ashre mein kasrat se aur rozana",
+   "Ae Allah! Tu bahut maaf karne wala hai, maafi ko pasand karta hai, pas mujhe maaf farma de.",
+   "Aisha (RA) ne Laylatul Qadr ki dua poochi to Nabi ﷺ ne yeh sikhayi."
+  ],
+  "forg_6": [
+   "Majlis mein Tauba",
+   "Rozana 100 baar",
+   "Ae mere Rab! Mujhe bakhsh de aur meri tauba qubool farma. Beshak tu hi tauba qubool karne wala, rehm karne wala hai.",
+   "Sahaba ek majlis mein Nabi ﷺ se yeh 100 baar gin lete the."
+  ],
+  "forg_7": [
+   "Salam se Pehle ki Dua",
+   "Aakhri tashahhud mein",
+   "Ae Allah! Maine apni jaan par bahut zulm kiya, aur tere siwa koi gunah nahi bakhsh sakta. Pas apni taraf se mujhe maghfirat ata farma aur mujh par rehm kar. Beshak tu hi bakhshne wala, rehm karne wala hai.",
+   "Nabi ﷺ ne yeh Abu Bakr (RA) ko namaz mein padhne ke liye sikhayi."
+  ],
+  "rizq_1": [
+   "Qarz Adaaygi ki Dua",
+   "Namaz ke baad aur subah shaam",
+   "Ae Allah! Apni halal cheezon ke zariye mujhe haram se bacha le, aur apne fazl se mujhe apne siwa har kisi se be-niyaz kar de.",
+   "Ali (RA) ne sikhaya ke pahad jitna qarz bhi ho to Allah ada karwa dega."
+  ],
+  "rizq_2": [
+   "Rizq ke liye Musa (AS) ki Dua",
+   "Rozgaar, rizq ya nikah ki talab mein",
+   "Ae mere Rab! Jo bhalai bhi tu meri taraf utaare, main us ka mohtaj hoon.",
+   "Madyan mein be-ghar aur be-rozgaar Musa (AS) ne yeh dua ki; Allah ne panah, kaam aur nikah ata kiya."
+  ],
+  "rizq_3": [
+   "Ilm, Paak Rizq aur Maqbool Amal",
+   "Har subah Fajr ke baad",
+   "Ae Allah! Main tujh se nafa dene wala ilm, paak rizq aur qubool hone wala amal maangta hoon.",
+   "Nabi ﷺ Fajr ka salam pherne ke baad yeh padhte the."
+  ],
+  "rizq_4": [
+   "Isa (AS) ki Rizq ki Dua",
+   "Kushadgi aur barkat maangte waqt",
+   "Ae hamare Rab! Hum par aasman se dastarkhwan utaar jo hamare aglon aur pichhlon ke liye eid ho aur teri taraf se nishani ho. Aur hamein rizq de, tu sab se behtar rizq dene wala hai.",
+   "Isa (AS) ki dua, jis mein Allah ko behtareen Raziq keh kar pukara gaya."
+  ],
+  "rizq_5": [
+   "Deen aur Duniya ki Islaah",
+   "Rozana",
+   "Ae Allah! Mere deen ko durust kar de jo mere kaam ki hifazat hai, meri duniya ko durust kar de jis mein meri rozi hai, meri aakhirat ko durust kar de jahan mujhe lautna hai, zindagi ko mere liye har bhalai mein izafe ka sabab aur maut ko har burai se raahat bana de.",
+   "Deen, rozi aur aakhirat teeno ko samet'ne wali jaame dua."
+  ],
+  "rizq_6": [
+   "Kufr aur Faqr se Panah",
+   "3 baar (subah aur shaam)",
+   "Ae Allah! Main kufr aur faqr se teri panah maangta hoon, aur qabr ke azaab se teri panah maangta hoon. Tere siwa koi mabood nahi.",
+   "Nabi ﷺ ne faqr se panah ko kufr se panah ke saath zikr kiya."
+  ],
+  "health_1": [
+   "Mareez par Nabawi Ruqyah",
+   "Mareez ki ayaadat ya teemaardari mein",
+   "Ae Allah! Logon ke Rab! Takleef door kar de. Shifa de, tu hi shifa dene wala hai. Teri shifa ke siwa koi shifa nahi, aisi shifa jo koi bimari na chhode.",
+   "Nabi ﷺ mareez par daayan haath pherte hue yeh padhte the."
+  ],
+  "health_2": [
+   "Jism ke Dard ki Dua",
+   "Bismillah 3 baar, phir dua 7 baar",
+   "Allah ke naam se (3 baar). Main Allah aur us ki qudrat ki panah maangta hoon us takleef ke shar se jo main mehsoos karta hoon aur jis se darta hoon (7 baar).",
+   "Dard wali jagah par haath rakh kar padhein."
+  ],
+  "health_3": [
+   "Arsh ke Rab se Shifa",
+   "Mareez ke paas 7 baar",
+   "Main azmat wale Allah, arsh-e-azeem ke Rab se sawaal karta hoon ke woh tumhein shifa de.",
+   "Jis mareez ki maut ka waqt na aaya ho, us ke paas 7 baar padhne se Allah use shifa deta hai."
+  ],
+  "health_4": [
+   "Shifa Allah hi Deta Hai",
+   "Bimari mein yaad karein",
+   "Aur jab main bimar hota hoon to wohi mujhe shifa deta hai.",
+   "Ibrahim (AS) ka iqraar ke asal shifa Allah ke haath mein hai."
+  ],
+  "health_5": [
+   "Jism, Kaan aur Aankh ki Aafiyat",
+   "3 baar (subah aur shaam)",
+   "Ae Allah! Mere jism mein aafiyat de. Ae Allah! Meri samaat mein aafiyat de. Ae Allah! Meri basarat mein aafiyat de. Tere siwa koi mabood nahi.",
+   "Nabi ﷺ subah aur shaam 3 baar padhte the."
+  ],
+  "diff_1": [
+   "Mushkil Aasan Karne ki Dua",
+   "Mushkil kaam ya faisle ke waqt",
+   "Ae Allah! Koi kaam aasan nahi magar jise tu aasan kar de, aur tu jab chahe mushkil ko aasan kar deta hai.",
+   "Imtihaan, sakht kaam ya uljhan ke waqt padhein."
+  ],
+  "diff_2": [
+   "Seena Khulne ki Dua",
+   "Bolne, padhane ya aazmaish se pehle",
+   "Ae mere Rab! Mera seena khol de, mera kaam aasan kar de, aur meri zabaan ki girah khol de taake log meri baat samajh sakein.",
+   "Musa (AS) ne Firaun ke paas jaane ka hukm milne par yeh dua ki."
+  ],
+  "diff_3": [
+   "Hasbunallahu wa Ni'mal-Wakil",
+   "Aazmaish, zulm ya fikr mein",
+   "Hamein Allah kaafi hai aur woh behtareen kaarsaaz hai.",
+   "Ibrahim (AS) ne aag mein daale jaate waqt aur Muhammad ﷺ ne dushman ke jama hone par yeh kaha."
+  ],
+  "diff_4": [
+   "Jannat ka Khazana",
+   "Din bhar kasrat se",
+   "Allah ke baghair na (gunah se bachne ki) koi taaqat hai, na (neki karne ki) quwwat.",
+   "Nabi ﷺ ne ise jannat ke khazanon mein se ek khazana farmaya."
+  ],
+  "sleep_1": [
+   "Bistar par Letne ki Dua",
+   "Har raat bistar par letete waqt",
+   "Ae mere Rab! Tere naam se maine apna pehlu rakha aur tere hi sahare ise uthaunga. Agar tu meri jaan rok le to us par rehm farma, aur agar wapas bhej de to us ki waise hi hifazat farma jaise apne nek bandon ki karta hai.",
+   "Nabi ﷺ ne bistar jhaad kar, daayen karwat let kar padhne ka hukm diya."
+  ],
+  "sleep_2": [
+   "Sone ki Dua",
+   "Sone se theek pehle",
+   "Ae Allah! Tere naam se marta aur jeeta hoon.",
+   "Sone se pehle aakhri alfaaz."
+  ],
+  "sleep_3": [
+   "Jaagne ki Dua",
+   "Aankh khulte hi",
+   "Tamam tareef Allah ke liye hai jis ne hamein maut (neend) dene ke baad zinda kiya, aur usi ki taraf uth kar jaana hai.",
+   "Nabi ﷺ jaagte hi yeh padhte the."
+  ],
+  "sleep_4": [
+   "Aakhirat ke Azaab se Panah",
+   "Sone se pehle 3 baar",
+   "Ae Allah! Jis din tu apne bandon ko uthaye, mujhe apne azaab se bacha lena.",
+   "Nabi ﷺ daayan haath rukhsar ke neeche rakh kar padhte the."
+  ],
+  "sleep_5": [
+   "Khana aur Thikana Milne ka Shukr",
+   "Sote waqt",
+   "Tamam tareef Allah ke liye hai jis ne hamein khilaya, pilaya, hamari zaroorat poori ki aur thikana diya. Kitne hi log hain jin ka na koi kifayat karne wala hai na thikana dene wala.",
+   "Nabi ﷺ sone se pehle nematon ko yaad karke yeh padhte the."
+  ],
+  "travel_1": [
+   "Sawari ki Dua",
+   "Sawari par sawaar hote waqt",
+   "Paak hai woh jis ne ise hamare qaabu mein kar diya, warna hum ise qaabu karne wale na the. Aur beshak hum apne Rab hi ki taraf lautne wale hain.",
+   "Gaadi, jahaz ya kisi bhi sawari par padhein."
+  ],
+  "travel_2": [
+   "Safar ki Mukammal Dua",
+   "Har safar ke aaghaaz par",
+   "Ae Allah! Hum apne is safar mein tujh se neki, taqwa aur aise amal maangte hain jin se tu raazi ho. Ae Allah! Yeh safar hum par aasan kar de aur is ki doori samet de. Ae Allah! Safar mein tu hi saathi hai aur ghar walon ka nigehbaan bhi.",
+   "Safar mein salaamati aur deen par saabit qadmi ki masnoon dua."
+  ],
+  "travel_3": [
+   "Musafir ko Rukhsat Karne ki Dua",
+   "Kisi ko safar par bhejte waqt",
+   "Main tumhara deen, tumhari amanat aur tumhare aamaal ka anjaam Allah ke supurd karta hoon.",
+   "Safar par jaane wale azeez ya dost ko rukhsat karte waqt kahein."
+  ],
+  "travel_4": [
+   "Safar se Wapsi ki Dua",
+   "Ghar lautte waqt",
+   "Hum laut'ne wale, tauba karne wale, ibadat karne wale aur apne Rab ki hamd karne wale hain.",
+   "Nabi ﷺ apna sheher dikhne par yeh baar baar kehte."
+  ],
+  "family_1": [
+   "Walidain par Rehmat ki Dua",
+   "Har namaz mein aur rozana",
+   "Ae mere Rab! In dono par rehm farma jaise inhon ne bachpan mein meri parvarish ki.",
+   "Walidain ki zindagi mein aur un ke baad bhi yeh dua karein."
+  ],
+  "family_2": [
+   "Ibrahim (AS) ki Maghfirat ki Dua",
+   "Tashahhud aur Qunoot mein",
+   "Ae hamare Rab! Mujhe, mere walidain ko aur sab momineen ko us din bakhsh dena jis din hisaab qaayam hoga.",
+   "Ibrahim (AS) ki apne liye, walidain aur tamam momineen ke liye dua."
+  ],
+  "family_3": [
+   "Nek Biwi aur Aulaad ki Dua",
+   "Ghar ke sukoon aur nek aulaad ke liye",
+   "Ae hamare Rab! Hamein hamari biwiyon aur aulaad se aankhon ki thandak ata farma, aur hamein parhezgaron ka peshwa bana.",
+   "Ibaad-ur-Rahman ki dua."
+  ],
+  "family_4": [
+   "Zakariyya (AS) ki Aulaad ki Dua",
+   "Aulaad maangte waqt",
+   "Ae mere Rab! Mujhe apne paas se paak aulaad ata farma. Beshak tu dua sunne wala hai.",
+   "Budhape mein Zakariyya (AS) ne yeh maanga aur Yahya (AS) ata hue."
+  ],
+  "family_5": [
+   "Shukr aur Aulaad ki Islaah",
+   "Khandan ki neki ke liye",
+   "Ae mere Rab! Mujhe taufeeq de ke teri us nemat ka shukr karoon jo tu ne mujhe aur mere walidain ko di, aur aisa nek amal karoon jis se tu raazi ho, aur meri aulaad ko mere liye nek bana. Maine teri taraf tauba ki aur main farmabardaron mein se hoon.",
+   "Qur'an mein 40 saal ki pukhtagi ko pahunchne wale ki dua."
+  ],
+  "know_1": [
+   "Ilm mein Izafe ki Dua",
+   "Padhne se pehle",
+   "Ae mere Rab! Mere ilm mein izafa farma.",
+   "Allah ne Nabi ﷺ ko ilm mein izafa maangne ka hukm diya."
+  ],
+  "know_2": [
+   "Dil ki Saabit Qadmi",
+   "Sajde mein aur namaz ke baad",
+   "Ae dilon ko phairne wale! Mera dil apne deen par jamaye rakh.",
+   "Umm Salamah (RA) ne bataya ke Nabi ﷺ yeh dua sab se zyada karte the."
+  ],
+  "know_3": [
+   "Hidayat, Taqwa, Paakdamani aur Ghina",
+   "Rozana",
+   "Ae Allah! Main tujh se hidayat, taqwa, paakdamani aur be-niyazi maangta hoon.",
+   "Chaar bunyadi bhalaiyon ko sametne wali dua."
+  ],
+  "know_4": [
+   "Dil ko Gumrahi se Bachane ki Dua",
+   "Imaan ki hifazat ke liye",
+   "Ae hamare Rab! Hidayat dene ke baad hamare dil tedhe na karna, aur hamein apne paas se rehmat ata farma. Beshak tu hi bahut ata karne wala hai.",
+   "Ilm mein pukhta logon ki dua."
+  ],
+  "know_5": [
+   "Istikhara ki Dua",
+   "Faisle se pehle 2 rakat nafl ke baad",
+   "Ae Allah! Main tere ilm ke zariye tujh se bhalai talab karta hoon, teri qudrat ke zariye taaqat maangta hoon aur tera azeem fazl maangta hoon. Tu qudrat rakhta hai, main nahi; tu jaanta hai, main nahi; aur tu ghaib ki baaton ko khoob jaanne wala hai.",
+   "Nabi ﷺ har maamle ke liye istikhara Qur'an ki surat ki tarah sikhate the."
+  ],
+  "grat_1": [
+   "Chaar Wazni Kalimaat",
+   "Har subah 3 baar",
+   "Allah paak hai aur usi ki tareef hai, us ki makhlooq ki tadaad ke barabar, us ki raza ke mutabiq, us ke arsh ke wazan ke barabar aur us ke kalimaat ki siyahi ke barabar.",
+   "Nabi ﷺ ne Juwayriyah (RA) se farmaya ke yeh kalimaat un ke subah bhar ke zikr par bhaari hain."
+  ],
+  "grat_2": [
+   "Do Halke, Bhaari Kalimaat",
+   "Zabaan par har waqt",
+   "Allah paak hai aur usi ki tareef hai; azmat wala Allah paak hai.",
+   "Nabi ﷺ ne farmaya: zabaan par halke, mizaan mein bhaari aur Rahman ko mehboob. Imam Bukhari ne apni Sahih isi hadith par khatam ki."
+  ],
+  "grat_3": [
+   "Zikr aur Shukr mein Madad",
+   "Har farz namaz ke baad",
+   "Ae Allah! Apna zikr, apna shukr aur achhi tarah apni ibadat karne mein meri madad farma.",
+   "Nabi ﷺ ne Mu'adh (RA) ko har namaz ke baad ise na chhodne ki naseehat ki."
+  ],
+  "grat_4": [
+   "Khushi Milne par Hamd",
+   "Kaamyabi ya nemat dekh kar",
+   "Tamam tareef Allah ke liye hai jis ki nemat se nek kaam poore hote hain.",
+   "Nabi ﷺ pasandeeda baat dekhte to yeh kehte."
+  ],
+  "grat_5": [
+   "Duniya aur Aakhirat ki Bhalai",
+   "Tawaf, sajde aur rozana duaon mein",
+   "Ae hamare Rab! Hamein duniya mein bhalai de aur aakhirat mein bhi bhalai de, aur hamein aag ke azaab se bacha.",
+   "Anas (RA) ke mutabiq Nabi ﷺ ki sab se zyada maangi jaane wali dua."
+  ],
+  "home_1": [
+   "Khane se Pehle",
+   "Khane peene se pehle",
+   "Allah ke naam se. (Shuru mein bhool jayein to: Allah ke naam se, is ke shuru aur aakhir mein.)",
+   "Shaitan khane mein shareek nahi hota aur barkat hoti hai."
+  ],
+  "home_2": [
+   "Khane ke Baad",
+   "Khana khatam karke",
+   "Tamam tareef Allah ke liye hai jis ne hamein khilaya, pilaya aur Musalman banaya.",
+   "Khane ke baad rizq ka shukr."
+  ],
+  "home_3": [
+   "Masjid mein Daakhil Hote Waqt",
+   "Masjid mein jaate waqt",
+   "Ae Allah! Mere liye apni rehmat ke darwaze khol de.",
+   "Daayan paaon pehle rakhein, durood bhejein aur yeh padhein."
+  ],
+  "home_4": [
+   "Masjid se Nikalte Waqt",
+   "Masjid se bahar aate waqt",
+   "Ae Allah! Main tujh se tera fazl maangta hoon.",
+   "Baayan paaon pehle nikalein."
+  ],
+  "home_5": [
+   "Baarish ki Dua",
+   "Jab baarish ho",
+   "Ae Allah! Ise nafa dene wali baarish bana.",
+   "Baarish ke waqt dua ki qubooliyat ki umeed hai."
+  ],
+  "home_6": [
+   "Naya Kapda Pehente Waqt",
+   "Kapde pehente waqt",
+   "Tamam tareef Allah ke liye hai jis ne mujhe yeh libaas pehnaya aur meri kisi taaqat aur quwwat ke baghair ata kiya.",
+   "Padhne wale ke pichhle (chhote) gunah maaf hone ki riwayat hai."
+  ],
+  "home_7": [
+   "Bazaar ki Dua",
+   "Bazaar ya mall mein daakhil hote waqt",
+   "Allah ke siwa koi mabood nahi, woh akela hai, us ka koi shareek nahi. Baadshahi aur tareef usi ki hai. Wohi zindagi aur maut deta hai, woh zinda hai, kabhi nahi marega. Bhalai usi ke haath mein hai aur woh har cheez par qaadir hai.",
+   "Is par bade sawab ki riwayat hai, lekin us ki sanad par ikhtilaf hai: baaz muhaddiseen ne hasan aur baaz ne zaeef kaha."
+  ],
+  "home_8": [
+   "Bait-ul-Khala se Nikalte Waqt",
+   "Har baar bahar aakar",
+   "(Ae Allah!) Main teri bakhshish chahta hoon.",
+   "Nabi ﷺ bahar aakar yeh kehte the."
+  ]
+ }
 }

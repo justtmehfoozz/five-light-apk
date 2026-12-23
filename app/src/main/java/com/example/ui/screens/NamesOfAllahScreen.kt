@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.NameOfAllah
 import com.example.data.model.NamesOfAllahData
-import com.example.ui.components.GlassHeader
+import com.example.data.model.QuranTranslation
+import com.example.data.util.NamesOfAllahLocalizationData
+import com.example.ui.components.CenteredGlassActionHeader
 import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
@@ -56,8 +60,11 @@ import dev.chrisbanes.haze.haze
 fun NamesOfAllahScreen(
     onBack: () -> Unit,
     initialNameNumber: Int? = null,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showTranslationMenu by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
     val bgColor = MaterialTheme.colorScheme.background
     val textPrimary = if (isDark) Color(0xFFF2F2EE) else Color.semanticPrimaryText
@@ -124,6 +131,7 @@ fun NamesOfAllahScreen(
             ) { item ->
                 NameOfAllahCard(
                     item = item,
+                    selectedTranslation = selectedTranslation,
                     isDark = isDark,
                     textPrimary = textPrimary,
                     textSecondary = textSecondary,
@@ -134,27 +142,73 @@ fun NamesOfAllahScreen(
 
         }
 
-        // Floating glass header matching the bottom dock's Haze glass styling.
-        GlassHeader(
+        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Translation.
+        CenteredGlassActionHeader(
             title = stringResource(R.string.explore_names_of_allah),
             hazeState = headerHazeState,
             onBack = onBack,
+            trailingIcon = Icons.Outlined.Translate,
+            trailingContentDescription = "Translation",
+            onTrailingClick = { showTranslationMenu = true },
             titleColor = textPrimary,
-            backIconTint = textPrimary,
+            iconTint = textPrimary,
             backContentDescription = stringResource(R.string.action_back),
             backButtonTestTag = "names_of_allah_back_button",
+            trailingButtonTestTag = "names_of_allah_translation_btn",
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
                     measuredHeaderHeight = with(density) { size.height.toDp() }
                 }
         )
+
+        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
+        // without blocking touches when collapsed.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 15.dp)
+                .size(48.dp)
+        ) {
+            DropdownMenu(
+                expanded = showTranslationMenu,
+                onDismissRequest = { showTranslationMenu = false }
+            ) {
+                QuranTranslation.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option.displayName,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        trailingIcon = if (option == selectedTranslation) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = accentColor
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            onSelectTranslation(option)
+                            showTranslationMenu = false
+                        },
+                        modifier = Modifier.testTag("names_translation_option_${option.id}")
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun NameOfAllahCard(
     item: NameOfAllah,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     isDark: Boolean,
     textPrimary: Color,
     textSecondary: Color,
@@ -164,6 +218,9 @@ fun NameOfAllahCard(
     val activityOwner = LocalActivityResultRegistryOwner.current
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
+    val displayMeaning = remember(item, selectedTranslation) {
+        NamesOfAllahLocalizationData.resolveMeaning(context, item, selectedTranslation)
+    }
     val cardBg = if (isDark) MaterialTheme.colorScheme.surface else Color.semanticControl
     val cardBorder = if (isDark) MaterialTheme.colorScheme.outline else borderStrokeColor
 
@@ -222,7 +279,7 @@ fun NameOfAllahCard(
                         Spacer(modifier = Modifier.height(2.dp))
                     }
                     Text(
-                        text = item.englishMeaning,
+                        text = displayMeaning,
                         fontFamily = if (isDark) null else SpaceGrotesk,
                         style = if (isDark) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium.copy(fontFamily = SpaceGrotesk, fontSize = 13.sp),
                         color = if (isDark) Color(0xFFA8A8A2) else textSecondary
@@ -247,7 +304,7 @@ fun NameOfAllahCard(
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val shareText = "${item.nameTransliteration}\n\n${item.nameArabic}\n\n${item.englishMeaning}"
+                        val shareText = "${item.nameTransliteration}\n\n${item.nameArabic}\n\n$displayMeaning"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)

@@ -1,0 +1,303 @@
+{
+ "format": "emotion_id -> [emotion_name, title, meaning, benefit or null]",
+ "angry": [
+  "Ghussa",
+  "Ghusse ke Waqt ki Dua",
+  "Main shaitan mardood se Allah ki panah maangta hoon.",
+  "Do aadmi ghusse mein jhagad rahe the to Nabi ﷺ ne farmaya: main aisa kalma jaanta hoon ke agar woh keh le to us ka ghussa jaata rahe."
+ ],
+ "anxious": [
+  "Bechain",
+  "Bechaini aur Gham se Najaat",
+  "Ae Allah! Main teri panah maangta hoon fikr aur gham se, aajizi aur susti se, kanjoosi aur buzdili se, qarz ke bojh aur logon ke ghalbe se.",
+  null
+ ],
+ "bored": [
+  "Bezaar",
+  "Nafa dene wale Ilm aur Maqsad ki Dua",
+  "Ae Allah! Main tujh se nafa dene wala ilm, paak rizq aur qubool hone wala amal maangta hoon.",
+  null
+ ],
+ "confident": [
+  "Pur-aitmaad",
+  "Allah par Bharose ki Dua",
+  "Mujhe Allah kaafi hai, us ke siwa koi mabood nahi. Usi par maine bharosa kiya, aur wohi arsh-e-azeem ka Rab hai.",
+  null
+ ],
+ "confused": [
+  "Uljhan",
+  "Hidayat aur Sahi Raah ki Dua",
+  "Ae hamare Rab! Hamein apne paas se rehmat ata farma aur hamare maamle mein hamare liye sahi raasta muhayya kar.",
+  null
+ ],
+ "content": [
+  "Mutmain",
+  "Imaan par Raza ki Dua",
+  "Main Allah ke Rab hone, Islam ke deen hone aur Muhammad ﷺ ke Nabi hone par raazi hoon.",
+  null
+ ],
+ "depressed": [
+  "Afsurda",
+  "Shadeed Gham ke Waqt ki Dua",
+  "Ae Allah! Main teri hi rehmat ki umeed rakhta hoon, mujhe palak jhapakne ke barabar bhi mere nafs ke hawale na kar. Mere tamam kaam durust farma de. Tere siwa koi mabood nahi.",
+  null
+ ],
+ "doubtful": [
+  "Shak",
+  "Imaan par Dil Jamane ki Dua",
+  "Ae dilon ko phairne wale! Mera dil apne deen par jamaye rakh.",
+  null
+ ],
+ "grateful": [
+  "Shukarguzaar",
+  "Nematon ke Shukr ki Dua",
+  "Ae mere Rab! Mujhe taufeeq de ke teri us nemat ka shukr karoon jo tu ne mujhe aur mere walidain ko di, aur aisa nek amal karoon jis se tu raazi ho.",
+  null
+ ],
+ "greedy": [
+  "Laalach",
+  "Halal Rizq aur Qanaat ki Dua",
+  "Ae Allah! Apni halal cheezon ke zariye mujhe haram se bacha le, aur apne fazl se mujhe apne siwa har kisi se be-niyaz kar de.",
+  null
+ ],
+ "guilty": [
+  "Sharminda",
+  "Sayyid-ul-Istighfar",
+  "Ae Allah! Tu mera Rab hai, tere siwa koi mabood nahi. Tu ne mujhe paida kiya aur main tera banda hoon. Main apni taaqat bhar tere ahd aur waade par qaayam hoon. Apne kiye ke shar se teri panah maangta hoon. Apne upar teri nemat ka iqraar karta hoon aur apne gunah ka bhi. Mujhe bakhsh de, kyunki tere siwa koi gunah nahi bakhsh sakta.",
+  null
+ ],
+ "happy": [
+  "Khush",
+  "Khushi aur Nematon par Hamd",
+  "Tamam tareef Allah ke liye hai jis ki nemat se nek kaam poore hote hain.",
+  null
+ ],
+ "hurt": [
+  "Dukhi",
+  "Takleef ya Chot ke Waqt ki Dua",
+  "Main Allah aur us ki qudrat ki panah maangta hoon us takleef ke shar se jo main mehsoos karta hoon aur jis se darta hoon.",
+  null
+ ],
+ "hypocritical": [
+  "Munafiqat",
+  "Ikhlaas aur Shirk se Panah",
+  "Ae Allah! Main teri panah maangta hoon ke jaan boojh kar tere saath shirk karoon, aur jo anjaane mein ho us ki maafi maangta hoon.",
+  null
+ ],
+ "indecisive": [
+  "Tazabzub",
+  "Istikhara ki Dua",
+  "Ae Allah! Main tere ilm ke zariye tujh se bhalai talab karta hoon, teri qudrat ke zariye taaqat maangta hoon aur tera azeem fazl maangta hoon.",
+  null
+ ],
+ "jealous": [
+  "Jalan",
+  "Dil ko Keene se Paak Karne ki Dua",
+  "Ae hamare Rab! Hamein aur hamare un bhaiyon ko bakhsh de jo hum se pehle imaan laaye, aur hamare dilon mein imaan walon ke liye koi keena na rakh. Ae hamare Rab! Beshak tu bada shafqat karne wala, rehm karne wala hai.",
+  null
+ ],
+ "lazy": [
+  "Susti",
+  "Susti se Panah aur Himmat ki Dua",
+  "Ae Allah! Main aajizi, susti, buzdili, intehai budhape aur kanjoosi se teri panah maangta hoon.",
+  null
+ ],
+ "lonely": [
+  "Tanha",
+  "Tanhai mein Allah ka Sahara",
+  "Ae mere Rab! Mujhe akela na chhod, aur tu sab se behtar waaris hai.",
+  null
+ ],
+ "lost": [
+  "Bhatka Hua",
+  "Hidayat aur Noor ki Dua",
+  "Ae Allah! Mere dil mein noor, meri aankhon mein noor aur mere kaanon mein noor daal de.",
+  null
+ ],
+ "nervous": [
+  "Ghabrahat",
+  "Hazrat Musa (AS) ki Dua",
+  "Ae mere Rab! Mera seena khol de, mera kaam aasan kar de, aur meri zabaan ki girah khol de taake log meri baat samajh sakein.",
+  null
+ ],
+ "overwhelmed": [
+  "Bojh Tale",
+  "Mushkil Kaam mein Aasani ki Dua",
+  "Ae Allah! Koi kaam aasan nahi magar jise tu aasan kar de, aur tu jab chahe mushkil ko aasan kar deta hai.",
+  null
+ ],
+ "regret": [
+  "Pachtawa",
+  "Adam (AS) ki Maghfirat ki Dua",
+  "Ae hamare Rab! Hum ne apni jaanon par zulm kiya, aur agar tu ne hamein maaf na kiya aur hum par rehm na kiya to hum zaroor nuqsaan uthane walon mein se ho jayenge.",
+  null
+ ],
+ "sad": [
+  "Ghamgeen",
+  "Hazrat Yunus (AS) ki Dua",
+  "Tere siwa koi mabood nahi, tu paak hai. Beshak main hi qusoorwaron mein se tha.",
+  "Nabi ﷺ ne farmaya ke jo Musalman is se kisi bhi cheez ke liye dua kare, Allah qubool karta hai."
+ ],
+ "scared": [
+  "Khauf",
+  "Khauf se Panah ki Dua",
+  "Ae Allah! Hum tujhe un ke muqabil karte hain aur un ki shararaton se teri panah maangte hain.",
+  null
+ ],
+ "suicidal": [
+  "Khudkushi ke Khayal",
+  "Shadeed Takleef mein Masnoon Dua",
+  "Ae Allah! Main teri hi rehmat ki umeed rakhta hoon, mujhe palak jhapakne ke barabar bhi mere nafs ke hawale na kar. Mere tamam kaam durust farma de. Tere siwa koi mabood nahi.",
+  "Aap Allah ke nazdeek bahut qeemti hain. Meherbani karke abhi kisi bharosemand shakhs ya crisis helpline se baat karein."
+ ],
+ "tired": [
+  "Thakan",
+  "Tasbeeh-e-Fatima",
+  "Allah paak hai (33 baar), tamam tareef Allah ke liye hai (33 baar), Allah sab se bada hai (34 baar).",
+  "Nabi ﷺ ne Fatima (RA) ko kaam ki thakan par yeh sikhaya aur farmaya ke yeh khaadim se behtar hai."
+ ],
+ "unloved": [
+  "Mohabbat ki Kami",
+  "Allah ki Mohabbat ki Dua",
+  "Ae Allah! Main tujh se teri mohabbat maangta hoon, un ki mohabbat jo tujh se mohabbat karte hain, aur aise amal jo mujhe teri mohabbat tak pahunchayein.",
+  null
+ ],
+ "weak": [
+  "Kamzori",
+  "Quwwat aur Madad ki Dua",
+  "Ae hamesha zinda rehne wale! Ae sab ko qaayam rakhne wale! Main teri rehmat ke waaste se madad maangta hoon. Mere tamam kaam durust kar de aur mujhe palak jhapakne ke barabar bhi mere nafs ke hawale na kar.",
+  null
+ ],
+ "anticipation": [
+  "Intezaar",
+  "Achhe Anjaam ki Dua",
+  "Ae Allah! Tamam kaamon mein hamara anjaam achha kar, aur hamein duniya ki ruswai aur aakhirat ke azaab se bacha.",
+  null
+ ],
+ "aroused": [
+  "Shehwat",
+  "Paakdamani ki Dua",
+  "Ae Allah! Main tujh se hidayat, taqwa, paakdamani aur be-niyazi maangta hoon.",
+  null
+ ],
+ "curious": [
+  "Tajassus",
+  "Ilm aur Hikmat mein Izafe ki Dua",
+  "Ae mere Rab! Mere ilm mein izafa farma.",
+  null
+ ],
+ "defeated": [
+  "Shikasta",
+  "Hazrat Nuh (AS) ki Dua",
+  "Main maghloob ho chuka hoon, pas tu meri madad farma.",
+  null
+ ],
+ "desire": [
+  "Khwahish",
+  "Achhe Akhlaaq ki Dua",
+  "Ae Allah! Mujhe behtareen akhlaaq ki hidayat de; behtareen akhlaaq ki hidayat tere siwa koi nahi de sakta.",
+  null
+ ],
+ "desperate": [
+  "Be-bas",
+  "Hazrat Musa (AS) ki Haajat ki Dua",
+  "Ae mere Rab! Jo bhalai bhi tu meri taraf utaare, main us ka sakht mohtaj hoon.",
+  null
+ ],
+ "determined": [
+  "Pur-azm",
+  "Saabit Qadmi ki Dua",
+  "Ae Allah! Main tujh se har maamle mein saabit qadmi aur hidayat par pukhta iraada maangta hoon.",
+  null
+ ],
+ "disbelief": [
+  "Be-yaqeeni",
+  "Pukhta Imaan ki Dua",
+  "Main Allah aur us ke Rasoolon par imaan laaya.",
+  null
+ ],
+ "envious": [
+  "Hasad",
+  "Doosron ke liye Barkat ki Dua",
+  "Ae Allah! Is par barkat naazil farma aur ise nuqsaan na pahunchne de.",
+  null
+ ],
+ "hatred": [
+  "Nafrat",
+  "Dilon ko Jodne ki Dua",
+  "Ae Allah! Hamare dilon mein ulfat daal de aur hamare aapas ke taalluqaat durust kar de.",
+  null
+ ],
+ "humiliated": [
+  "Be-izzati",
+  "Izzat aur Bulandi ki Dua",
+  "Ae Allah! Mujhe hidayat de, rizq de, aafiyat de aur mujhe bulandi ata farma.",
+  null
+ ],
+ "impatient": [
+  "Be-sabri",
+  "Sabr ki Dua",
+  "Ae hamare Rab! Hum par sabr undel de, hamare qadam jama de aur kafir qaum ke muqable mein hamari madad farma.",
+  null
+ ],
+ "insecure": [
+  "Adm-e-Tahaffuz",
+  "Aman aur Sukoon ki Dua",
+  "Ae Allah! Meri pardaposhi farma aur mere khauf ko aman se badal de.",
+  null
+ ],
+ "irritated": [
+  "Chidchidahat",
+  "Sukoon aur Tahammul ki Dua",
+  "Ae mere Rab! Main shaitanon ke waswason se teri panah maangta hoon, aur ae mere Rab! Is se bhi teri panah maangta hoon ke woh mere paas aayein.",
+  null
+ ],
+ "love": [
+  "Mohabbat",
+  "Ghar Walon ki Mohabbat ki Qur'ani Dua",
+  "Ae hamare Rab! Hamein hamari biwiyon aur aulaad se aankhon ki thandak ata farma, aur hamein parhezgaron ka peshwa bana.",
+  null
+ ],
+ "nostalgic": [
+  "Purani Yaadein",
+  "Walidain aur Momineen ke liye Dua",
+  "Ae mere Rab! Mujhe, mere walidain ko, har us shakhs ko jo mere ghar mein momin ho kar daakhil ho, aur tamam momin mardon aur auraton ko bakhsh de.",
+  null
+ ],
+ "offended": [
+  "Dil Aazari",
+  "Maaf aur Darguzar Karne ki Aayat",
+  "Unhein chahiye ke maaf karein aur darguzar karein. Kya tum pasand nahi karte ke Allah tumhein maaf kare? Aur Allah bakhshne wala, rehm karne wala hai.",
+  null
+ ],
+ "peaceful": [
+  "Pur-sukoon",
+  "Salaamati aur Sukoon ki Dua",
+  "Ae Allah! Tu hi Salaam hai aur tujh hi se salaamati hai. Tu barkat wala hai, ae jalaal aur ikraam wale!",
+  null
+ ],
+ "rage": [
+  "Shadeed Ghussa",
+  "Shadeed Ghusse ko Thanda Karne ki Dua",
+  "Ae Allah! Hamare Nabi Muhammad ﷺ ke Rab! Mera gunah bakhsh de aur mere dil ka ghusse ka josh door kar de.",
+  null
+ ],
+ "satisfied": [
+  "Raazi",
+  "Qanaat ki Dua",
+  "Ae Allah! Jo rizq tu ne mujhe diya us par mujhe qanaat de aur us mein mere liye barkat de.",
+  null
+ ],
+ "uncertain": [
+  "Ghair-yaqeeni",
+  "Hidayat aur Durusti ki Dua",
+  "Ae Allah! Mujhe hidayat de aur mujhe seedhe aur durust raaste par rakh.",
+  "Ali (RA) se riwayat hai ke Nabi ﷺ ne unhein Allah se hidayat aur durusti maangne ki talqeen farmayi."
+ ],
+ "uneasy": [
+  "Be-aaraam",
+  "Dil ke Itminaan ki Aayat",
+  "Sun lo! Allah ke zikr hi se dil itminaan paate hain.",
+  null
+ ]
+}

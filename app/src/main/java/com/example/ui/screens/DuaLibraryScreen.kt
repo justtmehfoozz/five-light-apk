@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CenteredGlassActionHeader
-import com.example.ui.components.GlassHeader
 import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
@@ -486,7 +485,7 @@ fun DuaLibraryMainContent(
                 .haze(state = headerHazeState)
                 .background(bgColor)
         ) {
-            // Subtitle, translation switcher and font-size toggle scroll with page content below the floating glass header.
+            // Subtitle scrolls with page content below the floating glass header.
             item(key = "dua_subtitle_row") {
                 Row(
                     modifier = Modifier
@@ -505,66 +504,6 @@ fun DuaLibraryMainContent(
                         color = textSecondary,
                         modifier = Modifier.weight(1f)
                     )
-                    Box {
-                        IconButton(
-                            onClick = { showTranslationMenu = true },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .testTag("dua_library_translation_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Translate,
-                                contentDescription = "Translation",
-                                tint = if (selectedTranslation == QuranTranslation.ROMAN_URDU) accentColor else textPrimary
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showTranslationMenu,
-                            onDismissRequest = { showTranslationMenu = false }
-                        ) {
-                            QuranTranslation.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = option.displayName,
-                                            fontFamily = SpaceGrotesk,
-                                            fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    trailingIcon = if (option == selectedTranslation) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = accentColor
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        onSelectTranslation(option)
-                                        showTranslationMenu = false
-                                    },
-                                    modifier = Modifier.testTag("dua_translation_option_${option.id}")
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = onToggleFontControls,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .testTag("dua_library_font_size_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FormatSize,
-                            contentDescription = DuaLocalizationData.screenText(
-                                context,
-                                "Adjust Font Size",
-                                selectedTranslation
-                            ),
-                            tint = if (showFontControls) accentColor else textPrimary
-                        )
-                    }
                 }
             }
 
@@ -797,8 +736,8 @@ fun DuaLibraryMainContent(
 
         }
 
-        // Floating glass header matching the finalized 99 Names of Allah header.
-        GlassHeader(
+        // Floating symmetric three-part glass header: Back | Centred Dua Library | Translation.
+        CenteredGlassActionHeader(
             title = DuaLocalizationData.screenText(
                 context,
                 stringResource(R.string.explore_dua_library),
@@ -806,20 +745,65 @@ fun DuaLibraryMainContent(
             ),
             hazeState = headerHazeState,
             onBack = onBack,
+            trailingIcon = Icons.Outlined.Translate,
+            trailingContentDescription = "Translation",
+            onTrailingClick = { showTranslationMenu = true },
             titleColor = textPrimary,
-            backIconTint = textPrimary,
+            iconTint = textPrimary,
             backContentDescription = DuaLocalizationData.screenText(
                 context,
                 stringResource(R.string.action_back),
                 selectedTranslation
             ),
             backButtonTestTag = "dua_library_back_btn",
+            trailingButtonTestTag = "dua_library_translation_btn",
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
                     measuredHeaderHeight = with(density) { size.height.toDp() }
                 }
         )
+
+        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
+        // without blocking touches when collapsed.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 15.dp)
+                .size(48.dp)
+        ) {
+            DropdownMenu(
+                expanded = showTranslationMenu,
+                onDismissRequest = { showTranslationMenu = false }
+            ) {
+                QuranTranslation.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option.displayName,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        trailingIcon = if (option == selectedTranslation) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = accentColor
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            onSelectTranslation(option)
+                            showTranslationMenu = false
+                        },
+                        modifier = Modifier.testTag("dua_translation_option_${option.id}")
+                    )
+                }
+            }
+        }
     }
 }
 

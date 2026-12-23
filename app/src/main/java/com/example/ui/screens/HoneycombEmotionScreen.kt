@@ -22,10 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
@@ -59,8 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.EmotionItem
+import com.example.data.model.QuranTranslation
+import com.example.data.util.DuaItem
 import com.example.data.util.EmotionData
-import com.example.ui.components.GlassHeader
+import com.example.data.util.EmotionLocalizationData
+import com.example.ui.components.CenteredGlassActionHeader
 import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
@@ -503,7 +508,9 @@ fun HoneycombEmotionScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     dockHeightPx: Float = -1f,
-    dockBottomMarginPx: Float = -1f
+    dockBottomMarginPx: Float = -1f,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -514,6 +521,7 @@ fun HoneycombEmotionScreen(
     var selectedEmotionForDetail by remember { mutableStateOf<EmotionItem?>(null) }
     var pressedEmotionId by remember { mutableStateOf<String?>(null) }
     var showZoomBadge by remember { mutableStateOf(false) }
+    var showTranslationMenu by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
     val bookmarkedDuaIds by remember(selectedEmotionForDetail) {
@@ -529,6 +537,11 @@ fun HoneycombEmotionScreen(
     )
 
     val filteredEmotions = remember { EmotionData.ALL_EMOTIONS }
+    val localizedByEmotionId = remember(filteredEmotions, selectedTranslation) {
+        filteredEmotions.associate { emotion ->
+            emotion.id to EmotionLocalizationData.resolveEmotion(context, emotion, selectedTranslation)
+        }
+    }
 
     // Primitive Float States to drive GPU graphicsLayer transforms with zero recomposition
     val scaleState = remember { mutableFloatStateOf(1.0f) }
@@ -1046,17 +1059,34 @@ fun HoneycombEmotionScreen(
                                     .padding(3.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val displayName = localizedByEmotionId[emotion.id]?.name ?: emotion.name
+                                val maxWordLength = remember(displayName) {
+                                    displayName.split(" ", "-").maxOfOrNull { it.length } ?: displayName.length
+                                }
+                                val bubbleFontSize = when {
+                                    maxWordLength >= 12 || displayName.length >= 16 -> 8.5.sp
+                                    displayName.length > 12 -> 9.sp
+                                    displayName.length > 10 -> 9.5.sp
+                                    else -> 11.5.sp
+                                }
+                                val bubbleLineHeight = when {
+                                    maxWordLength >= 12 || displayName.length >= 16 -> 10.sp
+                                    displayName.length > 12 -> 10.5.sp
+                                    displayName.length > 10 -> 11.5.sp
+                                    else -> 13.sp
+                                }
+                                val bubbleMaxLines = if (displayName.length >= 15) 3 else 2
                                 Text(
-                                    text = emotion.name,
+                                    text = displayName,
                                     fontFamily = SpaceGrotesk,
-                                    fontSize = if (emotion.name.length > 10) 9.5.sp else 11.5.sp,
+                                    fontSize = bubbleFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = if (style.isDarkText) Color(0xFF1F2937) else Color.White,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 2,
+                                    maxLines = bubbleMaxLines,
                                     overflow = TextOverflow.Ellipsis,
-                                    lineHeight = 13.sp,
-                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                    lineHeight = bubbleLineHeight,
+                                    modifier = Modifier.padding(horizontal = 5.dp)
                                 )
 
                                 if (isBookmarked) {
@@ -1105,29 +1135,125 @@ fun HoneycombEmotionScreen(
 
         }
 
-        // Floating glass header matching the finalized 99 Names of Allah header.
-        GlassHeader(
+        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Translation.
+        CenteredGlassActionHeader(
             title = "I Am Feeling",
             hazeState = headerHazeState,
             onBack = onBack,
+            trailingIcon = Icons.Outlined.Translate,
+            trailingContentDescription = "Translation",
+            onTrailingClick = { showTranslationMenu = true },
             titleColor = Color.semanticPrimaryText,
-            backIconTint = Color.semanticPrimaryText,
+            iconTint = Color.semanticPrimaryText,
             backContentDescription = stringResource(R.string.action_back),
             backButtonTestTag = "honeycomb_back_button",
+            trailingButtonTestTag = "honeycomb_translation_btn",
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
                     measuredHeaderTotalHeightPx = size.height.toFloat()
                 }
         )
+
+        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
+        // without blocking touches when collapsed.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 15.dp)
+                .size(48.dp)
+        ) {
+            DropdownMenu(
+                expanded = showTranslationMenu,
+                onDismissRequest = { showTranslationMenu = false }
+            ) {
+                QuranTranslation.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option.displayName,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        trailingIcon = if (option == selectedTranslation) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = Color.semanticPrimaryAccent
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            onSelectTranslation(option)
+                            showTranslationMenu = false
+                        },
+                        modifier = Modifier.testTag("honeycomb_translation_option_${option.id}")
+                    )
+                }
+            }
+        }
     }
 
     // Emotion Detail Bottom Sheet
     if (selectedEmotionForDetail != null) {
         EmotionDetailBottomSheet(
             emotion = selectedEmotionForDetail!!,
+            selectedTranslation = selectedTranslation,
             onDismiss = { selectedEmotionForDetail = null }
         )
+    }
+}
+
+private var lastEmotionShareTimestamp = 0L
+
+private fun shareEmotionDuaText(
+    context: Context,
+    dua: DuaItem,
+    title: String,
+    meaning: String
+) {
+    val currentTime = System.currentTimeMillis()
+    if (currentTime - lastEmotionShareTimestamp < 800L) {
+        return
+    }
+    lastEmotionShareTimestamp = currentTime
+
+    val shareContent = buildString {
+        appendLine("✨ $title")
+        appendLine()
+        appendLine(dua.arabic)
+        appendLine()
+        appendLine(dua.transliteration)
+        appendLine()
+        appendLine("Translation:")
+        appendLine("\"$meaning\"")
+        if (!dua.reference.isNullOrBlank()) {
+            appendLine()
+            appendLine("📚 Source: ${dua.reference} (${dua.authenticityGrade})")
+        }
+        if (!dua.recommendedCount.isNullOrBlank()) {
+            appendLine("⏱️ Recommended: ${dua.recommendedCount}")
+        }
+        appendLine()
+        append("— Shared via FiveLight")
+    }
+
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, shareContent)
+    }
+
+    val chooser = Intent.createChooser(intent, "Share Supplication")
+    val activity = context.findActivity()
+    if (activity != null) {
+        activity.startActivity(chooser)
+    } else {
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
     }
 }
 
@@ -1139,6 +1265,7 @@ fun HoneycombEmotionScreen(
 @Composable
 fun EmotionDetailBottomSheet(
     emotion: EmotionItem,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1147,6 +1274,9 @@ fun EmotionDetailBottomSheet(
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
 
     val dua = emotion.duaItem
+    val localized = remember(emotion, selectedTranslation) {
+        EmotionLocalizationData.resolveEmotion(context, emotion, selectedTranslation)
+    }
     var isBookmarked by remember { mutableStateOf(getSavedDuaBookmarks(context).contains(dua.id)) }
 
     ModalBottomSheet(
@@ -1175,7 +1305,7 @@ fun EmotionDetailBottomSheet(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "FEELING: ${emotion.name.uppercase()}",
+                            text = "FEELING: ${localized.name.uppercase()}",
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1196,7 +1326,7 @@ fun EmotionDetailBottomSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = dua.title,
+                text = localized.title,
                 fontFamily = SerifHeaderFont,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -1338,7 +1468,7 @@ fun EmotionDetailBottomSheet(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "\"${dua.translation}\"",
+                        text = "\"${localized.meaning}\"",
                         fontFamily = SpaceGrotesk,
                         fontSize = 13.sp,
                         color = Color.semanticSecondaryText,
@@ -1356,10 +1486,10 @@ fun EmotionDetailBottomSheet(
                         )
                     }
 
-                    if (!dua.benefitOrNotes.isNullOrBlank()) {
+                    if (!localized.benefit.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Note: ${dua.benefitOrNotes}",
+                            text = "Note: ${localized.benefit}",
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             color = Color.semanticSecondaryText
@@ -1418,7 +1548,7 @@ fun EmotionDetailBottomSheet(
                 OutlinedButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        clipboardManager.setText(AnnotatedString("${dua.title}\n\n${dua.arabic}\n\n${dua.translation}\n\nReference: ${dua.reference ?: ""}"))
+                        clipboardManager.setText(AnnotatedString("${localized.title}\n\n${dua.arabic}\n\n${localized.meaning}\n\nReference: ${dua.reference ?: ""}"))
                         Toast.makeText(context, "Dua copied to clipboard", Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -1453,7 +1583,7 @@ fun EmotionDetailBottomSheet(
                 Button(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        shareDuaText(context, dua)
+                        shareEmotionDuaText(context, dua, localized.title, localized.meaning)
                     },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(

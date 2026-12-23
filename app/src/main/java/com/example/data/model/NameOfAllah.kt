@@ -36,7 +36,7 @@ object NamesOfAllahData {
         NameOfAllah(22, "الْخَافِضُ", "Al-Khafidh", "The Abaser"),
         NameOfAllah(23, "الرَّافِعُ", "Ar-Rafi'", "The Exalter"),
         NameOfAllah(24, "الْمُعِزُّ", "Al-Mu'izz", "The Bestower of Honour"),
-        NameOfAllah(25, "المذِلُّ", "Al-Mudhill", "The Humiliator"),
+        NameOfAllah(25, "الْمُذِلُّ", "Al-Mudhill", "The Humiliator"),
         NameOfAllah(26, "السَّمِيعُ", "As-Sami'", "The All-Hearing"),
         NameOfAllah(27, "الْبَصِيرُ", "Al-Basir", "The All-Seeing"),
         NameOfAllah(28, "الْحَكَمُ", "Al-Hakam", "The Impartial Judge"),

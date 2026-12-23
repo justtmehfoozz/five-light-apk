@@ -478,12 +478,12 @@ object EmotionData {
                 duaItem = DuaItem(
                     id = "emo_suicidal",
                     title = "Prophetic Supplication in Times of Deep Suffering",
-                    arabic = "اللَّهُمَّ أَحْيِنِي مَا كَانَتِ الْحَيَاةُ خَيْرًا لِي وَتَوَفَّنِي إِذَا كَانَتِ الْوَفَاةُ خَيْرًا لِي",
-                    transliteration = "Allahumma ahyini ma kanatil-hayatu khairan li, wa tawaffani idha kanatil-wafatu khairan li.",
-                    translation = "O Allah, grant me life as long as life is good for me, and cause me to die when death is better for me.",
+                    arabic = "اللَّهُمَّ رَحْمَتَكَ أَرْجُو فَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ وَأَصْلِحْ لِي شَأْنِي كُلَّهُ لَا إِلَهَ إِلَّا أَنْتَ",
+                    transliteration = "Allahumma rahmataka arju fala takilni ila nafsi tarfata 'ainin, wa aslih li sha'ni kullahu, la ilaha illa Ant.",
+                    translation = "O Allah, it is Your mercy that I hope for, so do not leave me to myself even for the blink of an eye, and set right all my affairs. There is no god but You.",
                     category = "Emotion",
-                    reference = "Sahih al-Bukhari 5671",
-                    authenticityGrade = "Authentic (Sahih)",
+                    reference = "Sunan Abi Dawud 5090",
+                    authenticityGrade = "Authentic (Hasan/Sahih)",
                     benefitOrNotes = "You are deeply precious in the sight of Allah. Please reach out to compassionate crisis support professionals."
                 )
             ),
