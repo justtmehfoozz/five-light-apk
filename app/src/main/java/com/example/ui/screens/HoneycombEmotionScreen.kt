@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
@@ -164,49 +165,253 @@ private fun adjustLightness(color: Color, deltaFactor: Float): Color {
 }
 
 // =========================================================================
-// BOUNDED CONTENT PANNING LIMITS CALCULATION
+// CENTRALIZED REST INSETS & FISHEYE-AWARE PAN BOUNDS
 // =========================================================================
 
-private fun calculatePanLimits(
+private val REST_LINE_GAP = 12.dp
+
+private data class HoneycombRestInsetsPx(
+    val topRestInsetPx: Float,
+    val bottomRestInsetPx: Float,
+    val headerBottomPx: Float
+)
+
+@Composable
+private fun rememberHoneycombRestInsetsPx(
+    measuredHeaderTotalHeightPx: Float,
+    dockHeightPx: Float,
+    dockBottomMarginPx: Float
+): HoneycombRestInsetsPx {
+    val density = LocalDensity.current
+    val statusBarInsetPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val navBarInsetPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val restGapPx = with(density) { REST_LINE_GAP.toPx() }
+
+    val resolvedHeaderTotalPx = if (measuredHeaderTotalHeightPx > 0f) {
+        measuredHeaderTotalHeightPx
+    } else {
+        statusBarInsetPx + with(density) { 56.dp.toPx() }
+    }
+    val headerHeightPx = (resolvedHeaderTotalPx - statusBarInsetPx).coerceAtLeast(0f)
+    val topRestInsetPx = statusBarInsetPx + headerHeightPx + restGapPx
+
+    val resolvedDockHeightPx = if (dockHeightPx >= 0f) {
+        dockHeightPx
+    } else {
+        with(density) { 60.dp.toPx() }
+    }
+    val resolvedDockBottomMarginPx = if (dockBottomMarginPx >= 0f) {
+        dockBottomMarginPx
+    } else {
+        navBarInsetPx + with(density) { 24.dp.toPx() }
+    }
+    val bottomRestInsetPx = resolvedDockHeightPx + resolvedDockBottomMarginPx + restGapPx
+
+    return HoneycombRestInsetsPx(
+        topRestInsetPx = topRestInsetPx,
+        bottomRestInsetPx = bottomRestInsetPx,
+        headerBottomPx = statusBarInsetPx + headerHeightPx
+    )
+}
+
+private class MutablePanBounds(
+    var maxPanX: Float = 0f,
+    var minPanY: Float = 0f,
+    var maxPanY: Float = 0f
+)
+
+private const val LENS_S_MAX = 1.06f
+private const val LENS_S_MIN = 0.48f
+private const val LENS_COMPRESSION_ALPHA = 0.12f
+
+private fun computeBubbleScreenY(
+    slot: GridSlot,
+    scale: Float,
+    panX: Float,
+    panY: Float,
+    centerY: Float,
+    rInnerPx: Float,
+    rOuterPx: Float
+): Float {
+    val dx = slot.logicalX * scale + panX
+    val dy = slot.logicalY * scale + panY
+    val dist = sqrt(dx * dx + dy * dy)
+    val rInner = rInnerPx * scale
+    val rOuter = rOuterPx * scale
+    val normDist = if (rOuter > rInner) ((dist - rInner) / (rOuter - rInner)).coerceIn(0f, 1f) else 1f
+    val compFactor = if (dist > rInner) {
+        val compRatio = 1.0f - LENS_COMPRESSION_ALPHA * normDist.toDouble().pow(1.2).toFloat()
+        val compDist = rInner + (dist - rInner) * compRatio
+        if (dist > 0.0001f) compDist / dist else 1.0f
+    } else {
+        1.0f
+    }
+    return centerY + dy * compFactor
+}
+
+private fun computeBubbleRadius(
+    slot: GridSlot,
+    baseDiameterPx: Float,
+    scale: Float,
+    panX: Float,
+    panY: Float,
+    rInnerPx: Float,
+    rOuterPx: Float
+): Float {
+    val dx = slot.logicalX * scale + panX
+    val dy = slot.logicalY * scale + panY
+    val dist = sqrt(dx * dx + dy * dy)
+    val rInner = rInnerPx * scale
+    val rOuter = rOuterPx * scale
+    val normDist = if (rOuter > rInner) ((dist - rInner) / (rOuter - rInner)).coerceIn(0f, 1f) else 1f
+    val falloffFraction = 0.5f * (1.0f + cos(Math.PI * normDist).toFloat())
+    val itemScale = LENS_S_MIN + (LENS_S_MAX - LENS_S_MIN) * falloffFraction
+    return (baseDiameterPx * scale * itemScale) * 0.5f
+}
+
+private fun measureCloudTopScreenY(
     slots: List<GridSlot>,
+    topCandidateIndices: IntArray,
+    baseDiameterPx: Float,
+    scale: Float,
+    panX: Float,
+    panY: Float,
+    centerY: Float,
+    rInnerPx: Float,
+    rOuterPx: Float
+): Float {
+    var minTop = Float.MAX_VALUE
+    for (i in topCandidateIndices.indices) {
+        val slot = slots[topCandidateIndices[i]]
+        val y = computeBubbleScreenY(slot, scale, panX, panY, centerY, rInnerPx, rOuterPx)
+        val r = computeBubbleRadius(slot, baseDiameterPx, scale, panX, panY, rInnerPx, rOuterPx)
+        val top = y - r
+        if (top < minTop) minTop = top
+    }
+    return minTop
+}
+
+private fun measureCloudBottomScreenY(
+    slots: List<GridSlot>,
+    bottomCandidateIndices: IntArray,
+    baseDiameterPx: Float,
+    scale: Float,
+    panX: Float,
+    panY: Float,
+    centerY: Float,
+    rInnerPx: Float,
+    rOuterPx: Float
+): Float {
+    var maxBottom = -Float.MAX_VALUE
+    for (i in bottomCandidateIndices.indices) {
+        val slot = slots[bottomCandidateIndices[i]]
+        val y = computeBubbleScreenY(slot, scale, panX, panY, centerY, rInnerPx, rOuterPx)
+        val r = computeBubbleRadius(slot, baseDiameterPx, scale, panX, panY, rInnerPx, rOuterPx)
+        val bottom = y + r
+        if (bottom > maxBottom) maxBottom = bottom
+    }
+    return maxBottom
+}
+
+private inline fun solveMonotonicRoot(
+    lowBound: Float,
+    highBound: Float,
+    crossinline eval: (Float) -> Float
+): Float {
+    var lo = lowBound
+    var hi = highBound
+    for (step in 0 until 22) {
+        val mid = (lo + hi) * 0.5f
+        if (eval(mid) < 0f) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    return (lo + hi) * 0.5f
+}
+
+private fun solvePanBounds(
+    outBounds: MutablePanBounds,
+    slots: List<GridSlot>,
+    topCandidateIndices: IntArray,
+    bottomCandidateIndices: IntArray,
+    minLogicalX: Float,
+    maxLogicalX: Float,
+    minLogicalY: Float,
+    maxLogicalY: Float,
     baseDiameterPx: Float,
     baseScale: Float,
+    panXForVertical: Float,
     viewportWidthPx: Float,
     viewportHeightPx: Float,
+    topRestInsetPx: Float,
+    bottomRestInsetPx: Float,
+    rInnerPx: Float,
+    rOuterPx: Float,
     densityPx: Float
-): Pair<Float, Float> {
-    if (slots.isEmpty()) return Pair(0f, 0f)
-
-    var minX = Float.MAX_VALUE
-    var maxX = -Float.MAX_VALUE
-    var minY = Float.MAX_VALUE
-    var maxY = -Float.MAX_VALUE
-
-    slots.forEach { slot ->
-        if (slot.logicalX < minX) minX = slot.logicalX
-        if (slot.logicalX > maxX) maxX = slot.logicalX
-        if (slot.logicalY < minY) minY = slot.logicalY
-        if (slot.logicalY > maxY) maxY = slot.logicalY
+) {
+    if (slots.isEmpty() || topCandidateIndices.isEmpty() || bottomCandidateIndices.isEmpty()) {
+        outBounds.maxPanX = 0f
+        outBounds.minPanY = 0f
+        outBounds.maxPanY = 0f
+        return
     }
 
-    val radiusPadding = (baseDiameterPx / 2f) * baseScale * 1.06f + (24f * densityPx)
-
-    val contentWidthPx = (maxX - minX) * baseScale + 2 * radiusPadding
-    val contentHeightPx = (maxY - minY) * baseScale + 2 * radiusPadding
-
+    // Horizontal pan bounds: keep existing 24dp (>= 16dp) side clearance at all zoom levels.
+    val radiusPadding = (baseDiameterPx / 2f) * baseScale * LENS_S_MAX + (24f * densityPx)
+    val contentWidthPx = (maxLogicalX - minLogicalX) * baseScale + 2f * radiusPadding
     val maxPanX = if (contentWidthPx <= viewportWidthPx) {
         0f
     } else {
-        (contentWidthPx - viewportWidthPx) / 2f
+        (contentWidthPx - viewportWidthPx) * 0.5f
     }
 
-    val maxPanY = if (contentHeightPx <= viewportHeightPx) {
-        0f
+    val clampedPanX = panXForVertical.coerceIn(-maxPanX, maxPanX)
+    val centerY = viewportHeightPx * 0.5f
+    val restTopY = topRestInsetPx.coerceIn(0f, viewportHeightPx)
+    val restBottomY = (viewportHeightPx - bottomRestInsetPx).coerceIn(restTopY, viewportHeightPx)
+    val clearMidY = (restTopY + restBottomY) * 0.5f
+
+    val searchExtent = (abs(maxLogicalY) + abs(minLogicalY)) * baseScale +
+        viewportHeightPx * 2f + baseDiameterPx * baseScale * 2f
+
+    // At panYAtTopLimit, the top edge of the outermost top row rests exactly at topRestInsetPx.
+    val panYAtTopLimit = solveMonotonicRoot(-searchExtent, searchExtent) { candidatePanY ->
+        measureCloudTopScreenY(
+            slots, topCandidateIndices, baseDiameterPx, baseScale,
+            clampedPanX, candidatePanY, centerY, rInnerPx, rOuterPx
+        ) - restTopY
+    }
+
+    // At panYAtBottomLimit, the bottom edge of the outermost bottom row rests at (height - bottomRestInsetPx).
+    val panYAtBottomLimit = solveMonotonicRoot(-searchExtent, searchExtent) { candidatePanY ->
+        measureCloudBottomScreenY(
+            slots, bottomCandidateIndices, baseDiameterPx, baseScale,
+            clampedPanX, candidatePanY, centerY, rInnerPx, rOuterPx
+        ) - restBottomY
+    }
+
+    outBounds.maxPanX = maxPanX
+    if (panYAtTopLimit <= panYAtBottomLimit) {
+        // Cloud fits completely inside the vertical clear zone: center vertically and disable vertical panning.
+        val panYCentered = solveMonotonicRoot(-searchExtent, searchExtent) { candidatePanY ->
+            val topY = measureCloudTopScreenY(
+                slots, topCandidateIndices, baseDiameterPx, baseScale,
+                clampedPanX, candidatePanY, centerY, rInnerPx, rOuterPx
+            )
+            val bottomY = measureCloudBottomScreenY(
+                slots, bottomCandidateIndices, baseDiameterPx, baseScale,
+                clampedPanX, candidatePanY, centerY, rInnerPx, rOuterPx
+            )
+            ((topY + bottomY) * 0.5f) - clearMidY
+        }
+        outBounds.minPanY = panYCentered
+        outBounds.maxPanY = panYCentered
     } else {
-        (contentHeightPx - viewportHeightPx) / 2f
+        outBounds.minPanY = panYAtBottomLimit
+        outBounds.maxPanY = panYAtTopLimit
     }
-
-    return Pair(maxPanX, maxPanY)
 }
 
 // =========================================================================
@@ -234,9 +439,9 @@ private fun findTappedEmotion(
     val centerX = viewportWidthPx / 2f
     val centerY = viewportHeightPx / 2f
 
-    val S_MAX = 1.06f
-    val S_MIN = 0.48f
-    val compressionAlpha = 0.12f
+    val S_MAX = LENS_S_MAX
+    val S_MIN = LENS_S_MIN
+    val compressionAlpha = LENS_COMPRESSION_ALPHA
 
     emotions.forEachIndexed { index, emotion ->
         val slot = gridSlots.getOrNull(index) ?: return@forEachIndexed
@@ -296,7 +501,9 @@ private fun findTappedEmotion(
 @Composable
 fun HoneycombEmotionScreen(
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dockHeightPx: Float = -1f,
+    dockBottomMarginPx: Float = -1f
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -327,13 +534,24 @@ fun HoneycombEmotionScreen(
     val scaleState = remember { mutableFloatStateOf(1.0f) }
     val panXState = remember { mutableFloatStateOf(0f) }
     val panYState = remember { mutableFloatStateOf(0f) }
+    var hasUserInteracted by remember { mutableStateOf(false) }
 
     var flingJob by remember { mutableStateOf<Job?>(null) }
+    var reclampJob by remember { mutableStateOf<Job?>(null) }
+    val scratchBounds = remember { MutablePanBounds() }
+    var zoomReclampTrigger by remember { mutableIntStateOf(0) }
 
     val triggerZoomStep: (Float) -> Unit = { factor ->
-        val currentScale = scaleState.floatValue
-        val newScale = (currentScale * factor).coerceIn(0.70f, 1.80f)
+        flingJob?.cancel()
+        reclampJob?.cancel()
+        hasUserInteracted = true
+        val oldScale = scaleState.floatValue
+        val newScale = (oldScale * factor).coerceIn(0.70f, 1.80f)
+        val ratio = if (oldScale > 0.0001f) newScale / oldScale else 1f
+        panXState.floatValue *= ratio
+        panYState.floatValue *= ratio
         scaleState.floatValue = newScale
+        zoomReclampTrigger++
         showZoomBadge = true
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -371,9 +589,14 @@ fun HoneycombEmotionScreen(
     }
 
     val headerHazeState = remember { HazeState() }
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
-    val headerBottomDp = measuredHeaderHeight ?: (statusBarTop + 56.dp)
+    var measuredHeaderTotalHeightPx by remember { mutableFloatStateOf(-1f) }
+    val restInsets = rememberHoneycombRestInsetsPx(
+        measuredHeaderTotalHeightPx = measuredHeaderTotalHeightPx,
+        dockHeightPx = dockHeightPx,
+        dockBottomMarginPx = dockBottomMarginPx
+    )
+    val headerBottomDp = with(density) { restInsets.headerBottomPx.toDp() }
+    val topRestInsetDp = with(density) { restInsets.topRestInsetPx.toDp() }
 
     Box(
         modifier = modifier
@@ -381,7 +604,8 @@ fun HoneycombEmotionScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         TopProgressiveBlurContainer(
-            anchorHeight = headerBottomDp,
+            anchorHeight = 0.dp,
+            transitionHeight = topRestInsetDp,
             backgroundColor = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize()
         ) {
@@ -397,9 +621,8 @@ fun HoneycombEmotionScreen(
                     .clipToBounds()
                     .testTag("honeycomb_canvas")
             ) {
-                val viewportWidthPx = constraints.maxWidth.toFloat()
-                val bottomNavInsetPx = with(density) { 72.dp.toPx() }
-                val viewportHeightPx = (constraints.maxHeight.toFloat() - bottomNavInsetPx).coerceAtLeast(100f)
+                val viewportWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(100f)
+                val viewportHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(100f)
 
                 val baseDiameterPx = with(density) { 80.dp.toPx() }
                 val gapPx = with(density) { 10.dp.toPx() }
@@ -407,13 +630,49 @@ fun HoneycombEmotionScreen(
                 val rInnerPx = with(density) { 110.dp.toPx() }
                 val rOuterPx = kotlin.math.max(viewportWidthPx, viewportHeightPx) * 0.65f
 
-                // Precompute Dense 3-4-3-4 Staggered Row Grid Slots
+                // Precompute Dense 3-4-3-4 Staggered Row Grid Slots and extreme-row indices once
                 val gridSlots = remember(filteredEmotions.size, pitchPx) {
                     generateDense3434RowGrid(filteredEmotions.size, pitchPx)
                 }
+                val gridMetrics = remember(gridSlots, pitchPx) {
+                    var minX = 0f
+                    var maxX = 0f
+                    var minY = 0f
+                    var maxY = 0f
+                    if (gridSlots.isNotEmpty()) {
+                        minX = Float.MAX_VALUE
+                        maxX = -Float.MAX_VALUE
+                        minY = Float.MAX_VALUE
+                        maxY = -Float.MAX_VALUE
+                        for (i in gridSlots.indices) {
+                            val s = gridSlots[i]
+                            if (s.logicalX < minX) minX = s.logicalX
+                            if (s.logicalX > maxX) maxX = s.logicalX
+                            if (s.logicalY < minY) minY = s.logicalY
+                            if (s.logicalY > maxY) maxY = s.logicalY
+                        }
+                    }
+                    val topThreshold = minY + pitchPx * 0.95f
+                    val bottomThreshold = maxY - pitchPx * 0.95f
+                    val topIndices = ArrayList<Int>(8)
+                    val bottomIndices = ArrayList<Int>(8)
+                    for (i in gridSlots.indices) {
+                        val y = gridSlots[i].logicalY
+                        if (y <= topThreshold) topIndices.add(i)
+                        if (y >= bottomThreshold) bottomIndices.add(i)
+                    }
+                    object {
+                        val minLogicalX = minX
+                        val maxLogicalX = maxX
+                        val minLogicalY = minY
+                        val maxLogicalY = maxY
+                        val topCandidateIndices = topIndices.toIntArray()
+                        val bottomCandidateIndices = bottomIndices.toIntArray()
+                    }
+                }
 
                 // Precompute Bubble Color Styles once per theme to eliminate allocations during drag
-                val precomputedStyles = remember(filteredEmotions, isDark) {
+                val precomputedStyles = remember(filteredEmotions, isDark, baseDiameterPx) {
                     filteredEmotions.map { emotion ->
                         val bubbleColor = if (isDark) emotion.colorDark else emotion.colorLight
                         val lightColor = adjustLightness(bubbleColor, +0.08f)
@@ -437,58 +696,165 @@ fun HoneycombEmotionScreen(
                 val boxTopDp = with(density) { boxTopPx.toDp() }
                 val baseDiameterDp = with(density) { baseDiameterPx.toDp() }
 
+                val latestRestInsets by rememberUpdatedState(restInsets)
+                val latestViewportWidthPx by rememberUpdatedState(viewportWidthPx)
+                val latestViewportHeightPx by rememberUpdatedState(viewportHeightPx)
+                val latestBaseDiameterPx by rememberUpdatedState(baseDiameterPx)
+                val latestPitchPx by rememberUpdatedState(pitchPx)
+                val latestRInnerPx by rememberUpdatedState(rInnerPx)
+                val latestROuterPx by rememberUpdatedState(rOuterPx)
+                val latestDensityPx by rememberUpdatedState(density.density)
+                val latestGridSlots by rememberUpdatedState(gridSlots)
+                val latestGridMetrics by rememberUpdatedState(gridMetrics)
+
+                fun resolveBounds(outBounds: MutablePanBounds, scale: Float, panX: Float) {
+                    val m = latestGridMetrics
+                    val insets = latestRestInsets
+                    solvePanBounds(
+                        outBounds = outBounds,
+                        slots = latestGridSlots,
+                        topCandidateIndices = m.topCandidateIndices,
+                        bottomCandidateIndices = m.bottomCandidateIndices,
+                        minLogicalX = m.minLogicalX,
+                        maxLogicalX = m.maxLogicalX,
+                        minLogicalY = m.minLogicalY,
+                        maxLogicalY = m.maxLogicalY,
+                        baseDiameterPx = latestBaseDiameterPx,
+                        baseScale = scale,
+                        panXForVertical = panX,
+                        viewportWidthPx = latestViewportWidthPx,
+                        viewportHeightPx = latestViewportHeightPx,
+                        topRestInsetPx = insets.topRestInsetPx,
+                        bottomRestInsetPx = insets.bottomRestInsetPx,
+                        rInnerPx = latestRInnerPx,
+                        rOuterPx = latestROuterPx,
+                        densityPx = latestDensityPx
+                    )
+                }
+
+                fun launchAnimateReclamp() {
+                    reclampJob?.cancel()
+                    resolveBounds(scratchBounds, scaleState.floatValue, panXState.floatValue)
+                    val targetX = panXState.floatValue.coerceIn(-scratchBounds.maxPanX, scratchBounds.maxPanX)
+                    resolveBounds(scratchBounds, scaleState.floatValue, targetX)
+                    val targetY = panYState.floatValue.coerceIn(scratchBounds.minPanY, scratchBounds.maxPanY)
+                    val startX = panXState.floatValue
+                    val startY = panYState.floatValue
+                    if (abs(targetX - startX) < 0.25f && abs(targetY - startY) < 0.25f) {
+                        panXState.floatValue = targetX
+                        panYState.floatValue = targetY
+                        return
+                    }
+                    reclampJob = coroutineScope.launch {
+                        animate(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                        ) { progress, _ ->
+                            val nextX = startX + (targetX - startX) * progress
+                            val nextY = startY + (targetY - startY) * progress
+                            panXState.floatValue = nextX
+                            panYState.floatValue = nextY
+                        }
+                        // Final hard clamp in case rest insets shifted slightly during animation
+                        resolveBounds(scratchBounds, scaleState.floatValue, panXState.floatValue)
+                        val finalX = panXState.floatValue.coerceIn(-scratchBounds.maxPanX, scratchBounds.maxPanX)
+                        resolveBounds(scratchBounds, scaleState.floatValue, finalX)
+                        panXState.floatValue = finalX
+                        panYState.floatValue = panYState.floatValue.coerceIn(scratchBounds.minPanY, scratchBounds.maxPanY)
+                    }
+                }
+
+                // Start at top limit (Row 0 resting at topRestInset) until user interacts,
+                // and keep bounds valid across rotation, font scale, inset, and size changes.
+                SideEffect {
+                    if (!hasUserInteracted && gridSlots.isNotEmpty()) {
+                        resolveBounds(scratchBounds, scaleState.floatValue, 0f)
+                        panXState.floatValue = 0f.coerceIn(-scratchBounds.maxPanX, scratchBounds.maxPanX)
+                        panYState.floatValue = scratchBounds.maxPanY
+                    }
+                }
+
+                LaunchedEffect(zoomReclampTrigger) {
+                    if (zoomReclampTrigger > 0) {
+                        launchAnimateReclamp()
+                    }
+                }
+
+                LaunchedEffect(
+                    restInsets.topRestInsetPx,
+                    restInsets.bottomRestInsetPx,
+                    viewportWidthPx,
+                    viewportHeightPx
+                ) {
+                    if (hasUserInteracted) {
+                        launchAnimateReclamp()
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             var isDragging = false
+                            var didZoom = false
                             var totalDrag = Offset.Zero
                             var lastTouchTime = 0L
                             val velocityTracker = VelocityTracker()
+                            val dragTouchSlopPx = with(density) { 6.dp.toPx() }
 
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 flingJob?.cancel()
+                                reclampJob?.cancel()
 
                                 lastTouchTime = System.currentTimeMillis()
                                 totalDrag = Offset.Zero
                                 isDragging = false
+                                didZoom = false
                                 velocityTracker.resetTracking()
                                 velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                                val curCenterX = latestViewportWidthPx * 0.5f
+                                val curCenterY = latestViewportHeightPx * 0.5f
 
                                 do {
                                     val event = awaitPointerEvent()
                                     val zoomFactor = event.calculateZoom()
                                     val panAmount = event.calculatePan()
 
-                                    if (event.changes.size > 1 && zoomFactor != 1.0f) {
-                                        val currentScale = scaleState.floatValue
-                                        val newScale = (currentScale * zoomFactor).coerceIn(0.70f, 1.80f)
-                                        scaleState.floatValue = newScale
+                                    if (event.changes.size > 1 && (zoomFactor != 1.0f || panAmount != Offset.Zero)) {
+                                        hasUserInteracted = true
+                                        didZoom = true
+                                        val oldScale = scaleState.floatValue
+                                        val newScale = (oldScale * zoomFactor).coerceIn(0.70f, 1.80f)
+                                        val scaleRatio = if (oldScale > 0.0001f) newScale / oldScale else 1f
+                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                        val focalX = if (centroid != Offset.Unspecified) centroid.x - curCenterX else 0f
+                                        val focalY = if (centroid != Offset.Unspecified) centroid.y - curCenterY else 0f
 
-                                        val (limitX, limitY) = calculatePanLimits(
-                                            gridSlots, baseDiameterPx, newScale,
-                                            viewportWidthPx, viewportHeightPx, density.density
-                                        )
-                                        panXState.floatValue = panXState.floatValue.coerceIn(-limitX, limitX)
-                                        panYState.floatValue = panYState.floatValue.coerceIn(-limitY, limitY)
+                                        panXState.floatValue =
+                                            panXState.floatValue * scaleRatio + focalX * (1f - scaleRatio) + panAmount.x
+                                        panYState.floatValue =
+                                            panYState.floatValue * scaleRatio + focalY * (1f - scaleRatio) + panAmount.y
+                                        scaleState.floatValue = newScale
 
                                         isDragging = true
                                         event.changes.forEach { it.consume() }
                                     } else if (panAmount != Offset.Zero) {
                                         totalDrag += panAmount
-                                        if (totalDrag.getDistance() > 6.dp.toPx()) {
+                                        if (totalDrag.getDistance() > dragTouchSlopPx) {
                                             isDragging = true
                                         }
                                         if (isDragging) {
+                                            hasUserInteracted = true
                                             val currentScale = scaleState.floatValue
-                                            val (limitX, limitY) = calculatePanLimits(
-                                                gridSlots, baseDiameterPx, currentScale,
-                                                viewportWidthPx, viewportHeightPx, density.density
-                                            )
-
-                                            val nextPanX = (panXState.floatValue + panAmount.x).coerceIn(-limitX, limitX)
-                                            val nextPanY = (panYState.floatValue + panAmount.y).coerceIn(-limitY, limitY)
+                                            resolveBounds(scratchBounds, currentScale, panXState.floatValue)
+                                            val nextPanX = (panXState.floatValue + panAmount.x)
+                                                .coerceIn(-scratchBounds.maxPanX, scratchBounds.maxPanX)
+                                            resolveBounds(scratchBounds, currentScale, nextPanX)
+                                            val nextPanY = (panYState.floatValue + panAmount.y)
+                                                .coerceIn(scratchBounds.minPanY, scratchBounds.maxPanY)
 
                                             panXState.floatValue = nextPanX
                                             panYState.floatValue = nextPanY
@@ -505,7 +871,9 @@ fun HoneycombEmotionScreen(
 
                                 val duration = System.currentTimeMillis() - lastTouchTime
 
-                                if (isDragging) {
+                                if (didZoom) {
+                                    launchAnimateReclamp()
+                                } else if (isDragging) {
                                     val velocity = velocityTracker.calculateVelocity()
                                     val vx = velocity.x
                                     val vy = velocity.y
@@ -523,16 +891,19 @@ fun HoneycombEmotionScreen(
                                                     lastNanos = frameTime
                                                     if (dt in 0.001f..0.1f) {
                                                         val currentScale = scaleState.floatValue
-                                                        val (limitX, limitY) = calculatePanLimits(
-                                                            gridSlots, baseDiameterPx, currentScale,
-                                                            viewportWidthPx, viewportHeightPx, density.density
-                                                        )
+                                                        resolveBounds(scratchBounds, currentScale, panXState.floatValue)
+                                                        val maxPanX = scratchBounds.maxPanX
+                                                        val nextX = (panXState.floatValue + currentVx * dt)
+                                                            .coerceIn(-maxPanX, maxPanX)
 
-                                                        val nextX = (panXState.floatValue + currentVx * dt).coerceIn(-limitX, limitX)
-                                                        val nextY = (panYState.floatValue + currentVy * dt).coerceIn(-limitY, limitY)
+                                                        resolveBounds(scratchBounds, currentScale, nextX)
+                                                        val minPanY = scratchBounds.minPanY
+                                                        val maxPanY = scratchBounds.maxPanY
+                                                        val nextY = (panYState.floatValue + currentVy * dt)
+                                                            .coerceIn(minPanY, maxPanY)
 
-                                                        if (nextX == -limitX || nextX == limitX) currentVx = 0f
-                                                        if (nextY == -limitY || nextY == limitY) currentVy = 0f
+                                                        if (nextX <= -maxPanX || nextX >= maxPanX) currentVx = 0f
+                                                        if (nextY <= minPanY || nextY >= maxPanY) currentVy = 0f
 
                                                         panXState.floatValue = nextX
                                                         panYState.floatValue = nextY
@@ -557,16 +928,16 @@ fun HoneycombEmotionScreen(
                                         tapX = tapX,
                                         tapY = tapY,
                                         emotions = filteredEmotions,
-                                        gridSlots = gridSlots,
-                                        baseDiameterPx = baseDiameterPx,
-                                        pitchPx = pitchPx,
+                                        gridSlots = latestGridSlots,
+                                        baseDiameterPx = latestBaseDiameterPx,
+                                        pitchPx = latestPitchPx,
                                         panX = currentPanX,
                                         panY = currentPanY,
                                         baseScale = currentScale,
-                                        viewportWidthPx = viewportWidthPx,
-                                        viewportHeightPx = viewportHeightPx,
-                                        rInnerPx = rInnerPx * currentScale,
-                                        rOuterPx = rOuterPx * currentScale
+                                        viewportWidthPx = latestViewportWidthPx,
+                                        viewportHeightPx = latestViewportHeightPx,
+                                        rInnerPx = latestRInnerPx * currentScale,
+                                        rOuterPx = latestROuterPx * currentScale
                                     )
 
                                     if (tapped != null) {
@@ -746,7 +1117,7 @@ fun HoneycombEmotionScreen(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
-                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                    measuredHeaderTotalHeightPx = size.height.toFloat()
                 }
         )
     }

@@ -68,7 +68,7 @@ fun NamesOfAllahScreen(
     val initialIndex = remember(initialNameNumber) {
         if (initialNameNumber != null) {
             val match = NamesOfAllahData.NAMES.indexOfFirst { it.number == initialNameNumber }
-            if (match >= 0) match + 1 else 0
+            if (match >= 0) match else 0
         } else {
             0
         }
@@ -79,7 +79,7 @@ fun NamesOfAllahScreen(
         if (initialNameNumber != null) {
             val targetIndex = NamesOfAllahData.NAMES.indexOfFirst { it.number == initialNameNumber }
             if (targetIndex >= 0) {
-                namesListState.animateScrollToItem(targetIndex + 1)
+                namesListState.animateScrollToItem(targetIndex)
             }
         }
     }
@@ -118,16 +118,6 @@ fun NamesOfAllahScreen(
                 .background(bgColor)
                 .testTag("names_of_allah_list")
         ) {
-            item(key = "names_subtitle") {
-                Text(
-                    text = stringResource(R.string.explore_names_subtitle),
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    color = textSecondary,
-                    // 6dp + LazyColumn spacedBy(10dp) = 16dp total bottom spacing before the first card.
-                    modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
-                )
-            }
             items(
                 items = NamesOfAllahData.NAMES,
                 key = { it.number }

@@ -38,7 +38,7 @@ import kotlin.math.ceil
  */
 object TopProgressiveBackdropBlurDefaults {
     /** Default transition length below fixed headers. */
-    val TransitionHeight: Dp = 100.dp
+    val TransitionHeight: Dp = 50.dp
 
     /**
      * Maximum Skia Gaussian sigma passed to `RenderEffect.createBlurEffect` (~20dp CSS/iOS blur).
@@ -61,14 +61,14 @@ private data class BlurLevelSpec(
 
 /**
  * Four broadly overlapping native Skia Gaussian sigma levels blended back-to-front over the sharp
- * scrolling content across the full 100dp transition:
- * - Level 1 (0.10x = 1.0dp sigma): 0.50..1.00 (50dp wide feather to pure 0 at the bottom edge)
- * - Level 2 (0.25x = 2.5dp sigma): 0.30..0.78 (48dp wide gentle middle overlap)
- * - Level 3 (0.55x = 5.5dp sigma): 0.12..0.58 (46dp wide moderate-to-strong overlap)
- * - Level 4 (1.00x = 10.0dp sigma): 0.00..0.42 (42dp wide ramp reaching full sigma at the header)
+ * scrolling content across the full 50dp transition:
+ * - Level 1 (0.10x = 1.0dp sigma): 0.50..1.00 (25dp wide feather to pure 0 at the bottom edge)
+ * - Level 2 (0.25x = 2.5dp sigma): 0.30..0.78 (24dp wide gentle middle overlap)
+ * - Level 3 (0.55x = 5.5dp sigma): 0.12..0.58 (23dp wide moderate-to-strong overlap)
+ * - Level 4 (1.00x = 10.0dp sigma): 0.00..0.42 (21dp wide ramp reaching full sigma at the header)
  *
- * Effective perceived blur reaches exactly ~50% at the 50dp midpoint and tapers with C2
- * continuity (zero 1st and 2nd derivative) all the way to 0dp at 100dp.
+ * Effective perceived blur reaches ~50% near the 25dp midpoint and tapers with C2
+ * continuity (zero 1st and 2nd derivative) all the way to 0dp at 50dp.
  */
 private val TOP_BLUR_LEVELS = listOf(
     BlurLevelSpec(radiusFraction = 0.10f, fadeStart = 0.50f, fadeEnd = 1.00f),

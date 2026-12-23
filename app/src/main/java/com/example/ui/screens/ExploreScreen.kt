@@ -125,6 +125,8 @@ fun ExploreScreen(
     targetAdhkarTitle: String? = null,
     targetNameNumber: Int? = null,
     isActiveTab: Boolean = true,
+    dockHeightPx: Float = -1f,
+    dockBottomMarginPx: Float = -1f,
     modifier: Modifier = Modifier
 ) {
     val predictiveState = rememberPredictiveBackState()
@@ -180,7 +182,9 @@ fun ExploreScreen(
             }
             "feelings" -> {
                 HoneycombEmotionScreen(
-                    onBack = { onSubRouteChange("main") }
+                    onBack = { onSubRouteChange("main") },
+                    dockHeightPx = dockHeightPx,
+                    dockBottomMarginPx = dockBottomMarginPx
                 )
             }
             "calendar" -> {

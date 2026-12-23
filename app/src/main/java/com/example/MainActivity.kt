@@ -447,8 +447,15 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         )
                     )
 
-                    // Measure exact vertical distance from the floating dock's centreline to the bottom screen edge.
+                    // Measure exact vertical distance from the floating dock's centreline to the bottom screen edge,
+                    // plus the bottom margin below the dock so screens can compute exact dock height and margin.
                     var measuredDockCenterToBottomPx by remember { mutableFloatStateOf(-1f) }
+                    var measuredDockBottomMarginPx by remember { mutableFloatStateOf(-1f) }
+                    val measuredDockHeightPx = if (measuredDockCenterToBottomPx >= 0f && measuredDockBottomMarginPx >= 0f) {
+                        ((measuredDockCenterToBottomPx - measuredDockBottomMarginPx) * 2f).coerceAtLeast(0f)
+                    } else {
+                        -1f
+                    }
                     val densityForBottomBlur = androidx.compose.ui.platform.LocalDensity.current
                     val fallbackDockCenterToBottom = WindowInsets.navigationBars
                         .asPaddingValues()
@@ -808,7 +815,9 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     targetDuaId = targetDuaId,
                                     targetAdhkarTitle = targetAdhkarTitle,
                                     targetNameNumber = targetNameNumber,
-                                    isActiveTab = (pagerState.currentPage == 4)
+                                    isActiveTab = (pagerState.currentPage == 4),
+                                    dockHeightPx = measuredDockHeightPx,
+                                    dockBottomMarginPx = measuredDockBottomMarginPx
                                 )
                             }
                         }
@@ -872,6 +881,11 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         },
                         onExpandNavBar = { navBarCompactTarget = 0f },
                         scrollCompactProgress = navBarCompactProgress,
+                        onSpaceBelowDockPxChanged = { belowPx ->
+                            if (kotlin.math.abs(measuredDockBottomMarginPx - belowPx) > 0.5f) {
+                                measuredDockBottomMarginPx = belowPx
+                            }
+                        },
                         onDockCenterToBottomPxChanged = { centerToBottomPx ->
                             if (kotlin.math.abs(measuredDockCenterToBottomPx - centerToBottomPx) > 0.5f) {
                                 measuredDockCenterToBottomPx = centerToBottomPx
