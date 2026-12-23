@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Share
@@ -70,9 +71,11 @@ import com.example.ui.components.rememberPredictiveBackState
 import com.example.data.db.DuaCategoryEntity
 import com.example.data.db.DuaCategoryWithDuas
 import com.example.data.db.DuaEntity
+import com.example.data.model.QuranTranslation
 import com.example.data.util.DuaCategoryInfo
 import com.example.data.util.DuaData
 import com.example.data.util.DuaItem
+import com.example.data.util.DuaLocalizationData
 import com.example.data.util.PastelTheme
 import com.example.ui.components.PageHeader
 import com.example.ui.components.SegmentedTabs
@@ -152,40 +155,51 @@ fun Context.findActivity(): Activity? {
     return null
 }
 
-fun shareDuaText(context: Context, dua: DuaItem) {
+fun shareDuaText(
+    context: Context,
+    dua: DuaItem,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
+) {
     val currentTime = System.currentTimeMillis()
     if (currentTime - lastShareTimestamp < 800L) {
         return
     }
     lastShareTimestamp = currentTime
 
+    val resolved = DuaLocalizationData.resolveDua(context, dua, selectedTranslation)
+    val translationLabel = DuaLocalizationData.screenText(context, "Translation:", selectedTranslation)
+    val sourceLabel = DuaLocalizationData.screenText(context, "Source:", selectedTranslation)
+    val recommendedLabel = DuaLocalizationData.screenText(context, "Recommended:", selectedTranslation)
+    val sharedFooter = DuaLocalizationData.screenText(context, "Shared via FiveLight", selectedTranslation)
+    val chooserTitle = DuaLocalizationData.screenText(context, "Share Supplication", selectedTranslation)
+
     val shareContent = buildString {
-        appendLine("✨ ${dua.title}")
+        appendLine("✨ ${resolved.title}")
         appendLine()
-        appendLine(dua.arabic)
+        appendLine(resolved.arabic)
         appendLine()
-        appendLine(dua.transliteration)
+        appendLine(resolved.transliteration)
         appendLine()
-        appendLine("Translation:")
-        appendLine("\"${dua.translation}\"")
-        if (!dua.reference.isNullOrBlank()) {
+        appendLine(translationLabel)
+        appendLine("\"${resolved.translation}\"")
+        if (resolved.reference.isNotBlank()) {
             appendLine()
-            appendLine("📚 Source: ${dua.reference} (${dua.authenticityGrade})")
+            appendLine("📚 $sourceLabel ${resolved.reference} (${resolved.authenticityGrade})")
         }
-        if (!dua.recommendedCount.isNullOrBlank()) {
-            appendLine("⏱️ Recommended: ${dua.recommendedCount}")
+        if (resolved.recommendedCount.isNotBlank()) {
+            appendLine("⏱️ $recommendedLabel ${resolved.recommendedCount}")
         }
         appendLine()
-        append("— Shared via FiveLight")
+        append("— $sharedFooter")
     }
 
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, dua.title)
+        putExtra(Intent.EXTRA_SUBJECT, resolved.title)
         putExtra(Intent.EXTRA_TEXT, shareContent)
     }
 
-    val chooser = Intent.createChooser(intent, "Share Supplication")
+    val chooser = Intent.createChooser(intent, chooserTitle)
     val activity = context.findActivity()
     if (activity != null) {
         activity.startActivity(chooser)
@@ -195,29 +209,41 @@ fun shareDuaText(context: Context, dua: DuaItem) {
     }
 }
 
-fun copyDuaText(context: Context, clipboardManager: ClipboardManager, dua: DuaItem) {
+fun copyDuaText(
+    context: Context,
+    clipboardManager: ClipboardManager,
+    dua: DuaItem,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
+) {
+    val resolved = DuaLocalizationData.resolveDua(context, dua, selectedTranslation)
+    val translationLabel = DuaLocalizationData.screenText(context, "Translation:", selectedTranslation)
+    val sourceLabel = DuaLocalizationData.screenText(context, "Source:", selectedTranslation)
+    val recommendedLabel = DuaLocalizationData.screenText(context, "Recommended:", selectedTranslation)
+    val footer = DuaLocalizationData.screenText(context, "FiveLight Supplications", selectedTranslation)
+    val copiedToast = DuaLocalizationData.screenText(context, "Supplication copied to clipboard", selectedTranslation)
+
     val copyContent = buildString {
-        appendLine("✨ ${dua.title}")
+        appendLine("✨ ${resolved.title}")
         appendLine()
-        appendLine(dua.arabic)
+        appendLine(resolved.arabic)
         appendLine()
-        appendLine(dua.transliteration)
+        appendLine(resolved.transliteration)
         appendLine()
-        appendLine("Translation:")
-        appendLine("\"${dua.translation}\"")
-        if (!dua.reference.isNullOrBlank()) {
+        appendLine(translationLabel)
+        appendLine("\"${resolved.translation}\"")
+        if (resolved.reference.isNotBlank()) {
             appendLine()
-            appendLine("📚 Source: ${dua.reference} (${dua.authenticityGrade})")
+            appendLine("📚 $sourceLabel ${resolved.reference} (${resolved.authenticityGrade})")
         }
-        if (!dua.recommendedCount.isNullOrBlank()) {
-            appendLine("⏱️ Recommended: ${dua.recommendedCount}")
+        if (resolved.recommendedCount.isNotBlank()) {
+            appendLine("⏱️ $recommendedLabel ${resolved.recommendedCount}")
         }
         appendLine()
-        append("— FiveLight Supplications")
+        append("— $footer")
     }
 
     clipboardManager.setText(AnnotatedString(copyContent))
-    Toast.makeText(context, "Supplication copied to clipboard", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
 }
 
 // =========================================================================
@@ -230,7 +256,9 @@ fun DuaLibraryScreen(
     onBack: () -> Unit,
     initialCategory: String? = null,
     initialDuaId: String? = null,
-    isActiveTab: Boolean = true
+    isActiveTab: Boolean = true,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {}
 ) {
     var activeCategory by rememberSaveable { mutableStateOf(initialCategory) }
     var targetDuaId by rememberSaveable { mutableStateOf(initialDuaId) }
@@ -324,7 +352,9 @@ fun DuaLibraryScreen(
                 showFontControls = showFontControls,
                 onToggleFontControls = { showFontControls = !showFontControls },
                 onFontSizeChange = { arabicFontSizeSp = it },
-                onInspectSource = { inspectedDuaForSource = it }
+                onInspectSource = { inspectedDuaForSource = it },
+                selectedTranslation = selectedTranslation,
+                onSelectTranslation = onSelectTranslation
             )
         } else {
             DuaCategoryDetailScreen(
@@ -343,7 +373,8 @@ fun DuaLibraryScreen(
                 onToggleFontControls = { showFontControls = !showFontControls },
                 onFontSizeChange = { arabicFontSizeSp = it },
                 onInspectSource = { inspectedDuaForSource = it },
-                initialDuaId = targetDuaId
+                initialDuaId = targetDuaId,
+                selectedTranslation = selectedTranslation
             )
         }
     }
@@ -352,6 +383,7 @@ fun DuaLibraryScreen(
     if (inspectedDuaForSource != null) {
         DuaSourceCitationSheet(
             dua = inspectedDuaForSource!!,
+            selectedTranslation = selectedTranslation,
             onDismiss = { inspectedDuaForSource = null }
         )
     }
@@ -373,8 +405,12 @@ fun DuaLibraryMainContent(
     showFontControls: Boolean,
     onToggleFontControls: () -> Unit,
     onFontSizeChange: (Float) -> Unit,
-    onInspectSource: (DuaItem) -> Unit
+    onInspectSource: (DuaItem) -> Unit,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    var showTranslationMenu by remember { mutableStateOf(false) }
     val isDark = isAppInDarkTheme()
     val bgColor = MaterialTheme.colorScheme.background
     val textPrimary = Color.semanticPrimaryText
@@ -413,7 +449,12 @@ fun DuaLibraryMainContent(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
     val listTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
-    val duaTabs = remember { listOf("Categories", "Saved Bookmarks") }
+    val duaTabs = remember(selectedTranslation) {
+        listOf(
+            DuaLocalizationData.screenText(context, "Categories", selectedTranslation),
+            DuaLocalizationData.screenText(context, "Saved Bookmarks", selectedTranslation)
+        )
+    }
     val categoryCounts = remember(allDuas) {
         allDuas.groupingBy { it.category }.eachCount()
     }
@@ -445,7 +486,7 @@ fun DuaLibraryMainContent(
                 .haze(state = headerHazeState)
                 .background(bgColor)
         ) {
-            // Subtitle and font-size toggle scroll with page content below the floating glass header.
+            // Subtitle, translation switcher and font-size toggle scroll with page content below the floating glass header.
             item(key = "dua_subtitle_row") {
                 Row(
                     modifier = Modifier
@@ -454,12 +495,60 @@ fun DuaLibraryMainContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Supplications from Qur'an & Sahih Hadith",
+                        text = DuaLocalizationData.screenText(
+                            context,
+                            "Supplications from Qur'an & Sahih Hadith",
+                            selectedTranslation
+                        ),
                         fontFamily = SpaceGrotesk,
                         fontSize = 12.sp,
                         color = textSecondary,
                         modifier = Modifier.weight(1f)
                     )
+                    Box {
+                        IconButton(
+                            onClick = { showTranslationMenu = true },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .testTag("dua_library_translation_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Translate,
+                                contentDescription = "Translation",
+                                tint = if (selectedTranslation == QuranTranslation.ROMAN_URDU) accentColor else textPrimary
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showTranslationMenu,
+                            onDismissRequest = { showTranslationMenu = false }
+                        ) {
+                            QuranTranslation.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = option.displayName,
+                                            fontFamily = SpaceGrotesk,
+                                            fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (option == selectedTranslation) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = accentColor
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        onSelectTranslation(option)
+                                        showTranslationMenu = false
+                                    },
+                                    modifier = Modifier.testTag("dua_translation_option_${option.id}")
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = onToggleFontControls,
                         modifier = Modifier
@@ -468,7 +557,11 @@ fun DuaLibraryMainContent(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FormatSize,
-                            contentDescription = "Adjust Font Size",
+                            contentDescription = DuaLocalizationData.screenText(
+                                context,
+                                "Adjust Font Size",
+                                selectedTranslation
+                            ),
                             tint = if (showFontControls) accentColor else textPrimary
                         )
                     }
@@ -497,7 +590,11 @@ fun DuaLibraryMainContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Arabic Text Size",
+                                    text = DuaLocalizationData.screenText(
+                                        context,
+                                        "Arabic Text Size",
+                                        selectedTranslation
+                                    ),
                                     fontFamily = SpaceGrotesk,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -544,7 +641,11 @@ fun DuaLibraryMainContent(
                 // PART 2: Daily Rotating Featured Dua Hero Card
                 item {
                     Text(
-                        text = "TODAY'S FEATURED DUA",
+                        text = DuaLocalizationData.screenText(
+                            context,
+                            "TODAY'S FEATURED DUA",
+                            selectedTranslation
+                        ),
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -559,6 +660,7 @@ fun DuaLibraryMainContent(
                         dua = featuredDua,
                         arabicFontSizeSp = arabicFontSizeSp,
                         isBookmarked = bookmarkedIds.contains(featuredDua.id),
+                        selectedTranslation = selectedTranslation,
                         onToggleBookmark = { onToggleBookmark(featuredDua.id) },
                         onInspectSource = { onInspectSource(featuredDua) },
                         onClick = { onCategoryClick(featuredDua.category) }
@@ -568,7 +670,11 @@ fun DuaLibraryMainContent(
                 item {
                     Spacer(modifier = Modifier.height(18.dp))
                     Text(
-                        text = "ALL CATEGORIES",
+                        text = DuaLocalizationData.screenText(
+                            context,
+                            "ALL CATEGORIES",
+                            selectedTranslation
+                        ),
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -592,6 +698,7 @@ fun DuaLibraryMainContent(
                                     DuaCategoryCard(
                                         category = cat,
                                         duaCount = count,
+                                        selectedTranslation = selectedTranslation,
                                         onClick = { onCategoryClick(cat.title) },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -627,7 +734,11 @@ fun DuaLibraryMainContent(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "No Bookmarked Duas Yet",
+                                    text = DuaLocalizationData.screenText(
+                                        context,
+                                        "No Bookmarked Duas Yet",
+                                        selectedTranslation
+                                    ),
                                     fontFamily = SpaceGrotesk,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
@@ -635,7 +746,11 @@ fun DuaLibraryMainContent(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Tap the bookmark icon on any supplication to save it here for quick daily access.",
+                                    text = DuaLocalizationData.screenText(
+                                        context,
+                                        "Tap the bookmark icon on any supplication to save it here for quick daily access.",
+                                        selectedTranslation
+                                    ),
                                     fontFamily = SpaceGrotesk,
                                     fontSize = 13.sp,
                                     color = textSecondary,
@@ -648,7 +763,11 @@ fun DuaLibraryMainContent(
                 } else {
                     item {
                         Text(
-                            text = "SAVED BOOKMARKS (${bookmarkedDuas.size})",
+                            text = DuaLocalizationData.savedBookmarksHeader(
+                                context,
+                                bookmarkedDuas.size,
+                                selectedTranslation
+                            ),
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -663,6 +782,7 @@ fun DuaLibraryMainContent(
                             dua = dua,
                             arabicFontSizeSp = arabicFontSizeSp,
                             isBookmarked = true,
+                            selectedTranslation = selectedTranslation,
                             onToggleBookmark = { onToggleBookmark(dua.id) },
                             onInspectSource = { onInspectSource(dua) },
                             enableVerticalScroll = false,
@@ -679,12 +799,20 @@ fun DuaLibraryMainContent(
 
         // Floating glass header matching the finalized 99 Names of Allah header.
         GlassHeader(
-            title = stringResource(R.string.explore_dua_library),
+            title = DuaLocalizationData.screenText(
+                context,
+                stringResource(R.string.explore_dua_library),
+                selectedTranslation
+            ),
             hazeState = headerHazeState,
             onBack = onBack,
             titleColor = textPrimary,
             backIconTint = textPrimary,
-            backContentDescription = stringResource(R.string.action_back),
+            backContentDescription = DuaLocalizationData.screenText(
+                context,
+                stringResource(R.string.action_back),
+                selectedTranslation
+            ),
             backButtonTestTag = "dua_library_back_btn",
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -704,8 +832,10 @@ fun DuaCategoryCard(
     category: DuaCategoryInfo,
     duaCount: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
 ) {
+    val context = LocalContext.current
     val isDark = isAppInDarkTheme()
     val cardBg = Color.semanticSurface
     val cardBorder = Color.semanticBorder
@@ -778,8 +908,13 @@ fun DuaCategoryCard(
                         color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f),
                         border = BorderStroke(1.dp, badgeIconTint.copy(alpha = 0.18f))
                     ) {
+                        val countWord = if (duaCount == 1) {
+                            DuaLocalizationData.screenText(context, "Dua", selectedTranslation)
+                        } else {
+                            DuaLocalizationData.screenText(context, "Duas", selectedTranslation)
+                        }
                         Text(
-                            text = "$duaCount ${if (duaCount == 1) "Dua" else "Duas"}",
+                            text = "$duaCount $countWord",
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -793,7 +928,7 @@ fun DuaCategoryCard(
 
                 // FIX 5: Category Card Typography Hierarchy
                 Text(
-                    text = category.title,
+                    text = DuaLocalizationData.categoryTitle(context, category.id, category.title, selectedTranslation),
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -803,7 +938,7 @@ fun DuaCategoryCard(
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                    text = category.description,
+                    text = DuaLocalizationData.categoryDescription(context, category.id, category.description, selectedTranslation),
                     fontFamily = SpaceGrotesk,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Normal,
@@ -828,7 +963,8 @@ fun FeaturedDuaCard(
     isBookmarked: Boolean,
     onToggleBookmark: () -> Unit,
     onInspectSource: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
 ) {
     val isDark = isAppInDarkTheme()
     val cardBg = Color.semanticSurface
@@ -839,6 +975,13 @@ fun FeaturedDuaCard(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
+    val resolvedDua = remember(dua, selectedTranslation) {
+        DuaLocalizationData.resolveDua(context, dua, selectedTranslation)
+    }
+    val categoryDisplayLabel = remember(dua.category, selectedTranslation) {
+        val catId = DuaData.CATEGORIES.find { it.title == dua.category }?.id ?: ""
+        DuaLocalizationData.categoryTitle(context, catId, dua.category, selectedTranslation)
+    }
 
     val heroShape = RoundedCornerShape(24.dp)
 
@@ -887,7 +1030,7 @@ fun FeaturedDuaCard(
                     border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
                 ) {
                     Text(
-                        text = dua.category.trim().uppercase(),
+                        text = categoryDisplayLabel.trim().uppercase(),
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.5.sp,
@@ -916,7 +1059,7 @@ fun FeaturedDuaCard(
                         ) {
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = "Bookmark",
+                                contentDescription = DuaLocalizationData.screenText(context, "Bookmark", selectedTranslation),
                                 tint = if (isBookmarked) accentColor else textSecondary,
                                 modifier = Modifier.size(18.5.dp)
                             )
@@ -930,13 +1073,13 @@ fun FeaturedDuaCard(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                copyDuaText(context, clipboardManager, dua)
+                                copyDuaText(context, clipboardManager, dua, selectedTranslation)
                             },
                             modifier = Modifier.size(34.dp).testTag("featured_copy_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = "Copy Supplication",
+                                contentDescription = DuaLocalizationData.screenText(context, "Copy Supplication", selectedTranslation),
                                 tint = textSecondary,
                                 modifier = Modifier.size(16.5.dp)
                             )
@@ -950,13 +1093,13 @@ fun FeaturedDuaCard(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                shareDuaText(context, dua)
+                                shareDuaText(context, dua, selectedTranslation)
                             },
                             modifier = Modifier.size(34.dp).testTag("featured_share_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Share,
-                                contentDescription = "Share",
+                                contentDescription = DuaLocalizationData.screenText(context, "Share", selectedTranslation),
                                 tint = textSecondary,
                                 modifier = Modifier.size(17.5.dp)
                             )
@@ -969,7 +1112,7 @@ fun FeaturedDuaCard(
 
             // Dua Title
             Text(
-                text = dua.title.trim(),
+                text = resolvedDua.title.trim(),
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.5.sp,
@@ -981,7 +1124,7 @@ fun FeaturedDuaCard(
 
             // Arabic Script - Content-driven without arbitrary maxLines cropping
             Text(
-                text = dua.arabic.trim(),
+                text = resolvedDua.arabic.trim(),
                 style = ArabicTextStyle.copy(
                     fontSize = (arabicFontSizeSp * 0.95f).sp,
                     lineHeight = (arabicFontSizeSp * 1.62f).sp
@@ -992,10 +1135,10 @@ fun FeaturedDuaCard(
             )
 
             // Transliteration (if available)
-            if (dua.transliteration.isNotBlank()) {
+            if (resolvedDua.transliteration.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = dua.transliteration.trim(),
+                    text = resolvedDua.transliteration.trim(),
                     fontFamily = SpaceGrotesk,
                     fontStyle = FontStyle.Italic,
                     fontSize = 13.sp,
@@ -1007,7 +1150,7 @@ fun FeaturedDuaCard(
             // Translation - Content-driven without arbitrary maxLines cropping
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = dua.translation.trim(),
+                text = resolvedDua.translation.trim(),
                 fontFamily = SpaceGrotesk,
                 fontSize = 13.5.sp,
                 color = textSecondary,
@@ -1022,7 +1165,7 @@ fun FeaturedDuaCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (dua.reference != null) {
+                if (resolvedDua.reference.isNotBlank()) {
                     Surface(
                         onClick = onInspectSource,
                         shape = RoundedCornerShape(8.dp),
@@ -1042,7 +1185,7 @@ fun FeaturedDuaCard(
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = dua.reference.trim(),
+                                text = resolvedDua.reference.trim(),
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 11.sp,
                                 color = textSecondary,
@@ -1060,7 +1203,7 @@ fun FeaturedDuaCard(
                     modifier = Modifier.padding(start = 2.dp)
                 ) {
                     Text(
-                        text = "Read Category",
+                        text = DuaLocalizationData.screenText(context, "Read Category", selectedTranslation),
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.5.sp,
@@ -1094,8 +1237,10 @@ fun DuaCategoryDetailScreen(
     onToggleFontControls: () -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onInspectSource: (DuaItem) -> Unit,
-    initialDuaId: String? = null
+    initialDuaId: String? = null,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
 ) {
+    val context = LocalContext.current
     val isDark = isAppInDarkTheme()
     val bgColor = MaterialTheme.colorScheme.background
     val textPrimary = Color.semanticPrimaryText
@@ -1103,6 +1248,10 @@ fun DuaCategoryDetailScreen(
     val cardBg = Color.semanticSurface
     val cardBorder = Color.semanticBorder
     val accentColor = Color.semanticPrimaryAccent
+    val categoryDisplayTitle = remember(categoryTitle, selectedTranslation) {
+        val catId = DuaData.CATEGORIES.find { it.title == categoryTitle }?.id ?: ""
+        DuaLocalizationData.categoryTitle(context, catId, categoryTitle, selectedTranslation)
+    }
 
     val categoryDuas = remember(categoryTitle) {
         allDuas.filter { it.category == categoryTitle }
@@ -1182,7 +1331,11 @@ fun DuaCategoryDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No supplications available in this category.",
+                        text = DuaLocalizationData.screenText(
+                            context,
+                            "No supplications available in this category.",
+                            selectedTranslation
+                        ),
                         fontFamily = SpaceGrotesk,
                         fontSize = 14.sp,
                         color = textSecondary
@@ -1211,7 +1364,12 @@ fun DuaCategoryDetailScreen(
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
                     ) {
                         Text(
-                            text = "Dua ${pagerState.currentPage + 1} of ${categoryDuas.size}",
+                            text = DuaLocalizationData.duaPosition(
+                                context,
+                                pagerState.currentPage + 1,
+                                categoryDuas.size,
+                                selectedTranslation
+                            ),
                             fontFamily = SpaceGrotesk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -1288,6 +1446,7 @@ fun DuaCategoryDetailScreen(
                         dua = dua,
                         arabicFontSizeSp = arabicFontSizeSp,
                         isBookmarked = isBookmarked,
+                        selectedTranslation = selectedTranslation,
                         onToggleBookmark = { onToggleBookmark(dua.id) },
                         onInspectSource = { onInspectSource(dua) },
                         enableVerticalScroll = true,
@@ -1335,13 +1494,13 @@ fun DuaCategoryDetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ChevronLeft,
-                                contentDescription = "Previous",
+                                contentDescription = DuaLocalizationData.screenText(context, "Previous", selectedTranslation),
                                 tint = if (pagerState.currentPage > 0) textPrimary else textSecondary.copy(alpha = 0.4f),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Previous",
+                                text = DuaLocalizationData.screenText(context, "Previous", selectedTranslation),
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1371,7 +1530,11 @@ fun DuaCategoryDetailScreen(
                             modifier = Modifier.padding(horizontal = 16.dp)
                         ) {
                             Text(
-                                text = if (isLastPage) "End of Category" else "Next Dua",
+                                text = if (isLastPage) {
+                                    DuaLocalizationData.screenText(context, "End of Category", selectedTranslation)
+                                } else {
+                                    DuaLocalizationData.screenText(context, "Next Dua", selectedTranslation)
+                                },
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1381,7 +1544,7 @@ fun DuaCategoryDetailScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
                                     imageVector = Icons.Filled.ChevronRight,
-                                    contentDescription = "Next",
+                                    contentDescription = DuaLocalizationData.screenText(context, "Next", selectedTranslation),
                                     tint = if (isDark) Color.White else accentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1411,6 +1574,7 @@ fun DuaCategoryDetailScreen(
                         dua = dua,
                         arabicFontSizeSp = arabicFontSizeSp,
                         isBookmarked = isBookmarked,
+                        selectedTranslation = selectedTranslation,
                         onToggleBookmark = { onToggleBookmark(dua.id) },
                         onInspectSource = { onInspectSource(dua) },
                         enableVerticalScroll = false,
@@ -1425,18 +1589,26 @@ fun DuaCategoryDetailScreen(
 
         // Floating symmetric three-part glass header: Back | Centred Category Title | View Mode.
         CenteredGlassActionHeader(
-            title = categoryTitle,
+            title = categoryDisplayTitle,
             hazeState = headerHazeState,
             onBack = onBack,
             trailingIcon = if (isFocusCarouselMode) Icons.Filled.ViewAgenda else Icons.Filled.ViewCarousel,
-            trailingContentDescription = if (isFocusCarouselMode) "Switch to List View" else "Switch to Focus Reader",
+            trailingContentDescription = if (isFocusCarouselMode) {
+                DuaLocalizationData.screenText(context, "Switch to List View", selectedTranslation)
+            } else {
+                DuaLocalizationData.screenText(context, "Switch to Focus Reader", selectedTranslation)
+            },
             onTrailingClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 isFocusCarouselMode = !isFocusCarouselMode
             },
             titleColor = textPrimary,
             iconTint = textPrimary,
-            backContentDescription = stringResource(R.string.action_back),
+            backContentDescription = DuaLocalizationData.screenText(
+                context,
+                stringResource(R.string.action_back),
+                selectedTranslation
+            ),
             backButtonTestTag = "dua_detail_back_btn",
             trailingButtonTestTag = "dua_view_mode_toggle_btn",
             modifier = Modifier
@@ -1460,7 +1632,8 @@ fun DuaDetailCard(
     onToggleBookmark: () -> Unit,
     onInspectSource: () -> Unit,
     modifier: Modifier = Modifier,
-    enableVerticalScroll: Boolean = false
+    enableVerticalScroll: Boolean = false,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
 ) {
     val isDark = isAppInDarkTheme()
     val cardBg = Color.semanticSurface
@@ -1471,6 +1644,13 @@ fun DuaDetailCard(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
+    val resolvedDua = remember(dua, selectedTranslation) {
+        DuaLocalizationData.resolveDua(context, dua, selectedTranslation)
+    }
+    val categoryDisplayLabel = remember(dua.category, selectedTranslation) {
+        val catId = DuaData.CATEGORIES.find { it.title == dua.category }?.id ?: ""
+        DuaLocalizationData.categoryTitle(context, catId, dua.category, selectedTranslation)
+    }
 
     val detailShape = RoundedCornerShape(22.dp)
 
@@ -1532,7 +1712,7 @@ fun DuaDetailCard(
                         modifier = Modifier.padding(bottom = 6.dp)
                     ) {
                         Text(
-                            text = dua.category.uppercase(),
+                            text = categoryDisplayLabel.uppercase(),
                             fontFamily = SpaceGrotesk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
@@ -1544,7 +1724,7 @@ fun DuaDetailCard(
 
                     // Dua Title
                     Text(
-                        text = dua.title,
+                        text = resolvedDua.title,
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary,
@@ -1582,7 +1762,11 @@ fun DuaDetailCard(
                             ) { activeBookmarked ->
                                 Icon(
                                     imageVector = if (activeBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                    contentDescription = if (activeBookmarked) "Remove Bookmark" else "Save to Bookmarks",
+                                    contentDescription = if (activeBookmarked) {
+                                        DuaLocalizationData.screenText(context, "Remove Bookmark", selectedTranslation)
+                                    } else {
+                                        DuaLocalizationData.screenText(context, "Save to Bookmarks", selectedTranslation)
+                                    },
                                     tint = if (activeBookmarked) accentColor else textSecondary,
                                     modifier = Modifier.size(18.5.dp)
                                 )
@@ -1597,7 +1781,7 @@ fun DuaDetailCard(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                copyDuaText(context, clipboardManager, dua)
+                                copyDuaText(context, clipboardManager, dua, selectedTranslation)
                             },
                             modifier = Modifier
                                 .size(34.dp)
@@ -1605,7 +1789,7 @@ fun DuaDetailCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = "Copy Supplication",
+                                contentDescription = DuaLocalizationData.screenText(context, "Copy Supplication", selectedTranslation),
                                 tint = textSecondary,
                                 modifier = Modifier.size(16.5.dp)
                             )
@@ -1619,7 +1803,7 @@ fun DuaDetailCard(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                shareDuaText(context, dua)
+                                shareDuaText(context, dua, selectedTranslation)
                             },
                             modifier = Modifier
                                 .size(34.dp)
@@ -1627,7 +1811,7 @@ fun DuaDetailCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Share,
-                                contentDescription = "Share Supplication",
+                                contentDescription = DuaLocalizationData.screenText(context, "Share Supplication", selectedTranslation),
                                 tint = textSecondary,
                                 modifier = Modifier.size(17.5.dp)
                             )
@@ -1648,7 +1832,7 @@ fun DuaDetailCard(
                     }
             ) {
                 // Recommended Repetition Badge if available
-                if (!dua.recommendedCount.isNullOrBlank()) {
+                if (resolvedDua.recommendedCount.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -1666,7 +1850,7 @@ fun DuaDetailCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = dua.recommendedCount,
+                                text = resolvedDua.recommendedCount,
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1680,7 +1864,7 @@ fun DuaDetailCard(
 
                 // FIX 5: Arabic Text Hierarchy & Reading Size
                 Text(
-                    text = dua.arabic,
+                    text = resolvedDua.arabic,
                     style = ArabicTextStyle.copy(
                         fontSize = arabicFontSizeSp.sp,
                         lineHeight = (arabicFontSizeSp * 1.68f).sp
@@ -1694,7 +1878,7 @@ fun DuaDetailCard(
 
                 // Transliteration
                 Text(
-                    text = dua.transliteration,
+                    text = resolvedDua.transliteration,
                     fontFamily = SpaceGrotesk,
                     fontSize = 13.5.sp,
                     color = textSecondary,
@@ -1706,7 +1890,7 @@ fun DuaDetailCard(
 
                 // Translation
                 Text(
-                    text = dua.translation,
+                    text = resolvedDua.translation,
                     fontFamily = SpaceGrotesk,
                     fontSize = 14.5.sp,
                     color = textPrimary.copy(alpha = if (isDark) 0.92f else 0.88f),
@@ -1714,7 +1898,7 @@ fun DuaDetailCard(
                 )
 
                 // Interactive Source / Citation Row
-                if (dua.reference != null) {
+                if (resolvedDua.reference.isNotBlank()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         onClick = onInspectSource,
@@ -1731,13 +1915,13 @@ fun DuaDetailCard(
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Icon(
                                     imageVector = Icons.Outlined.Verified,
-                                    contentDescription = "Verified Reference",
+                                    contentDescription = DuaLocalizationData.screenText(context, "Verified Reference", selectedTranslation),
                                     tint = accentColor,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(7.dp))
                                 Text(
-                                    text = dua.reference,
+                                    text = resolvedDua.reference,
                                     fontFamily = SpaceGrotesk,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1748,7 +1932,7 @@ fun DuaDetailCard(
                             }
                             Icon(
                                 imageVector = Icons.Outlined.Info,
-                                contentDescription = "View Source Details",
+                                contentDescription = DuaLocalizationData.screenText(context, "View Source Details", selectedTranslation),
                                 tint = textSecondary.copy(alpha = 0.7f),
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1768,8 +1952,13 @@ fun DuaDetailCard(
 @Composable
 fun DuaSourceCitationSheet(
     dua: DuaItem,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH
 ) {
+    val context = LocalContext.current
+    val resolvedDua = remember(dua, selectedTranslation) {
+        DuaLocalizationData.resolveDua(context, dua, selectedTranslation)
+    }
     val isDark = isAppInDarkTheme()
     val textPrimary = Color.semanticPrimaryText
     val textSecondary = Color.semanticSecondaryText
@@ -1813,14 +2002,14 @@ fun DuaSourceCitationSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Source & Authenticity",
+                            text = DuaLocalizationData.screenText(context, "Source & Authenticity", selectedTranslation),
                             fontFamily = SpaceGrotesk,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = textPrimary
                         )
                         Text(
-                            text = "Strictly Verified Reference",
+                            text = DuaLocalizationData.screenText(context, "Strictly Verified Reference", selectedTranslation),
                             fontFamily = SpaceGrotesk,
                             fontSize = 12.sp,
                             color = textSecondary
@@ -1833,7 +2022,7 @@ fun DuaSourceCitationSheet(
                     color = accentColor.copy(alpha = if (isDark) 0.22f else 0.12f)
                 ) {
                     Text(
-                        text = dua.authenticityGrade,
+                        text = resolvedDua.authenticityGrade,
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -1847,7 +2036,7 @@ fun DuaSourceCitationSheet(
 
             // Supplication Title
             Text(
-                text = dua.title,
+                text = resolvedDua.title,
                 fontFamily = SpaceGrotesk,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1865,7 +2054,7 @@ fun DuaSourceCitationSheet(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "PRIMARY RECORD & COLLECTION",
+                        text = DuaLocalizationData.screenText(context, "PRIMARY RECORD & COLLECTION", selectedTranslation),
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -1874,7 +2063,9 @@ fun DuaSourceCitationSheet(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = dua.reference ?: "Standard Prophetic Supplication",
+                        text = resolvedDua.reference.ifBlank {
+                            DuaLocalizationData.screenText(context, "Standard Prophetic Supplication", selectedTranslation)
+                        },
                         fontFamily = SpaceGrotesk,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -1884,7 +2075,7 @@ fun DuaSourceCitationSheet(
             }
 
             // Benefit & Hadith Context Card
-            if (!dua.benefitOrNotes.isNullOrBlank()) {
+            if (resolvedDua.benefitOrNotes.isNotBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1894,7 +2085,7 @@ fun DuaSourceCitationSheet(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "TRANSMITTED BENEFIT & CONTEXT",
+                            text = DuaLocalizationData.screenText(context, "TRANSMITTED BENEFIT & CONTEXT", selectedTranslation),
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -1903,7 +2094,7 @@ fun DuaSourceCitationSheet(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = dua.benefitOrNotes,
+                            text = resolvedDua.benefitOrNotes,
                             fontFamily = SpaceGrotesk,
                             fontSize = 13.5.sp,
                             color = textSecondary,
@@ -1913,7 +2104,7 @@ fun DuaSourceCitationSheet(
                 }
             }
 
-            if (!dua.recommendedCount.isNullOrBlank()) {
+            if (resolvedDua.recommendedCount.isNotBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1934,7 +2125,7 @@ fun DuaSourceCitationSheet(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "RECOMMENDED TIMING & REPETITION",
+                                text = DuaLocalizationData.screenText(context, "RECOMMENDED TIMING & REPETITION", selectedTranslation),
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1943,7 +2134,7 @@ fun DuaSourceCitationSheet(
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = dua.recommendedCount,
+                                text = resolvedDua.recommendedCount,
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1966,7 +2157,7 @@ fun DuaSourceCitationSheet(
                     .height(48.dp)
             ) {
                 Text(
-                    text = "Close Source Details",
+                    text = DuaLocalizationData.screenText(context, "Close Source Details", selectedTranslation),
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,

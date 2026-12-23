@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.QuranLensInfo
+import com.example.data.model.QuranTranslation
 import com.example.data.model.VerseOccurrence
 import com.example.ui.theme.AmiriFont
 import com.example.ui.theme.SerifHeaderFont
@@ -41,6 +42,7 @@ import com.example.ui.theme.SpaceGrotesk
 @Composable
 fun QuranLensSheet(
     lensInfo: QuranLensInfo?,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     onSelectOccurrence: (surahNumber: Int, verseNumber: Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -194,6 +196,7 @@ fun QuranLensSheet(
                         items(lensInfo.occurrences, key = { "${it.surahNumber}_${it.verseNumber}" }) { occ ->
                             OccurrenceCard(
                                 occurrence = occ,
+                                selectedTranslation = selectedTranslation,
                                 onClick = {
                                     onSelectOccurrence(occ.surahNumber, occ.verseNumber)
                                     onDismiss()
@@ -212,6 +215,7 @@ fun QuranLensSheet(
 @Composable
 fun OccurrenceCard(
     occurrence: VerseOccurrence,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     onClick: () -> Unit
 ) {
     Surface(
@@ -276,10 +280,11 @@ fun OccurrenceCard(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (occurrence.textEnglish.isNotEmpty()) {
+            val occurrenceTranslation = occurrence.translationFor(selectedTranslation)
+            if (occurrenceTranslation.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = occurrence.textEnglish,
+                    text = occurrenceTranslation,
                     fontFamily = SpaceGrotesk,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

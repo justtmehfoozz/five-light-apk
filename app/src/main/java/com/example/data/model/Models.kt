@@ -134,6 +134,17 @@ data class SurahOverview(
     val sections: List<SurahSection>
 )
 
+enum class QuranTranslation(val id: String, val displayName: String, val creditLabel: String) {
+    ENGLISH("en", "English", "Saheeh International"),
+    ROMAN_URDU("roman_urdu", "Roman Urdu", "Abul A'la Maududi (Roman Urdu)");
+
+    companion object {
+        fun fromId(id: String?): QuranTranslation {
+            return entries.find { it.id == id } ?: ENGLISH
+        }
+    }
+}
+
 @Immutable
 data class Verse(
     val surahNumber: Int,
@@ -141,10 +152,15 @@ data class Verse(
     val textArabic: String,
     val textEnglish: String,
     val audioUrl: String = "",
-    val verseKey: String = "$surahNumber:$verseNumber"
+    val verseKey: String = "$surahNumber:$verseNumber",
+    val textRomanUrdu: String = ""
 ) {
     val identity: String get() = "$surahNumber:$verseNumber"
     val isBismillahHeader: Boolean get() = verseNumber == 0
+    fun translationFor(translation: QuranTranslation): String = when (translation) {
+        QuranTranslation.ENGLISH -> textEnglish
+        QuranTranslation.ROMAN_URDU -> textRomanUrdu
+    }
 }
 
 @Immutable
@@ -342,6 +358,12 @@ data class WordOccurrence(
     val surahNameEnglish: String,
     val surahNameArabic: String,
     val textArabic: String,
-    val textEnglish: String
-)
+    val textEnglish: String,
+    val textRomanUrdu: String = ""
+) {
+    fun translationFor(translation: QuranTranslation): String = when (translation) {
+        QuranTranslation.ENGLISH -> textEnglish
+        QuranTranslation.ROMAN_URDU -> textRomanUrdu
+    }
+}
 

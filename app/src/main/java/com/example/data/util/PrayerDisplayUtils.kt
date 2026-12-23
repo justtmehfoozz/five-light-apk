@@ -28,10 +28,8 @@ object PrayerDisplayUtils {
     }
 
     fun getLocalizedPrayerName(context: android.content.Context, prayerName: PrayerName, isFriday: Boolean = false): String {
-        val lang = AppLocaleManager.getPersistedLanguage(context)
-        val localizedContext = AppLocaleManager.createLocalizedContext(context, lang)
         if (prayerName == PrayerName.DHUHR && isFriday) {
-            return localizedContext.getString(com.example.R.string.home_feature_friday_moment)
+            return context.getString(com.example.R.string.home_feature_friday_moment)
         }
         val resId = when (prayerName) {
             PrayerName.FAJR -> com.example.R.string.prayer_fajr
@@ -41,7 +39,7 @@ object PrayerDisplayUtils {
             PrayerName.MAGHRIB -> com.example.R.string.prayer_maghrib
             PrayerName.ISHA -> com.example.R.string.prayer_isha
         }
-        return localizedContext.getString(resId)
+        return context.getString(resId)
     }
 
     fun getPrayerDisplayName(prayerName: PrayerName, dateStr: String?): String {

@@ -1213,19 +1213,12 @@ fun EmotionDetailBottomSheet(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "You are deeply valued, loved, and not alone.",
+                            text = "You are not alone. Call Tele-MANAS 14416 (free, 24x7) or 112 in an emergency.",
                             fontFamily = SpaceGrotesk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFEF4444)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "In Islam, your life is sacred. If you are experiencing overwhelming emotional distress, please reach out for compassionate support immediately.",
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            color = Color.semanticPrimaryText,
-                            lineHeight = 17.sp
+                            color = Color(0xFFEF4444),
+                            lineHeight = 18.sp
                         )
                         val openDialer: (String) -> Unit = { number ->
                             try {
@@ -1240,33 +1233,66 @@ fun EmotionDetailBottomSheet(
                             } catch (_: Exception) {}
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = { openDialer("14416") },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFDC2626),
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tele_manas_call_button")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.PhoneInTalk,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Call Tele-MANAS Helpline (14416)",
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Button(
+                                onClick = { openDialer("14416") },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFDC2626),
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tele_manas_call_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PhoneInTalk,
+                                    contentDescription = "Call Tele-MANAS 14416",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Call 14416",
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Button(
+                                onClick = { openDialer("112") },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF991B1B),
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("emergency_112_call_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PhoneInTalk,
+                                    contentDescription = "Call Emergency 112",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Call 112",
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Free • 24/7 • Confidential",
+                            text = "Tele-MANAS: Free • 24x7 • Confidential",
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -1274,21 +1300,6 @@ fun EmotionDetailBottomSheet(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        TextButton(
-                            onClick = { openDialer("18008914416") },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tele_manas_alt_button")
-                        ) {
-                            Text(
-                                text = "Alternate: 1800-891-4416",
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFEF4444)
-                            )
-                        }
                     }
                 }
             }

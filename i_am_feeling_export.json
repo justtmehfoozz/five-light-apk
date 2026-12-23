@@ -1,0 +1,2530 @@
+{
+  "export_info": {
+    "description": "Exact export of all I Am Feeling content from FiveLight source code. No text has been translated, corrected, skipped, or shortened.",
+    "active_screen": {
+      "screen_file": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "model_file": "app/src/main/java/com/example/data/model/EmotionModel.kt",
+      "reachable_in_app": true,
+      "navigation_path": "Explore tab (ExploreScreen.kt) -> card destination \"feelings\" -> HoneycombEmotionScreen"
+    },
+    "unreachable_screen": {
+      "screen_file": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "reachable_in_app": false,
+      "note": "EmotionDuaScreen and FeelingDuaData are present in the codebase but EmotionDuaScreen is not called by any navigation route or composable in the app."
+    },
+    "counts": {
+      "active_honeycomb_emotions": 50,
+      "active_honeycomb_duas": 50,
+      "active_honeycomb_emotions_without_dua": 0,
+      "unreachable_emotion_dua_screen_emotions": 50,
+      "unreachable_emotion_dua_screen_total_dua_records_in_map": 34,
+      "unreachable_emotion_dua_screen_matched_duas": 33,
+      "unreachable_emotion_dua_screen_orphaned_map_keys": 1,
+      "unreachable_emotion_dua_screen_emotions_without_dua": 17
+    }
+  },
+  "screen_text": {
+    "explore_screen_card": {
+      "file": "app/src/main/java/com/example/ui/screens/ExploreScreen.kt",
+      "reachable_in_app": true,
+      "title": "I am feeling",
+      "subtitle": "Duas for your emotions",
+      "destination": "feelings"
+    },
+    "honeycomb_emotion_screen": {
+      "file": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "reachable_in_app": true,
+      "header_title": "I Am Feeling",
+      "back_button_content_description": "Back",
+      "empty_state": "No emotions found",
+      "bookmarked_icon_content_description": "Bookmarked",
+      "zoom_badge_format": "{percent}%",
+      "detail_sheet": {
+        "feeling_badge_format": "FEELING: {EMOTION_NAME_UPPERCASE}",
+        "close_button_content_description": "Close",
+        "source_label_format": "Source: {dua.reference} ({dua.authenticityGrade})",
+        "note_label_format": "Note: {dua.benefitOrNotes}",
+        "suicidal_crisis_banner": {
+          "message": "You are not alone. Call Tele-MANAS 14416 (free, 24x7) or 112 in an emergency.",
+          "call_14416_button": "Call 14416",
+          "call_14416_content_description": "Call Tele-MANAS 14416",
+          "call_112_button": "Call 112",
+          "call_112_content_description": "Call Emergency 112",
+          "footer_note": "Tele-MANAS: Free • 24x7 • Confidential"
+        },
+        "buttons": {
+          "bookmark_unsaved": "Bookmark",
+          "bookmark_saved": "Saved",
+          "bookmark_saved_toast": "Saved to Bookmarks",
+          "bookmark_removed_toast": "Removed from Bookmarks",
+          "copy": "Copy",
+          "copy_toast": "Dua copied to clipboard",
+          "share": "Share"
+        },
+        "copy_text_template": "{dua.title}\n\n{dua.arabic}\n\n{dua.translation}\n\nReference: {dua.reference ?: \"\"}",
+        "share_text_function": "Calls shareDuaText(context, dua) in app/src/main/java/com/example/ui/screens/DuaLibraryScreen.kt with default selectedTranslation = QuranTranslation.ENGLISH",
+        "share_text_template": "✨ {dua.title}\n\n{dua.arabic}\n\n{dua.transliteration}\n\nTranslation:\n\"{dua.translation}\"\n\n📚 Source: {dua.reference} ({dua.authenticityGrade})\n⏱️ Recommended: {dua.recommendedCount} [included only if recommendedCount is not blank]\n\n— Shared via FiveLight",
+        "share_subject_template": "{dua.title}",
+        "share_chooser_title": "Share Supplication"
+      },
+      "category_group_labels": {
+        "ALL": "All",
+        "DIFFICULT": "Difficult feelings",
+        "POSITIVE": "Positive feelings",
+        "RELATIONSHIPS": "Relationships",
+        "MOTIVATION": "Motivation & uncertainty"
+      }
+    },
+    "emotion_dua_screen": {
+      "file": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "reachable_in_app": false,
+      "grid_view": {
+        "header_title": "I am feeling…",
+        "back_button_content_description": "Back",
+        "subtitle": "Whatever you're feeling, take a moment to turn to Allah.",
+        "search_placeholder": "Search 50 emotions...",
+        "clear_search_content_description": "Clear search",
+        "filter_chips": [
+          "All",
+          "Difficult feelings",
+          "Positive feelings",
+          "Relationships",
+          "Motivation and uncertainty"
+        ],
+        "empty_state_title": "No emotions found",
+        "empty_state_subtitle": "Try searching for a different feeling or clear your filter."
+      },
+      "detail_view": {
+        "header_title_format": "Feeling {emotion.name}",
+        "back_button_content_description": "Back",
+        "bookmark_content_description": "Bookmark",
+        "relevance_labels": {
+          "SPECIFICALLY_REPORTED": "Specifically Reported in Sunnah",
+          "GENERALLY_APPLICABLE": "Generally Applicable Supplication"
+        },
+        "sections": {
+          "copy_arabic_button": "Copy Arabic",
+          "transliteration_heading": "TRANSLITERATION",
+          "copy_transliteration_content_description": "Copy transliteration",
+          "english_meaning_heading": "ENGLISH MEANING",
+          "copy_translation_content_description": "Copy translation",
+          "source_heading": "HADITH SOURCE & REFERENCE",
+          "source_value_format": "{dua.sourceCollection} • {dua.referenceNumber}"
+        },
+        "buttons": {
+          "copy_full": "Copy Full",
+          "share_dua": "Share Dua"
+        },
+        "copy_feedback_toast_format": "{label} copied to clipboard",
+        "copy_labels": {
+          "arabic": "Arabic text",
+          "transliteration": "Transliteration",
+          "translation": "English meaning",
+          "full": "Complete supplication"
+        },
+        "copy_full_template": "{dua.arabic}\n\n{dua.transliteration}\n\n{dua.translation}\n\nSource: {dua.sourceCollection} ({dua.referenceNumber})",
+        "share_text_template": "Feeling {emotion.name} — Islamic Supplication:\n\n{dua.arabic}\n\nTransliteration: {dua.transliteration}\n\nTranslation: {dua.translation}\n\nSource: {dua.sourceCollection} ({dua.referenceNumber}) • Grade: {dua.authenticityGrade}\nShared via FiveLight App",
+        "share_chooser_title": "Share Supplication",
+        "suicidal_crisis_banner": {
+          "crisis_support_icon_content_description": "Crisis Support",
+          "message": "You are not alone. Call Tele-MANAS 14416 (free, 24x7) or 112 in an emergency.",
+          "call_14416_button": "Call 14416",
+          "call_14416_content_description": "Call Tele-MANAS 14416",
+          "call_112_button": "Call 112",
+          "call_112_content_description": "Call Emergency 112"
+        },
+        "no_verified_dua_fallback": {
+          "title_format": "Turn to Allah for feeling {emotionName}",
+          "body": "No specifically relevant, authenticated supplication has been verified for this exact feeling yet. You can still turn to Allah in your own words — Allah understands the language of your heart in every state."
+        }
+      }
+    }
+  },
+  "emotions_with_no_dua": {
+    "active_honeycomb_emotion_screen": [],
+    "unreachable_emotion_dua_screen": [
+      {
+        "id": "bored",
+        "name": "Bored"
+      },
+      {
+        "id": "greedy",
+        "name": "Greedy"
+      },
+      {
+        "id": "hypocritical",
+        "name": "Hypocritical"
+      },
+      {
+        "id": "indecisive",
+        "name": "Indecisive"
+      },
+      {
+        "id": "anticipation",
+        "name": "Anticipation"
+      },
+      {
+        "id": "curious",
+        "name": "Curious"
+      },
+      {
+        "id": "defeated",
+        "name": "Defeated"
+      },
+      {
+        "id": "desperate",
+        "name": "Desperate"
+      },
+      {
+        "id": "disbelief",
+        "name": "Disbelief"
+      },
+      {
+        "id": "hatred",
+        "name": "Hatred"
+      },
+      {
+        "id": "humiliated",
+        "name": "Humiliated"
+      },
+      {
+        "id": "impatient",
+        "name": "Impatient"
+      },
+      {
+        "id": "insecure",
+        "name": "Insecure"
+      },
+      {
+        "id": "nostalgic",
+        "name": "Nostalgic"
+      },
+      {
+        "id": "offended",
+        "name": "Offended"
+      },
+      {
+        "id": "satisfied",
+        "name": "Satisfied"
+      },
+      {
+        "id": "uneasy",
+        "name": "Uneasy"
+      }
+    ],
+    "unreachable_note": "In FeelingDuaData.kt, VERIFIED_DUAS has map key \"defeat\" (instead of \"defeated\") holding record id \"feel_defeated_1\" with emotionId = \"defeated\", so getDuasForEmotion(\"defeated\") returns empty."
+  },
+  "active_emotions_honeycomb_screen": [
+    {
+      "id": "angry",
+      "name": "Angry",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_angry",
+        "title": "Supplication When Feeling Angry",
+        "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+        "transliteration": "A'udhu billahi minash-shaitanir-rajim.",
+        "english_meaning": "I seek refuge in Allah from Satan, the outcast.",
+        "reference": "Sahih al-Bukhari 6115",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": "The Prophet ﷺ said when two men argued in anger: 'I know a word which if he said it, his anger would leave him.'",
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "anxious",
+      "name": "Anxious",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_anxious",
+        "title": "Dua for Relief from Anxiety & Sorrow",
+        "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ وَالْعَجْزِ وَالْكَسَلِ وَالْبُخْلِ وَالْجُبْنِ وَضَلَعِ الدَّيْنِ وَغَلَبَةِ الرِّجَالِ",
+        "transliteration": "Allahumma inni a'udhu bika minal-hammi wal-hazani, wal-'ajzi wal-kasali, wal-bukhli wal-jubni, wa dala'id-daini wa ghalabatir-rijal.",
+        "english_meaning": "O Allah, I seek refuge in You from anxiety and grief, incapacity and laziness, miserliness and cowardice, the burden of debt and being overpowered by men.",
+        "reference": "Sahih al-Bukhari 6369",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "bored",
+      "name": "Bored",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_bored",
+        "title": "Seeking Beneficial Knowledge & Purpose",
+        "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا وَرِزْقًا طَيِّبًا وَعَمَلًا مُتَقَبَّلًا",
+        "transliteration": "Allahumma inni as'aluka 'ilman nafi'an, wa rizqan tayyiban, wa 'amalan mutaqabbala.",
+        "english_meaning": "O Allah, I ask You for beneficial knowledge, a wholesome provision, and deeds that are accepted.",
+        "reference": "Sunan Ibn Majah 925",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "confident",
+      "name": "Confident",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_confident",
+        "title": "Supplication for Trust in Allah's Sufficiency",
+        "arabic": "حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ",
+        "transliteration": "Hasbiyallahu la ilaha illa Huwa 'alaihi tawakkaltu wa Huwa Rabbul-'Arshil-'Adhim.",
+        "english_meaning": "Sufficient for me is Allah; there is no deity except Him. On Him I have relied, and He is the Lord of the Great Throne.",
+        "reference": "Surah At-Tawbah (9:129)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "confused",
+      "name": "Confused",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_confused",
+        "title": "Dua for Guidance and Clarity",
+        "arabic": "رَبَّنَا آتِنَا مِنْ لَدُنْكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا",
+        "transliteration": "Rabbana atina min ladunka rahmatan wa hayyi' lana min amrina rashada.",
+        "english_meaning": "Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.",
+        "reference": "Surah Al-Kahf (18:10)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "content",
+      "name": "Content",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_content",
+        "title": "Dua for Contentment with Faith",
+        "arabic": "رَضِيتُ بِاللَّهِ رَبًّا وَبِالْإِسْلَامِ دِينًا وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا",
+        "transliteration": "Raditu billahi Rabban, wa bil-Islami dinan, wa bi-Muhammadin sallallahu 'alaihi wa sallama Nabiyya.",
+        "english_meaning": "I am pleased with Allah as my Lord, Islam as my religion, and Muhammad ﷺ as my Prophet.",
+        "reference": "Sunan Abi Dawud 5072",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "depressed",
+      "name": "Depressed",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_depressed",
+        "title": "Dua in Times of Severe Distress & Sadness",
+        "arabic": "اللَّهُمَّ رَحْمَتَكَ أَرْجُو فَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ وَأَصْلِحْ لِي شَأْنِي كُلَّهُ لَا إِلَهَ إِلَّا أَنْتَ",
+        "transliteration": "Allahumma rahmataka arju fala takilni ila nafsi tarfata 'ainin, wa aslih li sha'ni kullahu, la ilaha illa Ant.",
+        "english_meaning": "O Allah, it is Your mercy that I hope for, so do not leave me to myself even for the blink of an eye, and set right all my affairs. There is no god but You.",
+        "reference": "Sunan Abi Dawud 5090",
+        "grade": "Authentic (Hasan/Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "doubtful",
+      "name": "Doubtful",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_doubtful",
+        "title": "Dua to Firm the Heart upon Faith",
+        "arabic": "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
+        "transliteration": "Ya Muqallibal-qulubi thabbit qalbi 'ala dinik.",
+        "english_meaning": "O Turner of the hearts, make my heart firm upon Your religion.",
+        "reference": "Jami' at-Tirmidhi 2140",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "grateful",
+      "name": "Grateful",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_grateful",
+        "title": "Prayer of Gratitude for Blessings",
+        "arabic": "رَبِّ أَوْزِعْنِي أَنْ أَشْكُرَ نِعْمَتَكَ الَّتِي أَنْعَمْتَ عَلَيَّ وَعَلَى وَالِدَيَّ وَأَنْ أَعْمَلَ صَالِحًا تَرْضَاهُ",
+        "transliteration": "Rabbi awzi'ni an ashkura ni'matakal-lati an'amta 'alayya wa 'ala walidayya wa an a'mala salihan tardah.",
+        "english_meaning": "My Lord, enable me to be grateful for Your favor which You have bestowed upon me and upon my parents and to work righteousness of which You will approve.",
+        "reference": "Surah An-Naml (27:19)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "greedy",
+      "name": "Greedy",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_greedy",
+        "title": "Dua for Sufficient Provision & Purified Desires",
+        "arabic": "اللَّهُمَّ اكْفِنِي بِحَلَالِكَ عَنْ حَرَامِكَ وَأَغْنِنِي بِفَضْلِكَ عَمَّنْ سِوَاكَ",
+        "transliteration": "Allahummak-fini bi-halalika 'an haramika wa aghnini bi-fadlika 'amman siwak.",
+        "english_meaning": "O Allah, suffice me with Your lawful provisions against Your forbidden ones, and enrich me with Your bounty above all others.",
+        "reference": "Jami' at-Tirmidhi 3563",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "guilty",
+      "name": "Guilty",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_guilty",
+        "title": "Master Supplication for Repentance (Sayyidul Istighfar)",
+        "arabic": "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفرُ الذُّنُوبَ إِلَّا أَنْتَ",
+        "transliteration": "Allahumma Anta Rabbi la ilaha illa Anta, khalaqtani wa ana 'abduka, wa ana 'ala 'ahdika wa wa'dika mastata'tu, a'udhu bika min sharri ma sana'tu, abu'u laka bini'matika 'alayya, wa abu'u bidhanbi faghfir li fa-innahu la yaghfirudh-dhunuba illa Ant.",
+        "english_meaning": "O Allah, You are my Lord; there is no god except You. You created me, and I am Your servant, and I am faithful to my covenant and promise to You as much as I can. I seek refuge in You from the evil of what I have done. I acknowledge Your favor upon me and I acknowledge my sin, so forgive me, for none forgives sins except You.",
+        "reference": "Sahih al-Bukhari 6306",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "happy",
+      "name": "Happy",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_happy",
+        "title": "Praise to Allah for Joy & Wholesome Blessings",
+        "arabic": "الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ",
+        "transliteration": "Al-hamdu lillahil-ladhi bini'matihi tatimmus-salihat.",
+        "english_meaning": "All praise is due to Allah by Whose favor good things are accomplished.",
+        "reference": "Sunan Ibn Majah 3803",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "hurt",
+      "name": "Hurt",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_hurt",
+        "title": "Dua When Experiencing Physical or Emotional Hurt",
+        "arabic": "أَعُوذُ بِاللَّهِ وَقُدْرَتِهِ مِنْ شَرِّ مَا أَجِدُ وَأُحَاذِرُ",
+        "transliteration": "A'udhu billahi wa qudratihi min sharri ma ajidu wa uhadhir.",
+        "english_meaning": "I seek refuge in Allah and His Power from the evil of what I feel and fear.",
+        "reference": "Sahih Muslim 2202",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "hypocritical",
+      "name": "Hypocritical",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_hypocritical",
+        "title": "Supplication for Sincerity & Protection from Shirk",
+        "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أُشْرِكَ بِكَ وَأَنَا أَعْلَمُ وَأَسْتَغْفِرُكَ لِمَا لَا أَعْلَمُ",
+        "transliteration": "Allahumma inni a'udhu bika an ushrika bika wa ana a'lamu, wa astaghfiruka lima la a'lam.",
+        "english_meaning": "O Allah, I seek refuge in You from knowingly associating anything with You, and I ask Your forgiveness for that which I do not know.",
+        "reference": "Al-Adab al-Mufrad 716",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "indecisive",
+      "name": "Indecisive",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_indecisive",
+        "title": "Supplication for Seeking Divine Counsel (Istikharah)",
+        "arabic": "اللَّهُمَّ إِنِّي أَسْتَخِيرُكَ بِعِلْمِكَ وَأَسْتَقْدِرُكَ بِقُدْرَتِكَ وَأَسْأَلُكَ مِنْ فَضْلِكَ الْعَظِيمِ",
+        "transliteration": "Allahumma inni astakhiruka bi'ilmika, wa astaqdiruka biqudratika, wa as'aluka min fadlikal-'adhim.",
+        "english_meaning": "O Allah, I seek Your counsel through Your knowledge, and I seek strength through Your power, and I ask You from Your immense favor.",
+        "reference": "Sahih al-Bukhari 1162",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "jealous",
+      "name": "Jealous",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_jealous",
+        "title": "Dua to Cleanse the Heart from Resentment",
+        "arabic": "رَبَّنَا اغْفِرْ لَنَا وَلإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالإِيمَانِ وَلا تَجْعَلْ فِي قُلُوبِنَا غِلاًّ لِلَّذِينَ آمَنُوا رَبَّنَا إِنَّكَ رَؤُوفٌ رَحِيمٌ",
+        "transliteration": "Rabbanagh-fir lana wa li-ikhwaninal-ladhina sabaquna bil-imani wa la taj'al fi qulubina ghillan lilladhina amanu Rabbana innaka Ra'ufur-Rahim.",
+        "english_meaning": "Our Lord, forgive us and our brothers who preceded us in faith, and put not in our hearts any resentment toward those who have believed. Our Lord, indeed You are Kind and Merciful.",
+        "reference": "Surah Al-Hashr (59:10)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "lazy",
+      "name": "Lazy",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_lazy",
+        "title": "Dua for Energy, Vigor & Protection from Sloth",
+        "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْعَجْزِ وَالْكَسَلِ وَالْجُبْنِ وَالْهَرَمِ وَالْبُخْلِ",
+        "transliteration": "Allahumma inni a'udhu bika minal-'ajzi wal-kasali wal-jubni wal-harami wal-bukhl.",
+        "english_meaning": "O Allah, I seek refuge in You from helplessness, laziness, cowardice, senility, and miserliness.",
+        "reference": "Sahih al-Bukhari 6371",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "lonely",
+      "name": "Lonely",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_lonely",
+        "title": "Supplication for Company & Solace in Allah",
+        "arabic": "رَبِّ لا تَذَرْنِي فَرْدًا وَأَنْتَ خَيْرُ الْوَارِثِينَ",
+        "transliteration": "Rabbi la tadharni fardan wa Anta khairul-warithin.",
+        "english_meaning": "My Lord, do not leave me alone, and You are the best of inheritors.",
+        "reference": "Surah Al-Anbiya (21:89)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "lost",
+      "name": "Lost",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_lost",
+        "title": "Dua for Divine Guidance and Light",
+        "arabic": "اللَّهُمَّ اجْعَلْ فِي قَلْبِي نُورًا وَفِي بَصَرِي نُورًا وَفِي سَمْعِي نُورًا",
+        "transliteration": "Allahummaj-'al fi qalbi nura, wa fi basari nura, wa fi sam'i nura.",
+        "english_meaning": "O Allah, place light in my heart, light in my sight, and light in my hearing.",
+        "reference": "Sahih al-Bukhari 6316",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "nervous",
+      "name": "Nervous",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_nervous",
+        "title": "Prophet Musa's Prayer for Speech & Calmness",
+        "arabic": "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي وَاحْلُلْ عُقْدَةً مِنْ لِسَانِي يَفْقَهُوا قَوْلِي",
+        "transliteration": "Rabbish-rah li sadri wa yassir li amri wahlul 'uqdatam-min lisani yafqahu qawli.",
+        "english_meaning": "My Lord, expand for me my chest, ease for me my task, and untie the knot from my tongue that they may understand my speech.",
+        "reference": "Surah Taha (20:25-28)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "overwhelmed",
+      "name": "Overwhelmed",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_overwhelmed",
+        "title": "Dua for Ease in Difficult Matters",
+        "arabic": "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا",
+        "transliteration": "Allahumma la sahla illa ma ja'altahu sahla, wa Anta taj'alul-hazna idha shi'ta sahla.",
+        "english_meaning": "O Allah, there is no ease except in that which You have made easy, and You make difficulty easy if You wish.",
+        "reference": "Sahih Ibn Hibban 974",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "regret",
+      "name": "Regret",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_regret",
+        "title": "Dua of Prophet Adam for Forgiveness & Compassion",
+        "arabic": "رَبَّنَا ظَلَمْنَا أَنْفُسَنَا وَإِنْ لَمْ تَغْفِرْ لَنَا وَتَرْحَمْنَا لَنَكُونَنَّ مِنَ الْخَاسِرِينَ",
+        "transliteration": "Rabbana dhalamna anfusana wa il-lam taghfir lana wa tarhamna lanakunanna minal-khasirin.",
+        "english_meaning": "Our Lord, we have wronged ourselves, and if You do not forgive us and have mercy upon us, we will surely be among the losers.",
+        "reference": "Surah Al-A'raf (7:23)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "sad",
+      "name": "Sad",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_sad",
+        "title": "Supplication of Prophet Yunus (In Distress)",
+        "arabic": "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+        "transliteration": "La ilaha illa Anta subhanaka inni kuntu minadh-dhalimin.",
+        "english_meaning": "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
+        "reference": "Surah Al-Anbiya (21:87)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": "The Prophet ﷺ said: 'No Muslim supplicates with this for anything except that Allah answers him.'",
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "scared",
+      "name": "Scared",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_scared",
+        "title": "Supplication for Refuge from Fear",
+        "arabic": "اللَّهُمَّ إِنَّا نَجْعَلُكَ فِي نُحُورِهِمْ وَنَعُوذُ بِكَ مِنْ شُرُورِهِمْ",
+        "transliteration": "Allahumma inna naj'aluka fi nuhurihim wa na'udhu bika min shururihim.",
+        "english_meaning": "O Allah, we place You before them and we seek refuge in You from their evil.",
+        "reference": "Sunan Abi Dawud 1537",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "suicidal",
+      "name": "Suicidal",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": true,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_suicidal",
+        "title": "Prophetic Supplication in Times of Deep Suffering",
+        "arabic": "اللَّهُمَّ أَحْيِنِي مَا كَانَتِ الْحَيَاةُ خَيْرًا لِي وَتَوَفَّنِي إِذَا كَانَتِ الْوَفَاةُ خَيْرًا لِي",
+        "transliteration": "Allahumma ahyini ma kanatil-hayatu khairan li, wa tawaffani idha kanatil-wafatu khairan li.",
+        "english_meaning": "O Allah, grant me life as long as life is good for me, and cause me to die when death is better for me.",
+        "reference": "Sahih al-Bukhari 5671",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": "You are deeply precious in the sight of Allah. Please reach out to compassionate crisis support professionals.",
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "tired",
+      "name": "Tired",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_tired",
+        "title": "Tasbeeh of Fatima for Physical Fatigue & Strength",
+        "arabic": "سُبْحَانَ اللَّهِ (٣٣) ، الْحَمْدُ لِلَّهِ (٣٣) ، اللَّهُ أَكْبَرُ (٣٤)",
+        "transliteration": "SubhanAllah (33x), Alhamdulillah (33x), Allahu Akbar (34x).",
+        "english_meaning": "Glory be to Allah, Praise be to Allah, Allah is the Greatest.",
+        "reference": "Sahih al-Bukhari 3113",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": "The Prophet ﷺ prescribed this to Lady Fatima when she felt exhausted from labor, saying it is better than a servant.",
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "unloved",
+      "name": "Unloved",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_unloved",
+        "title": "Supplication for Allah's Divine Love",
+        "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ حُبَّكَ وَحُبَّ مَنْ يُحِبُّكَ وَالْعَمَلَ الَّذِي يُبَلِّغُنِي حُبَّكَ",
+        "transliteration": "Allahumma inni as'aluka hubbaka wa hubba man yuhibbuka wal-'amalal-ladhi yuballighuni hubbak.",
+        "english_meaning": "O Allah, I ask You for Your love, the love of those who love You, and deeds that will bring me Your love.",
+        "reference": "Jami' at-Tirmidhi 3490",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "weak",
+      "name": "Weak",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_weak",
+        "title": "Dua for Strength & Protection from Weakness",
+        "arabic": "يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ",
+        "transliteration": "Ya Hayyu Ya Qayyumu bi-rahmatika astaghith, aslih li sha'ni kullahu wa la takilni ila nafsi tarfata 'ain.",
+        "english_meaning": "O Ever-Living, O Self-Sustaining, by Your mercy I seek help. Rectify all my affairs and do not leave me to myself for even a moment.",
+        "reference": "Sunan an-Nasa'i 10405",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "anticipation",
+      "name": "Anticipation",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_anticipation",
+        "title": "Dua for Good Outcomes in All Matters",
+        "arabic": "اللَّهُمَّ أَحْسِنْ عَاقِبَتَنَا فِي الْأُمُورِ كُلِّهَا وَأَجِرْنَا مِنْ خِزْيِ الدُّنْيَا وَعَذَابِ الْآخِرَةِ",
+        "transliteration": "Allahumma ahsin 'aqibatana fil-umuri kulliha wa ajirna min khizyid-dunya wa 'adhabil-akhirah.",
+        "english_meaning": "O Allah, grant us a good outcome in all of our affairs, and save us from the disgrace of this world and the punishment of the Hereafter.",
+        "reference": "Musnad Ahmad 17628",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "aroused",
+      "name": "Aroused",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_aroused",
+        "title": "Dua for Chastity & Purity of Desires",
+        "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى",
+        "transliteration": "Allahumma inni as'alukal-huda wat-tuqa wal-'afafa wal-ghina.",
+        "english_meaning": "O Allah, I ask You for guidance, piety, chastity, and self-sufficiency.",
+        "reference": "Sahih Muslim 2721",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "curious",
+      "name": "Curious",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_curious",
+        "title": "Prayer for Increase in Wisdom & Knowledge",
+        "arabic": "رَبِّ زِدْنِي عِلْمًا",
+        "transliteration": "Rabbi zidni 'ilma.",
+        "english_meaning": "My Lord, increase me in knowledge.",
+        "reference": "Surah Taha (20:114)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "defeated",
+      "name": "Defeated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_defeated",
+        "title": "Prayer of Prophet Nuh When Feeling Overpowered",
+        "arabic": "أَنِّي مَغْلُوبٌ فَانْتَصِرْ",
+        "transliteration": "Anni maghlubun fantasir.",
+        "english_meaning": "Indeed, I am overpowered, so help me.",
+        "reference": "Surah Al-Qamar (54:10)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "desire",
+      "name": "Desire",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_desire",
+        "title": "Dua for Pure Intentions & Halal Fulfillment",
+        "arabic": "اللَّهُمَّ اهْدِنِي لِأَحْسَنِ الْأَخْلَاقِ لَا يَهْدِي لِأَحْسَنِهَا إِلَّا أَنْتَ",
+        "transliteration": "Allahummah-dini li-ahsanil-akhlaqi la yahdi li-ahsaniha illa Ant.",
+        "english_meaning": "O Allah, guide me to the best of manners; none can guide to the best of them except You.",
+        "reference": "Sahih Muslim 771",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "desperate",
+      "name": "Desperate",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_desperate",
+        "title": "Supplication of Prophet Musa in Total Need",
+        "arabic": "رَبِّ إِنِّي لِمَا أَنْزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ",
+        "transliteration": "Rabbi inni lima anzalta ilayya min khairin faqir.",
+        "english_meaning": "My Lord, indeed I am, for whatever good You would send down to me, in desperate need.",
+        "reference": "Surah Al-Qasas (28:24)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "determined",
+      "name": "Determined",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_determined",
+        "title": "Dua for Steadfastness in Purpose",
+        "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ الثَّبَاتَ فِي الْأَمْرِ وَالْعَزِيمَةَ عَلَى الرُّشْدِ",
+        "transliteration": "Allahumma inni as'alukat-thabata fil-amri wal-'azimata 'alar-rushd.",
+        "english_meaning": "O Allah, I ask You for steadfastness in all affairs, and determination upon guidance.",
+        "reference": "Sunan an-Nasa'i 1304",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "disbelief",
+      "name": "Disbelief",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_disbelief",
+        "title": "Dua for Firm Belief & Truth",
+        "arabic": "آمَنْتُ بِاللَّهِ وَرُسُلِهِ",
+        "transliteration": "Amantu billahi wa rusulih.",
+        "english_meaning": "I believe in Allah and His Messengers.",
+        "reference": "Sahih Muslim 134",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "envious",
+      "name": "Envious",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_envious",
+        "title": "Dua to Pray Barakah for Others and Protect the Heart",
+        "arabic": "اللَّهُمَّ بَارِكْ عَلَيْهِ وَلَا تَضُرَّهُ",
+        "transliteration": "Allahumma barik 'alaihi wa la tadurrah.",
+        "english_meaning": "O Allah, bless him and do not harm him.",
+        "reference": "Sunan Ibn Majah 3509",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "hatred",
+      "name": "Hatred",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_hatred",
+        "title": "Dua for Softening Hearts and Reconciling Love",
+        "arabic": "اللَّهُمَّ أَلِّفْ بَيْنَ قُلُوبِنَا وَأَصْلِحْ ذَاتَ بَيْنِنَا",
+        "transliteration": "Allahumma allif baina qulubina wa aslih dhata bainina.",
+        "english_meaning": "O Allah, join our hearts together and reconcile between us.",
+        "reference": "Sunan Abi Dawud 969",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "humiliated",
+      "name": "Humiliated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_humiliated",
+        "title": "Dua for Honor & Divine Elevation",
+        "arabic": "اللَّهُمَّ اهْدِنِي وَارْزُقْنِي وَعَافِنِي وَارْفَعْنِي",
+        "transliteration": "Allahummah-dini war-zuqni wa 'afini war-fa'ni.",
+        "english_meaning": "O Allah, guide me, grant me provision, pardon me, and elevate me.",
+        "reference": "Sunan Ibn Majah 898",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "impatient",
+      "name": "Impatient",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_impatient",
+        "title": "Supplication for Patience (Sabr)",
+        "arabic": "رَبَّنَا أَفْرِغْ عَلَيْنَا صَبْرًا وَثَبِّتْ أَقْدَامَنَا وَانْصُرْنَا عَلَى الْقَوْمِ الْكَافِرِينَ",
+        "transliteration": "Rabbana afrigh 'alaina sabran wa thabbit aqdamana wan-surna 'alal-qawmil-kafirin.",
+        "english_meaning": "Our Lord, pour upon us patience and plant firmly our feet and give us victory over the disbelieving people.",
+        "reference": "Surah Al-Baqarah (2:250)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "insecure",
+      "name": "Insecure",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_insecure",
+        "title": "Dua for Security & Tranquility of Soul",
+        "arabic": "اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي",
+        "transliteration": "Allahummas-tur 'awrati wa amin raw'ati.",
+        "english_meaning": "O Allah, cover my faults and grant me safety from my anxieties and fears.",
+        "reference": "Sunan Abi Dawud 5074",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "irritated",
+      "name": "Irritated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_irritated",
+        "title": "Dua for Calmness & Overcoming Frustration",
+        "arabic": "رَبِّ أَعُوذُ بِكَ مِنْ هَمَزَاتِ الشَّيَاطِينِ وَأَعُوذُ بِكَ رَبِّ أَنْ يَحْضُرُونِ",
+        "transliteration": "Rabbi a'udhu bika min hamazatish-shayatini wa a'udhu bika Rabbi an yahdurun.",
+        "english_meaning": "My Lord, I seek refuge in You from the incitements of the devils, and I seek refuge in You, my Lord, lest they be present with me.",
+        "reference": "Surah Al-Mu'minun (23:97-98)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "love",
+      "name": "Love",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_love",
+        "title": "Qur'anic Prayer for Love & Comfort in Family",
+        "arabic": "رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا",
+        "transliteration": "Rabbana hab lana min azwajina wa dhurriyyatina qurrata a'yunin waj-'alna lil-muttaqina imama.",
+        "english_meaning": "Our Lord, grant us from among our wives and offspring comfort to our eyes and make us an example for the righteous.",
+        "reference": "Surah Al-Furqan (25:74)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "nostalgic",
+      "name": "Nostalgic",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_nostalgic",
+        "title": "Prayer for Good Memories & Righteous Predecessors",
+        "arabic": "رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ وَلِمَنْ دَخَلَ بَيْتِيَ مُؤْمِنًا وَلِلْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ",
+        "transliteration": "Rabbigh-fir li wa li-walidayya wa liman dakhala baitiya mu'minan wa lil-mu'minina wal-mu'minat.",
+        "english_meaning": "My Lord, forgive me and my parents and whoever enters my house a believer and the believing men and believing women.",
+        "reference": "Surah Nuh (71:28)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "offended",
+      "name": "Offended",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_offended",
+        "title": "Dua for Forgiveness and Overlooking Insults",
+        "arabic": "وَلْيَعْفُوا وَلْيَصْفَحُوا أَلَا تُحِبُّونَ أَنْ يَغْفِرَ اللَّهُ لَكُمْ وَاللَّهُ غَفُورٌ رَحِيمٌ",
+        "transliteration": "Wal-ya'fu wal-yasfahu, ala tuhibbuna an yaghfirallahu lakum, wallahu Ghafurun Rahim.",
+        "english_meaning": "And let them pardon and overlook. Would you not like that Allah should forgive you? And Allah is Forgiving and Merciful.",
+        "reference": "Surah An-Nur (24:22)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "peaceful",
+      "name": "Peaceful",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_peaceful",
+        "title": "Dua for Absolute Peace & Protection",
+        "arabic": "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ",
+        "transliteration": "Allahumma Antas-Salam wa minkas-salam, tabarakta ya Dhal-Jalali wal-Ikram.",
+        "english_meaning": "O Allah, You are Peace and from You is peace. Blessed are You, O Owner of Majesty and Honor.",
+        "reference": "Sahih Muslim 592",
+        "grade": "Authentic (Sahih)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "rage",
+      "name": "Rage",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_rage",
+        "title": "Dua to Subdue Intense Anger and Hostility",
+        "arabic": "اللَّهُمَّ رَبَّ نَبِيِّنَا مُحَمَّدٍ اغْفِرْ لِي ذَنْبِي وَأَذْهِبْ غَيْظَ قَلْبِي",
+        "transliteration": "Allahumma Rabba nabiyyina Muhammad, ighfir li dhanbi wa adhib ghaidha qalbi.",
+        "english_meaning": "O Allah, Lord of our Prophet Muhammad, forgive my sin and remove the rage from my heart.",
+        "reference": "Musnad Ahmad 26601",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "satisfied",
+      "name": "Satisfied",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_satisfied",
+        "title": "Supplication for Sufficiency in Provision",
+        "arabic": "اللَّهُمَّ قَنِّعْنِي بِمَا رَزَقْتَنِي وَبَارِكْ لِي فِيهِ",
+        "transliteration": "Allahumma qanni'ni bima razaqtani wa barik li fih.",
+        "english_meaning": "O Allah, make me contented with what You have provided me, and bless it for me.",
+        "reference": "Al-Adab al-Mufrad 631",
+        "grade": "Authentic (Hasan)",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "uncertain",
+      "name": "Uncertain",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation & uncertainty",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_uncertain",
+        "title": "Supplication for Guidance & Right Decision",
+        "arabic": "اللَّهُمَّ اهْدِنِي وَسَدِّدْنِي",
+        "transliteration": "Allahum-mahdini wa saddidni.",
+        "english_meaning": "O Allah, guide me and keep me on the straight and correct path.",
+        "reference": "Sahih Muslim 2725",
+        "grade": "Sahih (Authentic)",
+        "benefit_note": "Ali ibn Abi Talib reported that the Prophet ﷺ instructed him to ask Allah specifically for guidance (hidayah) and steadfast correctness (saddad) when facing confusion.",
+        "category": "Emotion"
+      }
+    },
+    {
+      "id": "uneasy",
+      "name": "Uneasy",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "is_sensitive": false,
+      "source_data_file": "app/src/main/java/com/example/data/util/EmotionData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/HoneycombEmotionScreen.kt",
+      "screen_reachable": true,
+      "dua": {
+        "id": "emo_uneasy",
+        "title": "Supplication for Heart's Ease & Comfort",
+        "arabic": "أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
+        "transliteration": "Ala bidhikrillahi tatma'innul-qulub.",
+        "english_meaning": "Unquestionably, by the remembrance of Allah do hearts find rest.",
+        "reference": "Surah Ar-Ra'd (13:28)",
+        "grade": "Qur'anic Verse",
+        "benefit_note": null,
+        "category": "Emotion"
+      }
+    }
+  ],
+  "unreachable_emotions_emotion_dua_screen": [
+    {
+      "id": "angry",
+      "name": "Angry",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_angry_1",
+          "emotion_id": "angry",
+          "title": "Refuge from Anger & Shaitan",
+          "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+          "transliteration": "A'udhu billahi minash-shaitanir-rajim.",
+          "english_meaning": "I seek refuge in Allah from Satan, the outcast.",
+          "source_collection": "Sahih al-Bukhari",
+          "reference_number": "6115",
+          "reference": "Sahih al-Bukhari 6115",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Sulaiman ibn Surad reported that two men quarreled in the presence of the Prophet ﷺ until one's face turned red with anger. The Prophet ﷺ said: 'I know a word which, if he said it, his anger would go away: A'udhu billahi minash-shaitanir-rajim.'",
+          "translation_source": "Sahih al-Bukhari Translation",
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "anxious",
+      "name": "Anxious",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_anxious_1",
+          "emotion_id": "anxious",
+          "title": "Relief from Anxiety & Distress",
+          "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ، وَالْبُخْلِ وَالْجُبْنِ، وَضَلَعِ الدَّيْنِ، وَغَلَبَةِ الرِّجَالِ",
+          "transliteration": "Allahumma inni 'audhu bika minal-hammi wal-hazan, wal-'ajzi wal-kasal, wal-bukhli wal-jubn, wa dala'id-dayni wa ghalabatir-rijal.",
+          "english_meaning": "O Allah, I seek refuge in You from anxiety and sorrow, weakness and laziness, miserliness and cowardice, the burden of debt and being overpowered by men.",
+          "source_collection": "Sahih al-Bukhari",
+          "reference_number": "6363",
+          "reference": "Sahih al-Bukhari 6363",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Anas ibn Malik reported that the Messenger of Allah ﷺ frequently made this supplication to protect his heart from anxiety (hamm) regarding the future and grief (hazan) over the past.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "bored",
+      "name": "Bored",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "confident",
+      "name": "Confident",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_confident_1",
+          "emotion_id": "confident",
+          "title": "Humility & Reliance Upon Allah",
+          "arabic": "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا",
+          "transliteration": "Allahumma la sahla illa ma ja'altahu sahla, wa Anta taj'alul-hazna idha shi'ta sahla.",
+          "english_meaning": "O Allah, there is no ease except in that which You have made easy, and You make hardship easy if You wish.",
+          "source_collection": "Sahih Ibn Hibban",
+          "reference_number": "974",
+          "reference": "Sahih Ibn Hibban 974",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Silsilah As-Sahihah 2886)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Reminds us that true confidence comes from trusting Allah's empowerment, acknowledging that all success is facilitated by Him.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "confused",
+      "name": "Confused",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation and uncertainty",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_confused_1",
+          "emotion_id": "confused",
+          "title": "Supplication for Guidance & Right Decision",
+          "arabic": "اللَّهُمَّ اهْدِنِي وَسَدِّدْنِي",
+          "transliteration": "Allahum-mahdini wa saddidni.",
+          "english_meaning": "O Allah, guide me and keep me on the straight and correct path.",
+          "source_collection": "Sahih Muslim",
+          "reference_number": "2725",
+          "reference": "Sahih Muslim 2725",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Ali ibn Abi Talib reported that the Prophet ﷺ instructed him to ask Allah specifically for guidance (hidayah) and steadfast correctness (saddad) when facing confusion.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "name": "Content",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_content_1",
+          "emotion_id": "content",
+          "title": "Contentment in Faith & Providence",
+          "arabic": "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا",
+          "transliteration": "Raditu billahi Rabban, wa bil-Islami dinan, wa bi-Muhammadin sallallahu 'alayhi wa sallama Nabiyya.",
+          "english_meaning": "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
+          "source_collection": "Sunan Abi Dawud & Jami at-Tirmidhi",
+          "reference_number": "Abu Dawud 5072",
+          "reference": "Sunan Abi Dawud & Jami at-Tirmidhi Abu Dawud 5072",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Abi Dawud 5072)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Prophet ﷺ guaranteed that whoever says this three times in the morning and evening, it is a right upon Allah to make them pleased on the Day of Judgment.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "depressed",
+      "name": "Depressed",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_depressed_1",
+          "emotion_id": "depressed",
+          "title": "Relief from Sorrow & Heavy Sadness",
+          "arabic": "اللَّهُمَّ إِنِّي عَبْدُكَ، وَابْنُ عَبْدِكَ، وَابْنُ أَمَتِكَ، نَاصِيَتِي بِيَدِكَ، مَاضٍ فِيَّ حُكْمُكَ، عَدْلٌ فِيَّ قَضَاؤُكَ، أَسْأَلُكَ بِكُلِّ اسْمٍ هُوَ لَكَ سَمَّيْتَ بِهِ نَفْسَكَ، أَوْ أَنْزَلْتَهُ فِي كِتَابِكَ، أَوْ عَلَّمْتَهُ أَحَدًا مِنْ خَلْقِكَ، أَوْ اسْتَأْثَرْتَ بِهِ فِي عِلْمِ الْغَيْبِ عِنْدَكَ، أَنْ تَجْعَلَ الْقُرْآنَ رَبِيعَ قَلْبِي، وَنُورَ صَدْرِي، وَجَلَاءَ حُزْنِي، وَذَهَابَ هَمِّي",
+          "transliteration": "Allahumma inni 'abduk, wabnu 'abdik, wabnu amatik, nasiyati bi-yadik, madin fiyya hukmuk, 'adlun fiyya qada'uk, as'aluka bi-kulli ismin huwa lak, sammayta bihi nafsak, aw anzaltahu fi kitabik, aw 'allamtahu ahadam-min khalqik, aw-ista'tharta bihi fi 'ilmil-ghaybi 'indak, an taj'alal-Qur'ana rabi'a qalbi, wa nura sadri, wa jala'a huzni, wa dhahaba hammi.",
+          "english_meaning": "O Allah, I am Your servant, son of Your servant, son of Your female servant. My forelock is in Your hand. Your judgment upon me is assured and Your decree concerning me is just. I ask You by every Name that belongs to You, which You have named Yourself with, or revealed in Your Book, or taught to any of Your creation, or preserved in the knowledge of the unseen with You, that You make the Qur'an the spring of my heart, the light of my chest, the banisher of my grief, and the reliever of my anxiety.",
+          "source_collection": "Musnad Ahmad",
+          "reference_number": "3712",
+          "reference": "Musnad Ahmad 3712",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Silsilah As-Sahihah 199)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Prophet ﷺ promised that Allah will remove sorrow and anxiety from the heart of anyone who recites this supplication and replace it with joy and relief.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "doubtful",
+      "name": "Doubtful",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_doubtful_1",
+          "emotion_id": "doubtful",
+          "title": "Refuge from Whispers of Doubt",
+          "arabic": "آمَنْتُ بِاللَّهِ وَرُسُلِهِ",
+          "transliteration": "Amantu billahi wa rusulih.",
+          "english_meaning": "I believe in Allah and His messengers.",
+          "source_collection": "Sahih Muslim",
+          "reference_number": "134",
+          "reference": "Sahih Muslim 134",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Abu Hurairah reported that the Messenger of Allah ﷺ instructed anyone who experiences stray thoughts of doubt to seek refuge in Allah and declare: 'Amantu billahi wa rusulih.'",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "grateful",
+      "name": "Grateful",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_grateful_1",
+          "emotion_id": "grateful",
+          "title": "Praise Upon Receiving Goodness",
+          "arabic": "الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ",
+          "transliteration": "Alhamdulillahi alladhi bi-ni'matihi tatimmus-salihat.",
+          "english_meaning": "All praise is due to Allah, by Whose grace good deeds are completed.",
+          "source_collection": "Sunan Ibn Majah",
+          "reference_number": "3803",
+          "reference": "Sunan Ibn Majah 3803",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Ibn Majah 3071)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Aisha reported that whenever the Messenger of Allah ﷺ saw something that pleased him, he would recite these words of gratitude.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "greedy",
+      "name": "Greedy",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "guilty",
+      "name": "Guilty",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_guilty_1",
+          "emotion_id": "guilty",
+          "title": "Sayyidul Istighfar (Master Supplication for Forgiveness)",
+          "arabic": "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ",
+          "transliteration": "Allahumma Anta Rabbi la ilaha illa Ant, khalaqtani wa ana 'abduk, wa ana 'ala 'ahdika wa wa'dika mas-tatat, a'udhu bika min sharri ma sana't, abu'u laka bi-ni'matika 'alayya, wa abu'u bi-dhanbi faghfir li fa-innahu la yaghfirudh-dhunuba illa Ant.",
+          "english_meaning": "O Allah, You are my Lord, there is no god worthy of worship except You. You created me and I am Your servant, and I abide by Your covenant and promise as best as I can. I seek refuge in You from the evil of what I have done. I acknowledge Your favor upon me, and I acknowledge my sin, so forgive me, for none forgives sins except You.",
+          "source_collection": "Sahih al-Bukhari",
+          "reference_number": "6306",
+          "reference": "Sahih al-Bukhari 6306",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Shaddad ibn Aws reported that the Prophet ﷺ called this the 'Chief Supplication for Forgiveness', promising Paradise to whoever recites it with sincere conviction.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "happy",
+      "name": "Happy",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_happy_1",
+          "emotion_id": "happy",
+          "title": "Expressing Joy & Gratitude to Allah",
+          "arabic": "الْحَمْدُ لِلَّهِ كَثِيرًا طَيِّبًا مُبَارَكًا فِيهِ",
+          "transliteration": "Alhamdulillahi kathiran tayyiban mubarakan fih.",
+          "english_meaning": "Praise be to Allah, abundant, pure, and blessed praise.",
+          "source_collection": "Sahih al-Bukhari",
+          "reference_number": "799",
+          "reference": "Sahih al-Bukhari 799",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "A companion recited this when rising from Ruku'. The Prophet ﷺ remarked that over thirty angels rushed to write down its immense reward.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "hurt",
+      "name": "Hurt",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_hurt_1",
+          "emotion_id": "hurt",
+          "title": "Seeking Comfort & Compensation for Loss or Hurt",
+          "arabic": "إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ، اللَّهُمَّ أْجُرْنِي فِي مُصِيبَتِي وَأَخْلِفْ لِي خَيْرًا مِنْهَا",
+          "transliteration": "Inna lillahi wa inna ilayhi raji'un. Allahum-majurni fi musibati wa akhlif li khairam-minha.",
+          "english_meaning": "Indeed we belong to Allah and indeed to Him we will return. O Allah, reward me in my affliction and replace it for me with something better.",
+          "source_collection": "Sahih Muslim",
+          "reference_number": "918",
+          "reference": "Sahih Muslim 918",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Umm Salamah reported that she heard the Prophet ﷺ say: 'No servant is afflicted with a calamity and says these words, except that Allah rewards him in his affliction and grants him better than what was lost.'",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "hypocritical",
+      "name": "Hypocritical",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "indecisive",
+      "name": "Indecisive",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation and uncertainty",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "jealous",
+      "name": "Jealous",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_jealous_1",
+          "emotion_id": "jealous",
+          "title": "Cleansing the Heart from Envy & Resentment",
+          "arabic": "رَبَّنَا اغْفِرْ لَنَا وَلإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالإِيمَانِ وَلا تَجْعَلْ فِي قُلُوبِنَا غِلا لِّلَّذِينَ آمَنُوا رَبَّنَا إِنَّكَ رَؤُوفٌ رَّحِيمٌ",
+          "transliteration": "Rabbanagh-fir lana wa li-ikhwaninalladhina sabaquna bil-imani wa la taj'al fi qulubina ghillal-lilladhina amanu Rabbana innaka Ra'ufur-Rahim.",
+          "english_meaning": "Our Lord, forgive us and our brothers who preceded us in faith, and put not in our hearts any resentment toward those who have believed. Our Lord, indeed You are Kind and Merciful.",
+          "source_collection": "The Holy Qur'an",
+          "reference_number": "Surah Al-Hashr (59:10)",
+          "reference": "The Holy Qur'an Surah Al-Hashr (59:10)",
+          "grade": "Mutawatir (Qur'anic Verse)",
+          "grading_authority": "Divine Scripture",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Qur'anic prayer praising believers who purify their hearts from envy, jealousy, or ill-will towards others.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "lazy",
+      "name": "Lazy",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_lazy_1",
+          "emotion_id": "lazy",
+          "title": "Protection Against Laziness & Incapacity",
+          "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْعَجْزِ وَالْكَسَلِ، وَالْجُبْنِ وَالْهَرَمِ، وَالْبُخْلِ، وَأَعُوذُ بِكَ مِنْ عَذَابِ الْقَبْرِ، وَأَعُوذُ بِكَ مِنْ فِتْنَةِ الْمَحْيَا وَالْمَمَاتِ",
+          "transliteration": "Allahumma inni 'audhu bika minal-'ajzi wal-kasal, wal-jubni wal-haram, wal-bukhl, wa 'audhu bika min 'adhabil-qabr, wa 'audhu bika min fitnatil-mahya wal-mamat.",
+          "english_meaning": "O Allah, I seek refuge in You from incapacity, laziness, cowardice, senility, and miserliness. And I seek refuge in You from the punishment of the grave, and from the trials of life and death.",
+          "source_collection": "Sahih al-Bukhari & Sahih Muslim",
+          "reference_number": "Bukhari 6369 / Muslim 2706",
+          "reference": "Sahih al-Bukhari & Sahih Muslim Bukhari 6369 / Muslim 2706",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari & Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Anas ibn Malik reported that the Prophet ﷺ constantly invoked Allah with this prayer to stay energized, disciplined, and productive.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "lonely",
+      "name": "Lonely",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_lonely_1",
+          "emotion_id": "lonely",
+          "title": "Dua of Prophet Musa ﷺ in Solitude",
+          "arabic": "رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ",
+          "transliteration": "Rabbi inni lima anzalta ilayya min khairin faqir.",
+          "english_meaning": "My Lord, indeed I am, for whatever good You would send down to me, in need.",
+          "source_collection": "The Holy Qur'an",
+          "reference_number": "Surah Al-Qasas (28:24)",
+          "reference": "The Holy Qur'an Surah Al-Qasas (28:24)",
+          "grade": "Mutawatir (Qur'anic Verse)",
+          "grading_authority": "Divine Scripture",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Recited by Prophet Musa (Moses) ﷺ when he was alone, exiled, and without family or support in Madyan. Allah responded by granting him shelter, family, and prophethood.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "lost",
+      "name": "Lost",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_lost_1",
+          "emotion_id": "lost",
+          "title": "Seeking Guidance to the Straight Path",
+          "arabic": "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
+          "transliteration": "Ihdinas-siratal-mustaqim.",
+          "english_meaning": "Guide us to the straight path.",
+          "source_collection": "The Holy Qur'an",
+          "reference_number": "Surah Al-Fatiha (1:6)",
+          "reference": "The Holy Qur'an Surah Al-Fatiha (1:6)",
+          "grade": "Mutawatir (Qur'anic Verse)",
+          "grading_authority": "Divine Scripture",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The central opening prayer of every Muslim recited in every unit of prayer, asking Allah for continuous direction whenever feeling lost or disoriented.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "nervous",
+      "name": "Nervous",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_nervous_1",
+          "emotion_id": "nervous",
+          "title": "Ease of Speech & Task Execution",
+          "arabic": "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي وَاحْلُلْ عُقْدَةً مِّن لِّسَانِي يَفْقَهُوا قَوْلِي",
+          "transliteration": "Rabbish-rah li sadri wa yassir li amri wah-lul 'uqdatam-mil-lisani yafqahu qawli.",
+          "english_meaning": "My Lord, expand for me my chest, and ease for me my task, and untie the knot from my tongue that they may understand my speech.",
+          "source_collection": "The Holy Qur'an",
+          "reference_number": "Surah Taha (20:25-28)",
+          "reference": "The Holy Qur'an Surah Taha (20:25-28)",
+          "grade": "Mutawatir (Qur'anic Verse)",
+          "grading_authority": "Divine Scripture",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The supplication of Prophet Musa (Moses) ﷺ when tasked with facing Pharaoh, asking Allah to calm his heart and grant him clarity in speech.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "overwhelmed",
+      "name": "Overwhelmed",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_overwhelmed_1",
+          "emotion_id": "overwhelmed",
+          "title": "Dua of Distress (Karb)",
+          "arabic": "لَا إِلَهَ إِلَّا اللَّهُ الْعَظِيمُ الْحَلِيمُ، لَا إِلَهَ إِلَّا اللَّهُ رَبُّ الْعَرْشِ الْعَظِيمِ، لَا إِلَهَ إِلَّا اللَّهُ رَبُّ السَّمَاوَاتِ وَرَبُّ الْأَرْضِ وَرَبُّ الْعَرْشِ الْكَرِيمِ",
+          "transliteration": "La ilaha illallahul-'Adhimul-Halim. La ilaha illallahu Rabbul-'Arshil-'Adhim. La ilaha illallahu Rabbus-samawati wa Rabbul-ardi wa Rabbul-'Arshil-Karim.",
+          "english_meaning": "There is no god worthy of worship except Allah, the Supreme, the Forbearing. There is no god worthy of worship except Allah, Lord of the Magnificent Throne. There is no god worthy of worship except Allah, Lord of the heavens, Lord of the earth, and Lord of the Noble Throne.",
+          "source_collection": "Sahih al-Bukhari & Sahih Muslim",
+          "reference_number": "Bukhari 6346 / Muslim 2730",
+          "reference": "Sahih al-Bukhari & Sahih Muslim Bukhari 6346 / Muslim 2730",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari & Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Ibn Abbas reported that the Prophet ﷺ used to recite these words during times of severe hardship and feeling overwhelmed.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "regret",
+      "name": "Regret",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_regret_1",
+          "emotion_id": "regret",
+          "title": "Prayer of Repentance & Divine Pardon",
+          "arabic": "رَبَّنَا ظَلَمْنَا أَنفُسَنَا وَإِن لَّمْ تَغْفِرْ لَنَا وَتَرْحَمْنَا لَنَكُونَنَّ مِنَ الْخَاسِرِينَ",
+          "transliteration": "Rabbana dhalamna anfusana wa il-lam taghfir lana wa tarhamna lanakunanna minal-khasirin.",
+          "english_meaning": "Our Lord, we have wronged ourselves, and if You do not forgive us and have mercy upon us, we will surely be among the losers.",
+          "source_collection": "The Holy Qur'an",
+          "reference_number": "Surah Al-A'raf (7:23)",
+          "reference": "The Holy Qur'an Surah Al-A'raf (7:23)",
+          "grade": "Mutawatir (Qur'anic Verse)",
+          "grading_authority": "Divine Scripture",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The prayer of Adam and Hawwa (Eve) when seeking forgiveness after making a mistake, serving as the universal model for sincere repentance.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "sad",
+      "name": "Sad",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_sad_1",
+          "emotion_id": "sad",
+          "title": "Dua of Dhun-Nun (Yunus ﷺ) in Deep Sadness",
+          "arabic": "لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ",
+          "transliteration": "La ilaha illa Anta Subhanaka inni kuntu minadh-dhalimin.",
+          "english_meaning": "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
+          "source_collection": "Jami at-Tirmidhi",
+          "reference_number": "3505",
+          "reference": "Jami at-Tirmidhi 3505",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih at-Tirmidhi 3505)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Prophet ﷺ said: 'The supplication of Dhun-Nun (Yunus) when he called upon Allah inside the belly of the whale... No Muslim calls upon Allah with these words for anything, except that Allah answers him.'",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "scared",
+      "name": "Scared",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_scared_1",
+          "emotion_id": "scared",
+          "title": "Supplication During Fear & Alarm",
+          "arabic": "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ غَضَبِهِ وَعِقَابِهِ وَشَرِّ عِبَادِهِ، وَمِنْ هَمَزَاتِ الشَّيَاطِينِ وَأَنْ يَحْضُرُونِ",
+          "transliteration": "A'udhu bi-kalimatillahit-tammati min ghadabihi wa 'iqabihi wa sharri 'ibadih, wa min hamazatish-shayatini wa an yahdurun.",
+          "english_meaning": "I seek refuge in the perfect words of Allah from His anger, His punishment, the evil of His servants, and from the promptings of devils and their presence near me.",
+          "source_collection": "Jami at-Tirmidhi & Sunan Abi Dawud",
+          "reference_number": "Abu Dawud 3893 / Tirmidhi 3528",
+          "reference": "Jami at-Tirmidhi & Sunan Abi Dawud Abu Dawud 3893 / Tirmidhi 3528",
+          "grade": "Hasan (Good)",
+          "grading_authority": "Al-Albani (Sahih Abi Dawud 3893)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Amr ibn Shu'ayb reported that the Messenger of Allah ﷺ taught companions to recite these protective words when frightened or startled during night or day.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "suicidal",
+      "name": "Suicidal",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_suicidal_1",
+          "emotion_id": "suicidal",
+          "title": "Supplication During Extreme Tribulation",
+          "arabic": "اللَّهُمَّ أَحْيِنِي مَا كَانَتِ الْحَيَاةُ خَيْرًا لِي، وَتَوَفَّنِي إِذَا كَانَتِ الْوَفَاةُ خَيْرًا لِي",
+          "transliteration": "Allahumma ahyini ma kanatil-hayatu khairan li, wa tawaffani idha kanatil-wafatu khairan li.",
+          "english_meaning": "O Allah, grant me life as long as life is good for me, and cause me to die when death is better for me.",
+          "source_collection": "Sahih al-Bukhari & Sahih Muslim",
+          "reference_number": "Bukhari 5671 / Muslim 2680",
+          "reference": "Sahih al-Bukhari & Sahih Muslim Bukhari 5671 / Muslim 2680",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari & Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Prophet ﷺ prohibited wishing for death due to adversity. Instead, he taught those in deep agony to entrust their soul to Allah's infinite wisdom and mercy through this exact prayer.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": true
+        }
+      ]
+    },
+    {
+      "id": "tired",
+      "name": "Tired",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_tired_1",
+          "emotion_id": "tired",
+          "title": "Tasbeeh Fatimah (Spiritual Strength Before Rest)",
+          "arabic": "سُبْحَانَ اللَّهِ (٣٣x) ، الْحَمْدُ لِلَّهِ (٣٣x) ، اللَّهُ أَكْبَرُ (٣٤x)",
+          "transliteration": "SubhanAllah (33x), Alhamdulillah (33x), Allahu Akbar (34x).",
+          "english_meaning": "Glory be to Allah (33 times), Praise be to Allah (33 times), Allah is the Greatest (34 times).",
+          "source_collection": "Sahih al-Bukhari & Sahih Muslim",
+          "reference_number": "Bukhari 3113 / Muslim 2727",
+          "reference": "Sahih al-Bukhari & Sahih Muslim Bukhari 3113 / Muslim 2727",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari & Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "When Fatimah (may Allah be pleased with her) approached the Prophet ﷺ exhausted from manual labor and asking for help, he gave her and Ali this remembrance, saying it is better than a servant.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "unloved",
+      "name": "Unloved",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_unloved_1",
+          "emotion_id": "unloved",
+          "title": "Asking Allah for His Divine Love",
+          "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ حُبَّكَ، وَحُبَّ مَنْ يُحِبُّكَ، وَالْعَمَلَ الَّذِي يُبَلِّغُنِي حُبَّكَ",
+          "transliteration": "Allahumma inni as'aluka hubbak, wa hubba man yuhibbuk, wal-'amalalladhi yuballighuni hubbak.",
+          "english_meaning": "O Allah, I ask You for Your love, and the love of those who love You, and the deeds that will lead me to Your love.",
+          "source_collection": "Jami at-Tirmidhi",
+          "reference_number": "3490",
+          "reference": "Jami at-Tirmidhi 3490",
+          "grade": "Hasan-Sahih (Good & Authentic)",
+          "grading_authority": "At-Tirmidhi & Al-Albani",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Messenger of Allah ﷺ said that Prophet Dawud (David) ﷺ used to invoke Allah with these beautiful words to seek the ultimate love that fulfills the soul.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "weak",
+      "name": "Weak",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_weak_1",
+          "emotion_id": "weak",
+          "title": "Seeking Strength & Mercy",
+          "arabic": "يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ",
+          "transliteration": "Ya Hayyu Ya Qayyum, bi-rahmatika astagheeth, aslih li sha'ni kullah, wa la takilni ila nafsi tarfata 'ayn.",
+          "english_meaning": "O Ever-Living, O Self-Sustaining Sustainer, by Your mercy I seek assistance. Rectify all my affairs for me, and do not leave me to myself even for the blink of an eye.",
+          "source_collection": "Sunan an-Nasa'i & Al-Hakim",
+          "reference_number": "Al-Sunan al-Kubra 10405",
+          "reference": "Sunan an-Nasa'i & Al-Hakim Al-Sunan al-Kubra 10405",
+          "grade": "Hasan (Good)",
+          "grading_authority": "Al-Albani (Sahih al-Targhib 661)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "The Prophet ﷺ taught his daughter Fatimah (may Allah be pleased with her) to recite this prayer every morning and evening when feeling vulnerable or lacking strength.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "anticipation",
+      "name": "Anticipation",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "aroused",
+      "name": "Aroused",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_aroused_1",
+          "emotion_id": "aroused",
+          "title": "Protection Against Temptation & Desires",
+          "arabic": "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ شَرِّ سَمْعِي، وَمِنْ شَرِّ بَصَرِي، وَمِنْ شَرِّ لِسَانِي، وَمِنْ شَرِّ قَلْبِي، وَمِنْ شَرِّ مَنِيِّي",
+          "transliteration": "Allahumma inni 'audhu bika min sharri sam'i, wa min sharri basari, wa min sharri lisani, wa min sharri qalbi, wa min sharri maniyyi.",
+          "english_meaning": "O Allah, I seek refuge in You from the evil of my hearing, from the evil of my sight, from the evil of my tongue, from the evil of my heart, and from the evil of my desires.",
+          "source_collection": "Sunan Abi Dawud & Jami at-Tirmidhi",
+          "reference_number": "Abu Dawud 1551 / Tirmidhi 3492",
+          "reference": "Sunan Abi Dawud & Jami at-Tirmidhi Abu Dawud 1551 / Tirmidhi 3492",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Abi Dawud 1551)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Shutayr ibn Shakhal reported that his father asked the Prophet ﷺ to teach him a protective prayer, and he taught him this comprehensive refuge from physical and sensual temptations.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "curious",
+      "name": "Curious",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "defeated",
+      "name": "Defeated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "desire",
+      "name": "Desire",
+      "group_enum": "RELATIONSHIPS",
+      "group": "Relationships",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_desire_1",
+          "emotion_id": "desire",
+          "title": "Asking for Chaste & Virtuous Living",
+          "arabic": "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى",
+          "transliteration": "Allahumma inni as'alukal-huda wat-tuqa wal-'afafa wal-ghina.",
+          "english_meaning": "O Allah, I ask You for guidance, piety, chastity, and self-sufficiency.",
+          "source_collection": "Sahih Muslim",
+          "reference_number": "2721",
+          "reference": "Sahih Muslim 2721",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Abdullah ibn Mas'ud reported that the Messenger of Allah ﷺ frequently made this concise supplication for spiritual purity and self-sufficiency.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "desperate",
+      "name": "Desperate",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "determined",
+      "name": "Determined",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_determined_1",
+          "emotion_id": "determined",
+          "title": "Steadfastness in Faith & Resolve",
+          "arabic": "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
+          "transliteration": "Ya Muqallibal-qulubi thabbit qalbi 'ala dinik.",
+          "english_meaning": "O Turner of the hearts, make my heart firm upon Your religion.",
+          "source_collection": "Jami at-Tirmidhi",
+          "reference_number": "3522",
+          "reference": "Jami at-Tirmidhi 3522",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih at-Tirmidhi 3522)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Anas reported that this was the most frequent supplication of the Prophet ﷺ to maintain focus, determination, and spiritual consistency.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "disbelief",
+      "name": "Disbelief",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation and uncertainty",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "envious",
+      "name": "Envious",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_envious_1",
+          "emotion_id": "envious",
+          "title": "Contentment with Allah's Blessings",
+          "arabic": "اللَّهُمَّ قَنِّعْنِي بِمَا رَزَقْتَنِي ، وَبَارِكْ لِي فِيهِ ، وَاخْلُفْ عَلَى كُلِّ غَائِبَةٍ لِي بِخَيْرٍ",
+          "transliteration": "Allahumma qanni'ni bima razaqtani, wa barik li fih, wakhluf 'ala kulli gha'ibatil-li bi-khair.",
+          "english_meaning": "O Allah, make me content with what You have provided me, bless it for me, and replace anything I have missed with something better.",
+          "source_collection": "Al-Adab Al-Mufrad (Al-Bukhari)",
+          "reference_number": "681",
+          "reference": "Al-Adab Al-Mufrad (Al-Bukhari) 681",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Al-Adab Al-Mufrad 525)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Ibn Abbas reported that the Prophet ﷺ taught this supplication to foster genuine gratitude and eliminate envy for what others possess.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "hatred",
+      "name": "Hatred",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "humiliated",
+      "name": "Humiliated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "impatient",
+      "name": "Impatient",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "insecure",
+      "name": "Insecure",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "irritated",
+      "name": "Irritated",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_irritated_1",
+          "emotion_id": "irritated",
+          "title": "Seeking Peace from Agitation",
+          "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+          "transliteration": "A'udhu billahi minash-shaitanir-rajim.",
+          "english_meaning": "I seek refuge in Allah from Satan, the outcast.",
+          "source_collection": "Sahih al-Bukhari",
+          "reference_number": "6115",
+          "reference": "Sahih al-Bukhari 6115",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam al-Bukhari",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Turning to Allah in remembrance removes agitation caused by satanic whispers or minor irritations.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "love",
+      "name": "Love",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_love_1",
+          "emotion_id": "love",
+          "title": "Blessing Love & Harmony in Relationships",
+          "arabic": "اللَّهُمَّ أَلِّفْ بَيْنَ قُلُوبِنَا وَأَصْلِحْ ذَاتَ بَيْنِنَا وَاهْدِنَا سُبُلَ السَّلاَمِ",
+          "transliteration": "Allahumma allif bayna qulubina wa aslih dhata baynina wahdina subulas-salam.",
+          "english_meaning": "O Allah, join our hearts together, reconcile our differences, and guide us on the paths of peace.",
+          "source_collection": "Sunan Abi Dawud & Al-Hakim",
+          "reference_number": "Abu Dawud 969",
+          "reference": "Sunan Abi Dawud & Al-Hakim Abu Dawud 969",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Abi Dawud 969)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Ibn Mas'ud reported that the Prophet ﷺ taught this supplication to foster affection, reconciliation, and peace among family, spouses, and community.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "nostalgic",
+      "name": "Nostalgic",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "offended",
+      "name": "Offended",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "peaceful",
+      "name": "Peaceful",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_peaceful_1",
+          "emotion_id": "peaceful",
+          "title": "Greeting of Peace & Tranquility",
+          "arabic": "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ ذَا الْجَلَالِ وَالْإِكْرَامِ",
+          "transliteration": "Allahumma Antas-Salam wa minkas-salam, tabarakta dhal-jalali wal-ikram.",
+          "english_meaning": "O Allah, You are Peace and from You comes peace. Blessed are You, O Possessor of Majesty and Honor.",
+          "source_collection": "Sahih Muslim",
+          "reference_number": "592",
+          "reference": "Sahih Muslim 592",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Imam Muslim",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Thawban reported that when the Messenger of Allah ﷺ finished his prayer, he would ask for forgiveness three times and recite this supplication.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "rage",
+      "name": "Rage",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Relationships"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_rage_1",
+          "emotion_id": "rage",
+          "title": "Calming Intense Anger & Wrath",
+          "arabic": "اللَّهُمَّ اغْفِرْ لِي ذَنْبِي ، وَأَذْهِبْ غَيْظَ قَلْبِي ، وَأَجِرْنِي مِنَ الشَّيْطَانِ",
+          "transliteration": "Allahum-maghfir li dhanbi, wa adh-hib ghaidha qalbi, wa ajirni minash-shaitan.",
+          "english_meaning": "O Allah, forgive my sin, remove anger from my heart, and protect me from the Shaitan.",
+          "source_collection": "Amal al-Yawm wal-Laylah (Ibn al-Sunni)",
+          "reference_number": "460",
+          "reference": "Amal al-Yawm wal-Laylah (Ibn al-Sunni) 460",
+          "grade": "Hasan (Good)",
+          "grading_authority": "Al-Nawawi (Al-Adhkar)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Reported as a supplication taught to Umaymah bint Abi Sufyan to recite when anger or rage strikes the heart.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "satisfied",
+      "name": "Satisfied",
+      "group_enum": "POSITIVE",
+      "group": "Positive feelings",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    },
+    {
+      "id": "uncertain",
+      "name": "Uncertain",
+      "group_enum": "MOTIVATION",
+      "group": "Motivation and uncertainty",
+      "secondary_groups": [],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": [
+        {
+          "id": "feel_uncertain_1",
+          "emotion_id": "uncertain",
+          "title": "Dua for Trust & Divine Sufficiency",
+          "arabic": "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ ۖ عَلَيْهِ تَوَكَّلْتُ ۖ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ",
+          "transliteration": "Hasbiyallahu la ilaha illa Huwa 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Adhim.",
+          "english_meaning": "Sufficient for me is Allah; there is no deity except Him. On Him I have relied, and He is the Lord of the Great Throne.",
+          "source_collection": "The Holy Qur'an & Sunan Abi Dawud",
+          "reference_number": "Surah At-Tawbah (9:129) / Abu Dawud 5081",
+          "reference": "The Holy Qur'an & Sunan Abi Dawud Surah At-Tawbah (9:129) / Abu Dawud 5081",
+          "grade": "Sahih (Authentic)",
+          "grading_authority": "Al-Albani (Sahih Abi Dawud 5081)",
+          "relevance_type": "Specifically Reported in Sunnah",
+          "benefit_note": "Abu ad-Darda reported that whoever recites this seven times in the morning and evening, Allah will suffice them against whatever worries or uncertainties trouble them.",
+          "translation_source": null,
+          "source_url": null,
+          "is_suicidal_emergency": false
+        }
+      ]
+    },
+    {
+      "id": "uneasy",
+      "name": "Uneasy",
+      "group_enum": "DIFFICULT",
+      "group": "Difficult feelings",
+      "secondary_groups": [
+        "Motivation and uncertainty"
+      ],
+      "source_data_file": "app/src/main/java/com/example/data/util/FeelingDuaData.kt",
+      "source_screen": "app/src/main/java/com/example/ui/screens/EmotionDuaScreen.kt",
+      "screen_reachable": false,
+      "duas": []
+    }
+  ],
+  "unreachable_orphaned_dua_map_entries": {
+    "defeat": [
+      {
+        "id": "feel_defeated_1",
+        "emotion_id": "defeated",
+        "title": "Sufficient is Allah for Us",
+        "arabic": "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
+        "transliteration": "Hasbunallahu wa ni'mal-wakil.",
+        "english_meaning": "Sufficient for us is Allah, and He is the best Disposer of affairs.",
+        "source_collection": "Sahih al-Bukhari",
+        "reference_number": "4563",
+        "reference": "Sahih al-Bukhari 4563",
+        "grade": "Sahih (Authentic)",
+        "grading_authority": "Imam al-Bukhari",
+        "relevance_type": "Specifically Reported in Sunnah",
+        "benefit_note": "Ibn Abbas said these words were spoken by Ibrahim (Abraham) ﷺ when he was thrown into the fire, and by Muhammad ﷺ when told that the enemy forces had gathered against him.",
+        "translation_source": null,
+        "source_url": null,
+        "is_suicidal_emergency": false
+      }
+    ]
+  }
+}

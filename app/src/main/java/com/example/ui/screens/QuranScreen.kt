@@ -90,6 +90,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Delete
@@ -174,6 +175,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.data.db.BookmarkEntity
 import com.example.data.model.QuranLastRead
+import com.example.data.model.QuranTranslation
 import com.example.data.model.QuranWordInfo
 import com.example.data.model.Surah
 import com.example.data.model.Verse
@@ -198,6 +200,8 @@ fun QuranScreen(
     onFontSizeChange: (Float) -> Unit,
     showEnglishTranslation: Boolean,
     onToggleEnglish: () -> Unit,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {},
     isNightReadingMode: Boolean,
     onToggleNightReading: () -> Unit,
     playingSurahNumberProvider: () -> Int?,
@@ -717,6 +721,82 @@ fun QuranScreen(
                                     )
                                 }
                             )
+
+                            HorizontalDivider(
+                                color = Color.semanticBorder.copy(alpha = 0.25f),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+
+                            Text(
+                                text = stringResource(R.string.quran_translation_section),
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.semanticMutedText,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.quran_translation_english),
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (selectedTranslation == QuranTranslation.ENGLISH) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selectedTranslation == QuranTranslation.ENGLISH) MaterialTheme.colorScheme.primary else textPrimary
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onSelectTranslation(QuranTranslation.ENGLISH)
+                                },
+                                trailingIcon = if (selectedTranslation == QuranTranslation.ENGLISH) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier.testTag("quran_translation_option_en")
+                            )
+
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.quran_translation_roman_urdu),
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (selectedTranslation == QuranTranslation.ROMAN_URDU) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selectedTranslation == QuranTranslation.ROMAN_URDU) MaterialTheme.colorScheme.primary else textPrimary
+                                        )
+                                        Text(
+                                            text = QuranTranslation.ROMAN_URDU.creditLabel,
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 11.sp,
+                                            color = Color.semanticMutedText
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onSelectTranslation(QuranTranslation.ROMAN_URDU)
+                                },
+                                trailingIcon = if (selectedTranslation == QuranTranslation.ROMAN_URDU) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier.testTag("quran_translation_option_roman_urdu")
+                            )
                         }
                     }
                 }
@@ -869,6 +949,7 @@ fun QuranScreen(
                                                         verseNumber = 0,
                                                         textArabic = com.example.data.util.QuranData.BISMILLAH_ARABIC,
                                                         textEnglish = com.example.data.util.QuranData.BISMILLAH_ENGLISH,
+                                                        textRomanUrdu = com.example.data.util.QuranData.BISMILLAH_ROMAN_URDU,
                                                         audioUrl = com.example.data.util.QuranData.BISMILLAH_AUDIO_URL,
                                                         verseKey = "${selectedSurah.number}:0"
                                                     )
@@ -889,6 +970,7 @@ fun QuranScreen(
                                                     verse = bismillahVerse,
                                                     fontSizeSp = fontSizeSp,
                                                     showTranslation = showEnglishTranslation,
+                                                    selectedTranslation = selectedTranslation,
                                                     isPlayingAudioProvider = isPlayingAudioProvider,
                                                     isLoadingAudioProvider = isLoadingAudioProvider,
                                                     isBookmarked = isBismillahBookmarked,
@@ -924,6 +1006,7 @@ fun QuranScreen(
                                                 verse = verse,
                                                 fontSizeSp = fontSizeSp,
                                                 showTranslation = showEnglishTranslation,
+                                                selectedTranslation = selectedTranslation,
                                                 isNightMode = isNightReadingMode,
                                                 playingSurahNumberProvider = playingSurahNumberProvider,
                                                 playingVerseNumberProvider = playingVerseNumberProvider,
@@ -936,6 +1019,27 @@ fun QuranScreen(
                                                 onLongClick = onLong,
                                                 onWordClick = { wordInfo -> activeWordInfo = wordInfo }
                                             )
+                                        }
+
+                                        if (showEnglishTranslation && selectedTranslation == QuranTranslation.ROMAN_URDU) {
+                                            item(
+                                                key = "translation_credit",
+                                                contentType = "translation_credit"
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.quran_translation_credit_roman_urdu),
+                                                    style = MaterialTheme.typography.bodySmall.copy(
+                                                        fontFamily = SpaceGrotesk,
+                                                        fontSize = 11.5.sp
+                                                    ),
+                                                    color = Color.semanticMutedText,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                                                        .testTag("quran_translation_credit")
+                                                )
+                                            }
                                         }
 
                                         item(
@@ -1291,15 +1395,17 @@ fun QuranScreen(
 
         if (activeLensVerse != null) {
             val context = androidx.compose.ui.platform.LocalContext.current
-            val lensInfo = remember(activeLensVerse) {
+            val lensInfo = remember(activeLensVerse, selectedTranslation) {
                 com.example.data.util.QuranData.getQuranLensInfoForVerse(
                     context,
                     activeLensVerse!!.surahNumber,
-                    activeLensVerse!!.verseNumber
+                    activeLensVerse!!.verseNumber,
+                    translation = selectedTranslation
                 )
             }
             com.example.ui.components.QuranLensSheet(
                 lensInfo = lensInfo,
+                selectedTranslation = selectedTranslation,
                 onSelectOccurrence = { surahNum, verseNum ->
                     val surahMeta = com.example.data.util.QuranData.SURAHS_DIRECTORY.find { it.number == surahNum }
                     if (surahMeta != null) {
@@ -1329,11 +1435,12 @@ fun QuranScreen(
                     feedbackMessage = "Arabic text copied"
                 },
                 onShareVerse = {
+                    val activeTranslation = menuVerse.translationFor(selectedTranslation)
                     val shareText = buildString {
                         append(menuVerse.textArabic)
-                        if (menuVerse.textEnglish.isNotBlank()) {
+                        if (activeTranslation.isNotBlank()) {
                             append("\n\n")
-                            append(menuVerse.textEnglish)
+                            append(activeTranslation)
                         }
                         append("\n\n— Surah ")
                         append(currentSurahName)
@@ -1352,11 +1459,12 @@ fun QuranScreen(
                     context.startActivity(shareIntent)
                 },
                 onCopyVerseWithTranslation = {
+                    val activeTranslation = menuVerse.translationFor(selectedTranslation)
                     val fullText = buildString {
                         append(menuVerse.textArabic)
-                        if (menuVerse.textEnglish.isNotBlank()) {
+                        if (activeTranslation.isNotBlank()) {
                             append("\n\n")
-                            append(menuVerse.textEnglish)
+                            append(activeTranslation)
                         }
                         append("\n\n— Surah ")
                         append(currentSurahName)
@@ -1390,6 +1498,7 @@ fun QuranScreen(
         if (activeWordInfo != null) {
             WordExplorerBottomSheet(
                 wordInfo = activeWordInfo!!,
+                selectedTranslation = selectedTranslation,
                 onNavigateToVerse = { surahNum, verseNum ->
                     val surahMeta = QuranData.SURAHS_DIRECTORY.find { it.number == surahNum }
                     if (surahMeta != null) {
@@ -2168,6 +2277,7 @@ fun BismillahHeader(
     verse: Verse,
     fontSizeSp: Float,
     showTranslation: Boolean,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     isPlayingAudioProvider: () -> Boolean = { false },
     isLoadingAudioProvider: () -> Boolean = { false },
     isBookmarked: Boolean,
@@ -2301,10 +2411,11 @@ fun BismillahHeader(
         )
 
         // Translation centered if enabled
-        if (showTranslation && verse.textEnglish.isNotEmpty()) {
+        val translationText = verse.translationFor(selectedTranslation)
+        if (showTranslation && translationText.isNotEmpty()) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = verse.textEnglish,
+                text = translationText,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
@@ -2439,6 +2550,7 @@ fun VerseCard(
     verse: Verse,
     fontSizeSp: Float,
     showTranslation: Boolean,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
     isNightMode: Boolean,
     playingSurahNumberProvider: () -> Int? = { null },
     playingVerseNumberProvider: () -> Int? = { null },
@@ -2644,10 +2756,11 @@ fun VerseCard(
         )
 
         // Translation: visually secondary, comfortable typography, vertical breathing room
-        if (showTranslation && verse.textEnglish.isNotEmpty()) {
+        val translationText = verse.translationFor(selectedTranslation)
+        if (showTranslation && translationText.isNotEmpty()) {
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = verse.textEnglish,
+                text = translationText,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 14.sp,
                     lineHeight = 22.sp,

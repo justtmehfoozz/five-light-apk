@@ -206,6 +206,10 @@
     <string name="quran_reader_options">Reader Options</string>
     <string name="quran_text_size">Arabic Font Size</string>
     <string name="quran_translation_toggle">Show Translation</string>
+    <string name="quran_translation_section">Translation</string>
+    <string name="quran_translation_english">English</string>
+    <string name="quran_translation_roman_urdu">Roman Urdu</string>
+    <string name="quran_translation_credit_roman_urdu">Translation: Abul A\'la Maududi (Roman Urdu)</string>
     <string name="quran_night_mode_toggle">Night Reading Mode</string>
     <string name="quran_khatm_planner">Khatm Planner</string>
     <string name="quran_word_by_word">Word-by-Word Analysis</string>
@@ -242,7 +246,6 @@
     <string name="calendar_upcoming_events">Upcoming Islamic Events</string>
     <string name="calendar_white_days">Ayyam al-Beed (White Days)</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_language">Language</string>
     <string name="settings_general">GENERAL</string>
     <string name="settings_prayer">PRAYER</string>
     <string name="settings_appearance">Appearance</string>
@@ -349,10 +352,6 @@
     <string name="tasbeeh_subtitle">Digital Dhikr Counter</string>
     <string name="tasbeeh_preferences">Counter Preferences</string>
     <string name="search_city_hint">Search city or country...</string>
-    <string name="language_english">English</string>
-    <string name="language_hindi_urdu">हिंदी</string>
-    <string name="language_urdu">اردو</string>
-    <string name="language_roman_urdu">Roman Urdu</string>
 
     <!-- Zawal Feature -->
     <string name="zawal_title">Zawal</string>

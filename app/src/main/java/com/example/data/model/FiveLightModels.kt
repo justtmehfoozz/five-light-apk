@@ -95,8 +95,14 @@ data class VerseOccurrence(
     val surahNameArabic: String,
     val verseNumber: Int,
     val textArabic: String,
-    val textEnglish: String
-)
+    val textEnglish: String,
+    val textRomanUrdu: String = ""
+) {
+    fun translationFor(translation: QuranTranslation): String = when (translation) {
+        QuranTranslation.ENGLISH -> textEnglish
+        QuranTranslation.ROMAN_URDU -> textRomanUrdu
+    }
+}
 
 @Immutable
 data class QuranLensInfo(

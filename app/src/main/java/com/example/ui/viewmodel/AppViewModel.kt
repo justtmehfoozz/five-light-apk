@@ -176,7 +176,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     val calcMethod: StateFlow<CalcMethod> = repository.calcMethod
     val madhab: StateFlow<Madhab> = repository.madhab
     val appearanceMode: StateFlow<AppearanceMode> = repository.appearanceMode
-    val appLanguage: StateFlow<com.example.data.model.AppLanguage> = repository.appLanguage
     val timeFormat: StateFlow<TimeFormat> = repository.timeFormat
     val hijriDateMethod: StateFlow<com.example.data.model.HijriDateMethod> = repository.hijriDateMethod
     val customHijriOffset: StateFlow<Int> = repository.customHijriOffset
@@ -401,6 +400,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     private val _showEnglishTranslation = MutableStateFlow(true)
     val showEnglishTranslation: StateFlow<Boolean> = _showEnglishTranslation.asStateFlow()
+
+    private val _quranTranslation = MutableStateFlow(repository.getQuranTranslation())
+    val quranTranslation: StateFlow<com.example.data.model.QuranTranslation> = _quranTranslation.asStateFlow()
 
     private val _isNightReadingMode = MutableStateFlow(false)
     val isNightReadingMode: StateFlow<Boolean> = _isNightReadingMode.asStateFlow()
@@ -763,10 +765,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         repository.setAppearanceMode(mode)
     }
 
-    fun setAppLanguage(language: com.example.data.model.AppLanguage) {
-        repository.setAppLanguage(language)
-    }
-
     fun setTimeFormat(format: TimeFormat) {
         repository.setTimeFormat(format)
         refreshPrayerTimes()
@@ -1109,6 +1107,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     fun toggleEnglishTranslation() {
         _showEnglishTranslation.value = !_showEnglishTranslation.value
+    }
+
+    fun setQuranTranslation(translation: com.example.data.model.QuranTranslation) {
+        _quranTranslation.value = translation
+        repository.setQuranTranslation(translation)
     }
 
     fun toggleNightReadingMode() {

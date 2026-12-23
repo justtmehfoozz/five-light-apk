@@ -30,6 +30,7 @@ object QuranData {
 
     const val BISMILLAH_ARABIC = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
     const val BISMILLAH_ENGLISH = "In the name of Allah, the Entirely Merciful, the Especially Merciful."
+    const val BISMILLAH_ROMAN_URDU = "Allah ke naam se jo Rehman o Raheem hai"
     const val BISMILLAH_AUDIO_URL = "https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3"
 
     val SURAHS_DIRECTORY: List<Surah> = listOf(
@@ -191,6 +192,9 @@ object QuranData {
     private var cachedTranslationIdentityMap: Map<String, String>? = null
 
     @Volatile
+    private var cachedRomanUrduIdentityMap: Map<String, String>? = null
+
+    @Volatile
     private var cachedSurahOverviewMap: Map<Int, SurahOverview>? = null
 
     @Volatile
@@ -208,11 +212,12 @@ object QuranData {
 
     @Synchronized
     fun ensureDataLoaded(context: Context) {
-        if (cachedVersesMap == null || cachedVerseIdentityMap == null || cachedTranslationIdentityMap == null) {
-            val (surahMap, identityMap, transMap) = loadAllVersesFromAssets(context)
+        if (cachedVersesMap == null || cachedVerseIdentityMap == null || cachedTranslationIdentityMap == null || cachedRomanUrduIdentityMap == null) {
+            val (surahMap, identityMap, transMap, romanUrduMap) = loadAllVersesFromAssets(context)
             cachedVersesMap = surahMap
             cachedVerseIdentityMap = identityMap
             cachedTranslationIdentityMap = transMap
+            cachedRomanUrduIdentityMap = romanUrduMap
         }
         if (cachedSurahOverviewMap == null) {
             cachedSurahOverviewMap = loadAllSurahOverviewsFromAssets(context)
@@ -251,13 +256,25 @@ object QuranData {
      * KEY = "surahNumber:ayahNumber", VALUE = Saheeh International translation text.
      * Returns null if not found (never silently falls back to Bismillah).
      */
-    fun getTranslationByKey(context: Context, verseKey: String): String? {
+    fun getTranslationByKey(
+        context: Context,
+        verseKey: String,
+        translation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH
+    ): String? {
         ensureDataLoaded(context)
-        return cachedTranslationIdentityMap?.get(verseKey)
+        return when (translation) {
+            com.example.data.model.QuranTranslation.ENGLISH -> cachedTranslationIdentityMap?.get(verseKey)
+            com.example.data.model.QuranTranslation.ROMAN_URDU -> cachedRomanUrduIdentityMap?.get(verseKey)
+        }
     }
 
-    fun getTranslation(context: Context, surahNumber: Int, verseNumber: Int): String? {
-        return getTranslationByKey(context, "$surahNumber:$verseNumber")
+    fun getTranslation(
+        context: Context,
+        surahNumber: Int,
+        verseNumber: Int,
+        translation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH
+    ): String? {
+        return getTranslationByKey(context, "$surahNumber:$verseNumber", translation)
     }
 
     /**
@@ -273,20 +290,39 @@ object QuranData {
             textArabic = BISMILLAH_ARABIC,
             textEnglish = BISMILLAH_ENGLISH,
             audioUrl = BISMILLAH_AUDIO_URL,
-            verseKey = "$surahNumber:0"
+            verseKey = "$surahNumber:0",
+            textRomanUrdu = BISMILLAH_ROMAN_URDU
         )
     }
 
     private data class ParsedQuranData(
         val surahMap: Map<Int, List<Verse>>,
         val identityVerseMap: Map<String, Verse>,
-        val identityTranslationMap: Map<String, String>
+        val identityTranslationMap: Map<String, String>,
+        val identityRomanUrduMap: Map<String, String>
     )
 
     private fun loadAllVersesFromAssets(context: Context): ParsedQuranData {
         val surahMap = HashMap<Int, List<Verse>>(114)
         val identityVerseMap = HashMap<String, Verse>(6250)
         val identityTranslationMap = HashMap<String, String>(6250)
+
+        val identityRomanUrduMap = HashMap<String, String>(6250)
+        try {
+            context.assets.open("quran_roman_urdu.json").use { inputStream ->
+                android.util.JsonReader(java.io.InputStreamReader(inputStream, "UTF-8")).use { reader ->
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        val value = reader.nextString()
+                        identityRomanUrduMap[key] = value
+                    }
+                    reader.endObject()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("QuranData", "Error parsing quran_roman_urdu.json: ${e.message}", e)
+        }
 
         try {
             context.assets.open("quran_complete.json").use { inputStream ->
@@ -317,13 +353,15 @@ object QuranData {
                             reader.endObject()
                             
                             val verseKey = "$sNum:$vNum"
+                            val textRoUr = identityRomanUrduMap[verseKey].orEmpty()
                             val verse = Verse(
                                 surahNumber = sNum,
                                 verseNumber = vNum,
                                 textArabic = textAr,
                                 textEnglish = textEn,
                                 audioUrl = audio,
-                                verseKey = verseKey
+                                verseKey = verseKey,
+                                textRomanUrdu = textRoUr
                             )
                             versesList.add(verse)
                             identityVerseMap[verseKey] = verse
@@ -341,7 +379,7 @@ object QuranData {
             Log.e("QuranData", "Error parsing quran_complete.json: ${e.message}", e)
         }
 
-        return ParsedQuranData(surahMap, identityVerseMap, identityTranslationMap)
+        return ParsedQuranData(surahMap, identityVerseMap, identityTranslationMap, identityRomanUrduMap)
     }
 
     private fun loadAllSurahOverviewsFromAssets(context: Context): Map<Int, SurahOverview> {
@@ -635,7 +673,12 @@ object QuranData {
             .replace('ة', 'ه')
     }
 
-    fun getQuranLensInfoForVerse(context: Context, surahNumber: Int, verseNumber: Int): com.example.data.model.QuranLensInfo {
+    fun getQuranLensInfoForVerse(
+        context: Context,
+        surahNumber: Int,
+        verseNumber: Int,
+        translation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH
+    ): com.example.data.model.QuranLensInfo {
         val verse = if (surahNumber == 1) {
             if (verseNumber == 0) {
                 getSurahBismillah(1)
@@ -684,7 +727,8 @@ object QuranData {
                             surahNameArabic = sMeta.nameArabic,
                             verseNumber = v.verseNumber,
                             textArabic = v.textArabic,
-                            textEnglish = v.textEnglish
+                            textEnglish = v.textEnglish,
+                            textRomanUrdu = v.textRomanUrdu
                         )
                     )
                     if (occurrences.size >= 12) break
@@ -696,7 +740,7 @@ object QuranData {
         return com.example.data.model.QuranLensInfo(
             arabicWordOrPhrase = mainWord,
             transliteration = "${surah?.nameEnglish ?: "Surah"} $surahNumber:$verseNumber",
-            meaning = verse.textEnglish,
+            meaning = verse.translationFor(translation),
             occurrencesCount = occurrences.size,
             occurrences = occurrences
         )
@@ -822,7 +866,8 @@ object QuranData {
                     surahNameEnglish = sMeta.nameEnglish,
                     surahNameArabic = sMeta.nameArabic,
                     textArabic = verse?.textArabic ?: "",
-                    textEnglish = verse?.textEnglish ?: ""
+                    textEnglish = verse?.textEnglish ?: "",
+                    textRomanUrdu = verse?.textRomanUrdu ?: ""
                 )
             )
         }
@@ -849,7 +894,8 @@ object QuranData {
                     surahNameEnglish = sMeta.nameEnglish,
                     surahNameArabic = sMeta.nameArabic,
                     textArabic = verse?.textArabic ?: "",
-                    textEnglish = verse?.textEnglish ?: ""
+                    textEnglish = verse?.textEnglish ?: "",
+                    textRomanUrdu = verse?.textRomanUrdu ?: ""
                 )
             )
         }

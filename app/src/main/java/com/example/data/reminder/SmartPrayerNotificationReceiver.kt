@@ -52,8 +52,6 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             return
         }
 
-        val lang = com.example.data.util.AppLocaleManager.getPersistedLanguage(context)
-        val localizedContext = com.example.data.util.AppLocaleManager.createLocalizedContext(context, lang)
         val prayerEnum = PrayerDisplayUtils.parsePrayerName(prayerNameRaw)
         val isFriday = PrayerDisplayUtils.isFriday(prayerDate)
         val displayName = PrayerDisplayUtils.getLocalizedPrayerName(context, prayerEnum, isFriday)
@@ -67,8 +65,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                     val log = db.prayerLogDao().getPrayerLogForDateDirect(prayerDate)
                     val isCompleted = log != null && log.isCompleted(prayerEnum)
                     if (!isCompleted) {
-                        val title = localizedContext.getString(R.string.notif_prayer_title, displayName)
-                        val bodyText = localizedContext.getString(R.string.notif_prayer_time_entered, displayName)
+                        val title = context.getString(R.string.notif_prayer_title, displayName)
+                        val bodyText = context.getString(R.string.notif_prayer_time_entered, displayName)
                         showFardPrayerNotification(
                             context = context,
                             title = title,
@@ -127,8 +125,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                 val manager = SmartPrayerNotificationManager(context.applicationContext)
                 if (!manager.isSmartNotificationsEnabled || !manager.isContextualRemindersEnabled) return
                 Quadruple(
-                    localizedContext.getString(R.string.adhkar_morning),
-                    localizedContext.getString(R.string.prelude_remembrance_subtitle),
+                    context.getString(R.string.adhkar_morning),
+                    context.getString(R.string.prelude_remembrance_subtitle),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_CONTEXTUAL_MORNING),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -148,8 +146,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                     return
                 }
                 Quadruple(
-                    localizedContext.getString(R.string.adhkar_evening),
-                    localizedContext.getString(R.string.prelude_remembrance_subtitle),
+                    context.getString(R.string.adhkar_evening),
+                    context.getString(R.string.prelude_remembrance_subtitle),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_CONTEXTUAL_EVENING),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -169,8 +167,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                     return
                 }
                 Quadruple(
-                    localizedContext.getString(R.string.home_context_night),
-                    localizedContext.getString(R.string.adhkar_before_sleep),
+                    context.getString(R.string.home_context_night),
+                    context.getString(R.string.adhkar_before_sleep),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_CONTEXTUAL_NIGHT),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -179,10 +177,10 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             SmartPrayerNotificationManager.EVENT_TYPE_NAFL_ISHRAQ -> {
                 val manager = SmartPrayerNotificationManager(context.applicationContext)
                 if (!manager.isSmartNotificationsEnabled || !manager.isNaflOpportunitiesEnabled) return
-                val ishraqName = localizedContext.getString(R.string.prayer_ishraq)
+                val ishraqName = context.getString(R.string.prayer_ishraq)
                 Quadruple(
                     ishraqName,
-                    localizedContext.getString(R.string.home_feature_nafl_prayers),
+                    context.getString(R.string.home_feature_nafl_prayers),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_NAFL_ISHRAQ),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -191,10 +189,10 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             SmartPrayerNotificationManager.EVENT_TYPE_NAFL_DUHA -> {
                 val manager = SmartPrayerNotificationManager(context.applicationContext)
                 if (!manager.isSmartNotificationsEnabled || !manager.isNaflOpportunitiesEnabled) return
-                val duhaName = localizedContext.getString(R.string.prayer_duha)
+                val duhaName = context.getString(R.string.prayer_duha)
                 Quadruple(
                     duhaName,
-                    localizedContext.getString(R.string.home_feature_nafl_prayers),
+                    context.getString(R.string.home_feature_nafl_prayers),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_NAFL_DUHA),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -203,10 +201,10 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             SmartPrayerNotificationManager.EVENT_TYPE_NAFL_TAHAJJUD -> {
                 val manager = SmartPrayerNotificationManager(context.applicationContext)
                 if (!manager.isSmartNotificationsEnabled || !manager.isNaflOpportunitiesEnabled) return
-                val tahajjudName = localizedContext.getString(R.string.prayer_tahajjud)
+                val tahajjudName = context.getString(R.string.prayer_tahajjud)
                 Quadruple(
                     tahajjudName,
-                    localizedContext.getString(R.string.home_feature_nafl_prayers),
+                    context.getString(R.string.home_feature_nafl_prayers),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_NAFL_TAHAJJUD),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -215,10 +213,10 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             SmartPrayerNotificationManager.EVENT_TYPE_NAFL_AWWABIN -> {
                 val manager = SmartPrayerNotificationManager(context.applicationContext)
                 if (!manager.isSmartNotificationsEnabled || !manager.isNaflOpportunitiesEnabled) return
-                val awwabinName = localizedContext.getString(R.string.prayer_awwabin)
+                val awwabinName = context.getString(R.string.prayer_awwabin)
                 Quadruple(
                     awwabinName,
-                    localizedContext.getString(R.string.home_feature_nafl_prayers),
+                    context.getString(R.string.home_feature_nafl_prayers),
                     SmartPrayerNotificationManager.getSpecialNotificationId(prayerDate, SmartPrayerNotificationManager.SPECIAL_SLOT_NAFL_AWWABIN),
                     SmartPrayerNotificationManager.CHANNEL_QUIET_REMINDER
                 )
@@ -242,8 +240,6 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
         val prayerNameRaw = intent.getStringExtra(SmartPrayerNotificationManager.EXTRA_PRAYER_NAME) ?: ""
         val prayerDate = intent.getStringExtra(SmartPrayerNotificationManager.EXTRA_PRAYER_DATE)
             ?: java.time.LocalDate.now().toString()
-        val lang = com.example.data.util.AppLocaleManager.getPersistedLanguage(context)
-        val localizedContext = com.example.data.util.AppLocaleManager.createLocalizedContext(context, lang)
         val prayerNameEnum = PrayerDisplayUtils.parsePrayerName(prayerNameRaw)
         val isFriday = PrayerDisplayUtils.isFriday(prayerDate)
         val displayName = PrayerDisplayUtils.getLocalizedPrayerName(context, prayerNameEnum, isFriday)
@@ -262,8 +258,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                 if (!isRecorded) {
                     showFardPrayerNotification(
                         context = context,
-                        title = localizedContext.getString(R.string.notif_prayer_reminder_title, displayName),
-                        message = localizedContext.getString(R.string.notif_followup_question, displayName),
+                        title = context.getString(R.string.notif_prayer_reminder_title, displayName),
+                        message = context.getString(R.string.notif_followup_question, displayName),
                         notificationId = notifId,
                         prayerName = prayerNameEnum.name,
                         displayName = displayName,
@@ -461,9 +457,6 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent)
 
-        val lang = com.example.data.util.AppLocaleManager.getPersistedLanguage(context)
-        val localizedContext = com.example.data.util.AppLocaleManager.createLocalizedContext(context, lang)
-
         // Action Order:
         // 1. Mark as prayed (Primary action)
         // 2. Open FiveLight (Secondary action)
@@ -487,14 +480,14 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             )
             builder.addAction(
                 R.drawable.ic_notification_small,
-                localizedContext.getString(R.string.notif_action_mark_prayed),
+                context.getString(R.string.notif_action_mark_prayed),
                 markPrayedPendingIntent
             )
         }
 
         builder.addAction(
             R.drawable.ic_notification_small,
-            localizedContext.getString(R.string.app_name),
+            context.getString(R.string.app_name),
             openAppPendingIntent
         )
 
@@ -514,9 +507,6 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
         offsetMins: Int = 15
     ) {
         SmartPrayerNotificationManager.createNotificationChannels(context)
-
-        val lang = com.example.data.util.AppLocaleManager.getPersistedLanguage(context)
-        val localizedContext = com.example.data.util.AppLocaleManager.createLocalizedContext(context, lang)
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
@@ -551,7 +541,7 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
         )
 
         val title = "✓ $displayName"
-        val message = localizedContext.getString(R.string.home_prayed)
+        val message = context.getString(R.string.home_prayed)
 
         val builder = NotificationCompat.Builder(context, SmartPrayerNotificationManager.CHANNEL_PRAYER_TIME)
             .setSmallIcon(R.drawable.ic_notification_small)
@@ -564,7 +554,7 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
             .setContentIntent(openAppPendingIntent)
             .addAction(
                 R.drawable.ic_notification_small,
-                localizedContext.getString(R.string.notif_action_undo),
+                context.getString(R.string.notif_action_undo),
                 undoPendingIntent
             )
 

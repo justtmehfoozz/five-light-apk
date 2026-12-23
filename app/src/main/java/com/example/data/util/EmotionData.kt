@@ -614,7 +614,7 @@ object EmotionData {
                     id = "emo_defeated",
                     title = "Prayer of Prophet Nuh When Feeling Overpowered",
                     arabic = "أَنِّي مَغْلُوبٌ فَانْتَصِرْ",
-                    transliteration = "Anni maghtubun fantasir.",
+                    transliteration = "Anni maghlubun fantasir.",
                     translation = "Indeed, I am overpowered, so help me.",
                     category = "Emotion",
                     reference = "Surah Al-Qamar (54:10)",
@@ -935,13 +935,14 @@ object EmotionData {
                 isDarkText = false,
                 duaItem = DuaItem(
                     id = "emo_uncertain",
-                    title = "Dua when Unsure of the Future",
-                    arabic = "اللَّهُمَّ خِرْ لِي وَاخْتАРْ لِي",
-                    transliteration = "Allahumma khir li wakhtar li.",
-                    translation = "O Allah, choose for me and select for me what is best.",
+                    title = "Supplication for Guidance & Right Decision",
+                    arabic = "اللَّهُمَّ اهْدِنِي وَسَدِّدْنِي",
+                    transliteration = "Allahum-mahdini wa saddidni.",
+                    translation = "O Allah, guide me and keep me on the straight and correct path.",
                     category = "Emotion",
-                    reference = "Jami' at-Tirmidhi 3516",
-                    authenticityGrade = "Authentic (Hasan)"
+                    reference = "Sahih Muslim 2725",
+                    authenticityGrade = "Sahih (Authentic)",
+                    benefitOrNotes = "Ali ibn Abi Talib reported that the Prophet ﷺ instructed him to ask Allah specifically for guidance (hidayah) and steadfast correctness (saddad) when facing confusion."
                 )
             ),
             // 50. Uneasy

@@ -51,6 +51,7 @@ private val AuthoritativeHorizontalPadding = 24.dp
 @Composable
 fun WordExplorerBottomSheet(
     wordInfo: QuranWordInfo,
+    selectedTranslation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH,
     onNavigateToVerse: (surahNumber: Int, verseNumber: Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -457,6 +458,7 @@ fun WordExplorerBottomSheet(
                                     currentWord = currentWord,
                                     selectedTab = selectedTab,
                                     isCurrentVerse = isCurrentVerse,
+                                    selectedTranslation = selectedTranslation,
                                     onClick = {
                                         onNavigateToVerse(occ.surahNumber, occ.verseNumber)
                                         onDismiss()
@@ -482,6 +484,7 @@ private fun WordOccurrenceEditorialItem(
     currentWord: QuranWordInfo,
     selectedTab: Int,
     isCurrentVerse: Boolean,
+    selectedTranslation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -573,11 +576,12 @@ private fun WordOccurrenceEditorialItem(
             }
         }
 
-        // English Translation Context (LTR, comfortable line height, natural wrapping)
-        if (occurrence.textEnglish.isNotBlank()) {
+        // Translation Context (LTR, comfortable line height, natural wrapping)
+        val occurrenceTranslation = occurrence.translationFor(selectedTranslation)
+        if (occurrenceTranslation.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = occurrence.textEnglish,
+                text = occurrenceTranslation,
                 fontFamily = SpaceGrotesk,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,

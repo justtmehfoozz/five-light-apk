@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.HijriDate
 import com.example.data.model.IslamicDateState
+import com.example.data.model.QuranTranslation
 import com.example.data.util.PrayerDisplayUtils
 import com.example.ui.components.GlassHeader
 import com.example.ui.components.PageHeader
@@ -117,6 +118,8 @@ fun ExploreScreen(
     onUpdateHijriAdjustment: (Int) -> Unit = {},
     hasSavedLocation: Boolean = true,
     is24Hour: Boolean = false,
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {},
     getMaghribMillisForDate: (java.time.LocalDate) -> Long? = { null },
     activeSubRoute: String = "main",
     onSubRouteChange: (String) -> Unit = {},
@@ -171,7 +174,9 @@ fun ExploreScreen(
                     onBack = { onSubRouteChange("main") },
                     initialCategory = targetDuaCategory,
                     initialDuaId = targetDuaId,
-                    isActiveTab = isActiveTab
+                    isActiveTab = isActiveTab,
+                    selectedTranslation = selectedTranslation,
+                    onSelectTranslation = onSelectTranslation
                 )
             }
             "names" -> {

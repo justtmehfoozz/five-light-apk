@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -892,8 +893,15 @@ private fun VerifiedDuaCard(
 // =============================================================================
 @Composable
 private fun SuicidalCrisisSupportBanner(modifier: Modifier = Modifier) {
-    val textPrimary = Color.semanticPrimaryText
-    val textSecondary = Color.semanticSecondaryText
+    val context = LocalContext.current
+    val openDialer: (String) -> Unit = { number ->
+        try {
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {}
+    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -911,57 +919,74 @@ private fun SuicidalCrisisSupportBanner(modifier: Modifier = Modifier) {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "You are not alone. Help is available.",
+                    text = "You are not alone. Call Tele-MANAS 14416 (free, 24x7) or 112 in an emergency.",
                     fontFamily = SerifHeaderFont,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = textPrimary
+                    color = Color.semanticPrimaryText,
+                    lineHeight = 20.sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Text(
-                text = "You are deeply valuable and loved by Allah. Experiencing intense pain or dark thoughts is an overwhelming test and is never a sign of weak faith. Please reach out to someone who can support you right now:",
-                fontFamily = SpaceGrotesk,
-                fontSize = 13.sp,
-                color = textSecondary,
-                lineHeight = 19.sp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .padding(12.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "• US / Canada: Call or text 988 (24/7 Crisis Lifeline)",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary
-                )
-                Text(
-                    text = "• UK: Call 111 (NHS) or 116 123 (Samaritans)",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary
-                )
-                Text(
-                    text = "• International: Visit befrienders.org for crisis support worldwide",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary
-                )
+                Button(
+                    onClick = { openDialer("14416") },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("emotion_dua_call_14416_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhoneInTalk,
+                        contentDescription = "Call Tele-MANAS 14416",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Call 14416",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Button(
+                    onClick = { openDialer("112") },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("emotion_dua_call_112_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhoneInTalk,
+                        contentDescription = "Call Emergency 112",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Call 112",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

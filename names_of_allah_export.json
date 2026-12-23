@@ -1,0 +1,732 @@
+{
+  "export_info": {
+    "description": "Exact export of all 99 Names of Allah content from FiveLight source code. No text has been translated, corrected, skipped, or shortened.",
+    "data_file": "app/src/main/java/com/example/data/model/NameOfAllah.kt",
+    "screen_file": "app/src/main/java/com/example/ui/screens/NamesOfAllahScreen.kt",
+    "reachable_in_app": true,
+    "navigation_path": "Explore tab (ExploreScreen.kt) -> card destination \"names\" -> NamesOfAllahScreen",
+    "total_names": 99,
+    "has_descriptions_or_benefits": false,
+    "note": "NameOfAllah data model only contains number, nameArabic, nameTransliteration, and englishMeaning. No description or benefit field exists in the current code."
+  },
+  "screen_text": {
+    "explore_screen_card": {
+      "file": "app/src/main/java/com/example/ui/screens/ExploreScreen.kt",
+      "title": "Names of Allah",
+      "subtitle": "The 99 Beautiful Names",
+      "badge_text": "99",
+      "destination": "names"
+    },
+    "names_of_allah_screen": {
+      "file": "app/src/main/java/com/example/ui/screens/NamesOfAllahScreen.kt",
+      "header_title_res": "R.string.explore_names_of_allah",
+      "header_title": "99 Names of Allah",
+      "back_button_content_description_res": "R.string.action_back",
+      "back_button_content_description": "Back",
+      "share_button_content_description_format": "Share {item.nameTransliteration}",
+      "share_chooser_title": "Share Name of Allah",
+      "share_title_extra_template": "{item.nameTransliteration}",
+      "share_text_template": "{item.nameTransliteration}\n\n{item.nameArabic}\n\n{item.englishMeaning}",
+      "unused_related_string_resources": {
+        "R.string.explore_names_subtitle": "The 99 Beautiful Names (Asma-ul-Husna)",
+        "R.string.nav_names": "Names of Allah",
+        "R.string.names_meaning": "Meaning"
+      }
+    }
+  },
+  "names": [
+    {
+      "number": 1,
+      "arabic": "الرَّحْمَٰنُ",
+      "transliteration": "Ar-Rahman",
+      "english_meaning": "The Most Merciful",
+      "description_or_benefit": null
+    },
+    {
+      "number": 2,
+      "arabic": "الرَّحِيمُ",
+      "transliteration": "Ar-Raheem",
+      "english_meaning": "The Especially Merciful",
+      "description_or_benefit": null
+    },
+    {
+      "number": 3,
+      "arabic": "الْمَلِكُ",
+      "transliteration": "Al-Malik",
+      "english_meaning": "The King",
+      "description_or_benefit": null
+    },
+    {
+      "number": 4,
+      "arabic": "الْقُدُّوسُ",
+      "transliteration": "Al-Quddus",
+      "english_meaning": "The Most Sacred",
+      "description_or_benefit": null
+    },
+    {
+      "number": 5,
+      "arabic": "السَّلاَمُ",
+      "transliteration": "As-Salam",
+      "english_meaning": "The Source of Peace",
+      "description_or_benefit": null
+    },
+    {
+      "number": 6,
+      "arabic": "الْمُؤْمِنُ",
+      "transliteration": "Al-Mu'min",
+      "english_meaning": "The Infuser of Faith",
+      "description_or_benefit": null
+    },
+    {
+      "number": 7,
+      "arabic": "الْمُهَيْمِنُ",
+      "transliteration": "Al-Muhaymin",
+      "english_meaning": "The Guardian",
+      "description_or_benefit": null
+    },
+    {
+      "number": 8,
+      "arabic": "الْعَزِيزُ",
+      "transliteration": "Al-Aziz",
+      "english_meaning": "The All-Mighty",
+      "description_or_benefit": null
+    },
+    {
+      "number": 9,
+      "arabic": "الْجَبَّارُ",
+      "transliteration": "Al-Jabbar",
+      "english_meaning": "The Compeller",
+      "description_or_benefit": null
+    },
+    {
+      "number": 10,
+      "arabic": "الْمُتَكَبِّرُ",
+      "transliteration": "Al-Mutakabbir",
+      "english_meaning": "The Supreme",
+      "description_or_benefit": null
+    },
+    {
+      "number": 11,
+      "arabic": "الْخَالِقُ",
+      "transliteration": "Al-Khaliq",
+      "english_meaning": "The Creator",
+      "description_or_benefit": null
+    },
+    {
+      "number": 12,
+      "arabic": "الْبَارِئُ",
+      "transliteration": "Al-Bari'",
+      "english_meaning": "The Evolver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 13,
+      "arabic": "الْمُصَوِّرُ",
+      "transliteration": "Al-Musawwir",
+      "english_meaning": "The Flawless Shaper",
+      "description_or_benefit": null
+    },
+    {
+      "number": 14,
+      "arabic": "الْغَفَّارُ",
+      "transliteration": "Al-Ghaffar",
+      "english_meaning": "The Constant Forgiver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 15,
+      "arabic": "الْقَهَّارُ",
+      "transliteration": "Al-Qahhar",
+      "english_meaning": "The All-Subduing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 16,
+      "arabic": "الْوَهَّابُ",
+      "transliteration": "Al-Wahhab",
+      "english_meaning": "The Supreme Bestower",
+      "description_or_benefit": null
+    },
+    {
+      "number": 17,
+      "arabic": "الرَّزَّاقُ",
+      "transliteration": "Ar-Razzaq",
+      "english_meaning": "The Constant Provider",
+      "description_or_benefit": null
+    },
+    {
+      "number": 18,
+      "arabic": "الْفَتَّاحُ",
+      "transliteration": "Al-Fattah",
+      "english_meaning": "The Supreme Solver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 19,
+      "arabic": "الْعَلِيمُ",
+      "transliteration": "Al-Alim",
+      "english_meaning": "The All-Knowing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 20,
+      "arabic": "الْقَابِضُ",
+      "transliteration": "Al-Qabid",
+      "english_meaning": "The Restrainer",
+      "description_or_benefit": null
+    },
+    {
+      "number": 21,
+      "arabic": "الْبَاسِطُ",
+      "transliteration": "Al-Basit",
+      "english_meaning": "The Extender",
+      "description_or_benefit": null
+    },
+    {
+      "number": 22,
+      "arabic": "الْخَافِضُ",
+      "transliteration": "Al-Khafidh",
+      "english_meaning": "The Abaser",
+      "description_or_benefit": null
+    },
+    {
+      "number": 23,
+      "arabic": "الرَّافِعُ",
+      "transliteration": "Ar-Rafi'",
+      "english_meaning": "The Exalter",
+      "description_or_benefit": null
+    },
+    {
+      "number": 24,
+      "arabic": "الْمُعِزُّ",
+      "transliteration": "Al-Mu'izz",
+      "english_meaning": "The Bestower of Honour",
+      "description_or_benefit": null
+    },
+    {
+      "number": 25,
+      "arabic": "المذِلُّ",
+      "transliteration": "Al-Mudhill",
+      "english_meaning": "The Humiliator",
+      "description_or_benefit": null
+    },
+    {
+      "number": 26,
+      "arabic": "السَّمِيعُ",
+      "transliteration": "As-Sami'",
+      "english_meaning": "The All-Hearing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 27,
+      "arabic": "الْبَصِيرُ",
+      "transliteration": "Al-Basir",
+      "english_meaning": "The All-Seeing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 28,
+      "arabic": "الْحَكَمُ",
+      "transliteration": "Al-Hakam",
+      "english_meaning": "The Impartial Judge",
+      "description_or_benefit": null
+    },
+    {
+      "number": 29,
+      "arabic": "الْعَدْلُ",
+      "transliteration": "Al-Adl",
+      "english_meaning": "The Utterly Just",
+      "description_or_benefit": null
+    },
+    {
+      "number": 30,
+      "arabic": "اللَّطِيفُ",
+      "transliteration": "Al-Latif",
+      "english_meaning": "The Subtle One",
+      "description_or_benefit": null
+    },
+    {
+      "number": 31,
+      "arabic": "الْخَبِيرُ",
+      "transliteration": "Al-Khabir",
+      "english_meaning": "The All-Aware",
+      "description_or_benefit": null
+    },
+    {
+      "number": 32,
+      "arabic": "الْحَلِيمُ",
+      "transliteration": "Al-Halim",
+      "english_meaning": "The Most Forbearing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 33,
+      "arabic": "الْعَظِيمُ",
+      "transliteration": "Al-Azim",
+      "english_meaning": "The Magnificent",
+      "description_or_benefit": null
+    },
+    {
+      "number": 34,
+      "arabic": "الْغَفُورُ",
+      "transliteration": "Al-Ghafur",
+      "english_meaning": "The Great Forgiver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 35,
+      "arabic": "الشَّكُورُ",
+      "transliteration": "Ash-Shakur",
+      "english_meaning": "The Most Appreciative",
+      "description_or_benefit": null
+    },
+    {
+      "number": 36,
+      "arabic": "الْعَلِيُّ",
+      "transliteration": "Al-Aliyy",
+      "english_meaning": "The Most High",
+      "description_or_benefit": null
+    },
+    {
+      "number": 37,
+      "arabic": "الْكَبِيرُ",
+      "transliteration": "Al-Kabir",
+      "english_meaning": "The Most Great",
+      "description_or_benefit": null
+    },
+    {
+      "number": 38,
+      "arabic": "الْحَفِيظُ",
+      "transliteration": "Al-Hafidh",
+      "english_meaning": "The Preserver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 39,
+      "arabic": "الْمُقِيتُ",
+      "transliteration": "Al-Muqit",
+      "english_meaning": "The Sustainer",
+      "description_or_benefit": null
+    },
+    {
+      "number": 40,
+      "arabic": "الْحَسِيبُ",
+      "transliteration": "Al-Hasib",
+      "english_meaning": "The Reckoner",
+      "description_or_benefit": null
+    },
+    {
+      "number": 41,
+      "arabic": "الْجَلِيلُ",
+      "transliteration": "Al-Jalil",
+      "english_meaning": "The Majestic",
+      "description_or_benefit": null
+    },
+    {
+      "number": 42,
+      "arabic": "الْكَرِيمُ",
+      "transliteration": "Al-Karim",
+      "english_meaning": "The Most Generous",
+      "description_or_benefit": null
+    },
+    {
+      "number": 43,
+      "arabic": "الرَّقِيبُ",
+      "transliteration": "Ar-Raqib",
+      "english_meaning": "The Watchful",
+      "description_or_benefit": null
+    },
+    {
+      "number": 44,
+      "arabic": "الْمُجِيبُ",
+      "transliteration": "Al-Mujib",
+      "english_meaning": "The Responsive",
+      "description_or_benefit": null
+    },
+    {
+      "number": 45,
+      "arabic": "الْوَاسِعُ",
+      "transliteration": "Al-Wasi'",
+      "english_meaning": "The All-Encompassing",
+      "description_or_benefit": null
+    },
+    {
+      "number": 46,
+      "arabic": "الْحَكِيمُ",
+      "transliteration": "Al-Hakim",
+      "english_meaning": "The All-Wise",
+      "description_or_benefit": null
+    },
+    {
+      "number": 47,
+      "arabic": "الْوَدُودُ",
+      "transliteration": "Al-Wadud",
+      "english_meaning": "The Loving One",
+      "description_or_benefit": null
+    },
+    {
+      "number": 48,
+      "arabic": "الْمَجِيدُ",
+      "transliteration": "Al-Majid",
+      "english_meaning": "The All-Glorious",
+      "description_or_benefit": null
+    },
+    {
+      "number": 49,
+      "arabic": "الْبَاعِثُ",
+      "transliteration": "Al-Ba'ith",
+      "english_meaning": "The Resurrector",
+      "description_or_benefit": null
+    },
+    {
+      "number": 50,
+      "arabic": "الشَّهِيدُ",
+      "transliteration": "Ash-Shahid",
+      "english_meaning": "The All-Observing Witness",
+      "description_or_benefit": null
+    },
+    {
+      "number": 51,
+      "arabic": "الْحَقُّ",
+      "transliteration": "Al-Haqq",
+      "english_meaning": "The Absolute Truth",
+      "description_or_benefit": null
+    },
+    {
+      "number": 52,
+      "arabic": "الْوَكِيلُ",
+      "transliteration": "Al-Wakil",
+      "english_meaning": "The Trustee",
+      "description_or_benefit": null
+    },
+    {
+      "number": 53,
+      "arabic": "الْقَوِيُّ",
+      "transliteration": "Al-Qawiyy",
+      "english_meaning": "The All-Strong",
+      "description_or_benefit": null
+    },
+    {
+      "number": 54,
+      "arabic": "الْمَتِينُ",
+      "transliteration": "Al-Matin",
+      "english_meaning": "The Firm",
+      "description_or_benefit": null
+    },
+    {
+      "number": 55,
+      "arabic": "الْوَلِيُّ",
+      "transliteration": "Al-Waliyy",
+      "english_meaning": "The Protecting Friend",
+      "description_or_benefit": null
+    },
+    {
+      "number": 56,
+      "arabic": "الْحَمِيدُ",
+      "transliteration": "Al-Hamid",
+      "english_meaning": "The Praiseworthy",
+      "description_or_benefit": null
+    },
+    {
+      "number": 57,
+      "arabic": "الْمُحْصِي",
+      "transliteration": "Al-Muhsi",
+      "english_meaning": "The All-Enumerating",
+      "description_or_benefit": null
+    },
+    {
+      "number": 58,
+      "arabic": "الْمُبْدِئُ",
+      "transliteration": "Al-Mubdi'",
+      "english_meaning": "The Originator",
+      "description_or_benefit": null
+    },
+    {
+      "number": 59,
+      "arabic": "الْمُعِيدُ",
+      "transliteration": "Al-Mu'id",
+      "english_meaning": "The Restorer",
+      "description_or_benefit": null
+    },
+    {
+      "number": 60,
+      "arabic": "الْمُحْيِي",
+      "transliteration": "Al-Muhyi",
+      "english_meaning": "The Giver of Life",
+      "description_or_benefit": null
+    },
+    {
+      "number": 61,
+      "arabic": "الْمُمِيتُ",
+      "transliteration": "Al-Mumit",
+      "english_meaning": "The Bringer of Death",
+      "description_or_benefit": null
+    },
+    {
+      "number": 62,
+      "arabic": "الْحَيُّ",
+      "transliteration": "Al-Hayy",
+      "english_meaning": "The Ever-Living",
+      "description_or_benefit": null
+    },
+    {
+      "number": 63,
+      "arabic": "الْقَيُّومُ",
+      "transliteration": "Al-Qayyum",
+      "english_meaning": "The Sustainer of Existence",
+      "description_or_benefit": null
+    },
+    {
+      "number": 64,
+      "arabic": "الْوَاجِدُ",
+      "transliteration": "Al-Wajid",
+      "english_meaning": "The Perceiver",
+      "description_or_benefit": null
+    },
+    {
+      "number": 65,
+      "arabic": "الْمَاجِدُ",
+      "transliteration": "Al-Majid",
+      "english_meaning": "The Illustrious",
+      "description_or_benefit": null
+    },
+    {
+      "number": 66,
+      "arabic": "الْوَاحِدُ",
+      "transliteration": "Al-Wahid",
+      "english_meaning": "The One",
+      "description_or_benefit": null
+    },
+    {
+      "number": 67,
+      "arabic": "الأَحَدُ",
+      "transliteration": "Al-Ahad",
+      "english_meaning": "The Indivisible",
+      "description_or_benefit": null
+    },
+    {
+      "number": 68,
+      "arabic": "الصَّمَدُ",
+      "transliteration": "As-Samad",
+      "english_meaning": "The Eternal Refuge",
+      "description_or_benefit": null
+    },
+    {
+      "number": 69,
+      "arabic": "الْقَادِرُ",
+      "transliteration": "Al-Qadir",
+      "english_meaning": "The Omnipotent",
+      "description_or_benefit": null
+    },
+    {
+      "number": 70,
+      "arabic": "الْمُقْتَدِرُ",
+      "transliteration": "Al-Muqtadir",
+      "english_meaning": "The Powerful",
+      "description_or_benefit": null
+    },
+    {
+      "number": 71,
+      "arabic": "الْمُقَدِّمُ",
+      "transliteration": "Al-Muqaddim",
+      "english_meaning": "The Expediter",
+      "description_or_benefit": null
+    },
+    {
+      "number": 72,
+      "arabic": "الْمُؤَخِّرُ",
+      "transliteration": "Al-Mu'akhkhir",
+      "english_meaning": "The Delayer",
+      "description_or_benefit": null
+    },
+    {
+      "number": 73,
+      "arabic": "الأَوَّلُ",
+      "transliteration": "Al-Awwal",
+      "english_meaning": "The First",
+      "description_or_benefit": null
+    },
+    {
+      "number": 74,
+      "arabic": "الآخِرُ",
+      "transliteration": "Al-Akhir",
+      "english_meaning": "The Last",
+      "description_or_benefit": null
+    },
+    {
+      "number": 75,
+      "arabic": "الظَّاهِرُ",
+      "transliteration": "Az-Zahir",
+      "english_meaning": "The Manifest",
+      "description_or_benefit": null
+    },
+    {
+      "number": 76,
+      "arabic": "الْبَاطِنُ",
+      "transliteration": "Al-Batin",
+      "english_meaning": "The Hidden",
+      "description_or_benefit": null
+    },
+    {
+      "number": 77,
+      "arabic": "الْوَالِي",
+      "transliteration": "Al-Wali",
+      "english_meaning": "The Governor",
+      "description_or_benefit": null
+    },
+    {
+      "number": 78,
+      "arabic": "الْمُتَعَالِي",
+      "transliteration": "Al-Muta'ali",
+      "english_meaning": "The Exalted",
+      "description_or_benefit": null
+    },
+    {
+      "number": 79,
+      "arabic": "الْبَرُّ",
+      "transliteration": "Al-Barr",
+      "english_meaning": "The Source of Goodness",
+      "description_or_benefit": null
+    },
+    {
+      "number": 80,
+      "arabic": "التَّوَّابُ",
+      "transliteration": "At-Tawwab",
+      "english_meaning": "The Ever-Pardoning",
+      "description_or_benefit": null
+    },
+    {
+      "number": 81,
+      "arabic": "الْمُنْتَقِمُ",
+      "transliteration": "Al-Muntaqim",
+      "english_meaning": "The Avenger",
+      "description_or_benefit": null
+    },
+    {
+      "number": 82,
+      "arabic": "الْعَفُوُّ",
+      "transliteration": "Al-Afuww",
+      "english_meaning": "The Pardoner",
+      "description_or_benefit": null
+    },
+    {
+      "number": 83,
+      "arabic": "الرَّؤُوفُ",
+      "transliteration": "Ar-Ra'uf",
+      "english_meaning": "The Most Kind",
+      "description_or_benefit": null
+    },
+    {
+      "number": 84,
+      "arabic": "مَالِكُ الْمُلْكِ",
+      "transliteration": "Malik-ul-Mulk",
+      "english_meaning": "Master of the Kingdom",
+      "description_or_benefit": null
+    },
+    {
+      "number": 85,
+      "arabic": "ذُو الْجَلاَلِ وَالإِكْرَامِ",
+      "transliteration": "Dhul-Jalali wal-Ikram",
+      "english_meaning": "Possessor of Glory and Honour",
+      "description_or_benefit": null
+    },
+    {
+      "number": 86,
+      "arabic": "الْمُقْسِطُ",
+      "transliteration": "Al-Muqsit",
+      "english_meaning": "The Equitable",
+      "description_or_benefit": null
+    },
+    {
+      "number": 87,
+      "arabic": "الْجَامِعُ",
+      "transliteration": "Al-Jami'",
+      "english_meaning": "The Gatherer",
+      "description_or_benefit": null
+    },
+    {
+      "number": 88,
+      "arabic": "الْغَنِيُّ",
+      "transliteration": "Al-Ghaniyy",
+      "english_meaning": "The Self-Sufficient",
+      "description_or_benefit": null
+    },
+    {
+      "number": 89,
+      "arabic": "الْمُغْنِي",
+      "transliteration": "Al-Mughni",
+      "english_meaning": "The Enricher",
+      "description_or_benefit": null
+    },
+    {
+      "number": 90,
+      "arabic": "الْمَانِعُ",
+      "transliteration": "Al-Mani'",
+      "english_meaning": "The Withholder",
+      "description_or_benefit": null
+    },
+    {
+      "number": 91,
+      "arabic": "الضَّارُّ",
+      "transliteration": "Ad-Darr",
+      "english_meaning": "The Distresser",
+      "description_or_benefit": null
+    },
+    {
+      "number": 92,
+      "arabic": "النَّافِعُ",
+      "transliteration": "An-Nafi'",
+      "english_meaning": "The Propitiator",
+      "description_or_benefit": null
+    },
+    {
+      "number": 93,
+      "arabic": "النُّورُ",
+      "transliteration": "An-Nur",
+      "english_meaning": "The Light",
+      "description_or_benefit": null
+    },
+    {
+      "number": 94,
+      "arabic": "الْهَادِي",
+      "transliteration": "Al-Hadi",
+      "english_meaning": "The Guide",
+      "description_or_benefit": null
+    },
+    {
+      "number": 95,
+      "arabic": "الْبَدِيعُ",
+      "transliteration": "Al-Badi'",
+      "english_meaning": "The Incomparable Originator",
+      "description_or_benefit": null
+    },
+    {
+      "number": 96,
+      "arabic": "الْبَاقِي",
+      "transliteration": "Al-Baqi",
+      "english_meaning": "The Everlasting",
+      "description_or_benefit": null
+    },
+    {
+      "number": 97,
+      "arabic": "الْوَارِثُ",
+      "transliteration": "Al-Warith",
+      "english_meaning": "The Inheritor of All",
+      "description_or_benefit": null
+    },
+    {
+      "number": 98,
+      "arabic": "الرَّشِيدُ",
+      "transliteration": "Ar-Rashid",
+      "english_meaning": "The Guide to Right Path",
+      "description_or_benefit": null
+    },
+    {
+      "number": 99,
+      "arabic": "الصَّبُورُ",
+      "transliteration": "As-Sabur",
+      "english_meaning": "The Timeless Patient",
+      "description_or_benefit": null
+    }
+  ]
+}
