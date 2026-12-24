@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -270,4 +271,67 @@ internal fun Modifier.fiveLightDockGlass(
         ambientShadowColor = ambientShadowColor,
         blurRadius = 24.dp
     )
+}
+
+/**
+ * Higher-readability frosted glass preset for Home daily popups (Dua / Hadith of the Day).
+ * Uses stronger live blur, reduced backdrop saturation, and a translucent tint directly
+ * over the blur so text stays clear even over bright yellow/orange prayer cards.
+ */
+@Composable
+internal fun Modifier.fiveLightPopupGlass(
+    hazeState: HazeState,
+    shape: Shape,
+    isDark: Boolean
+): Modifier {
+    val overlayTint = if (isDark) {
+        Color.Black.copy(alpha = 0.60f)
+    } else {
+        Color.White.copy(alpha = 0.75f)
+    }
+    val fallbackColor = if (isDark) {
+        Color.Black.copy(alpha = 0.85f)
+    } else {
+        Color.White.copy(alpha = 0.90f)
+    }
+    val borderColor = if (isDark) {
+        Color.White.copy(alpha = 0.18f)
+    } else {
+        Color.Black.copy(alpha = 0.10f)
+    }
+    val spotShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.55f)
+    } else {
+        Color.Black.copy(alpha = 0.22f)
+    }
+    val ambientShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.28f)
+    } else {
+        Color.Black.copy(alpha = 0.10f)
+    }
+    return this
+        .shadow(
+            elevation = 24.dp,
+            shape = shape,
+            spotColor = spotShadowColor,
+            ambientColor = ambientShadowColor
+        )
+        .clip(shape)
+        .hazeChild(
+            state = hazeState,
+            style = HazeStyle(
+                backgroundColor = if (isDark) Color.Black else Color.White,
+                tints = listOf(
+                    HazeTint(Color(0xFF808080).copy(alpha = 0.72f), BlendMode.Saturation),
+                    HazeTint(overlayTint, BlendMode.SrcOver)
+                ),
+                fallbackTint = HazeTint(fallbackColor),
+                blurRadius = 40.dp
+            )
+        )
+        .border(
+            width = 1.dp,
+            color = borderColor,
+            shape = shape
+        )
 }

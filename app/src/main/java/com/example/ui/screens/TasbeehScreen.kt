@@ -13,6 +13,7 @@ import com.example.ui.theme.semanticError
 import com.example.ui.theme.semanticSurface
 import com.example.ui.theme.semanticSurfaceElevated
 import com.example.ui.theme.semanticPrimaryText
+import com.example.ui.theme.semanticSecondaryText
 import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticBorder
 import com.example.ui.theme.semanticBackground
@@ -26,6 +27,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -71,6 +73,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +83,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -164,7 +168,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -191,6 +199,8 @@ fun TasbeehScreen(
     dhikrTarget: Int,
     targets: List<Int> = listOf(33, 99, 100),
     dhikrHistory: List<DhikrHistoryEntity>,
+    lifetimeDhikrCounts: Map<String, Long> = emptyMap(),
+    lifetimeDhikrLabels: Map<String, String> = emptyMap(),
     selectedTasbeehSound: TasbeehSound,
     onSelectPreset: (DhikrPreset) -> Unit,
     onReorderPresets: (List<DhikrPreset>) -> Unit = {},
@@ -1407,121 +1417,262 @@ fun TasbeehScreen(
 
     // SECTION 10: ModalBottomSheet for Dhikr History
     if (showHistorySheet) {
+        val numberFormatter = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+        val reduceMotion = remember(context) {
+            try {
+                val transitionScale = Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.TRANSITION_ANIMATION_SCALE,
+                    1.0f
+                )
+                val animatorScale = Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1.0f
+                )
+                transitionScale == 0f || animatorScale == 0f
+            } catch (_: Exception) {
+                false
+            }
+        }
+        val lifetimeBreakdown = remember(lifetimeDhikrCounts, lifetimeDhikrLabels, presets) {
+            val presetOrder = presets.mapIndexed { index, preset -> preset.id to index }.toMap()
+            val presetNames = presets.associate { it.id to it.nameEnglish }
+            lifetimeDhikrCounts.entries
+                .filter { it.value > 0L }
+                .map { (id, count) ->
+                    val name = presetNames[id]
+                        ?: lifetimeDhikrLabels[id]
+                        ?: id.removePrefix("legacy_").replace('_', ' ')
+                            .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString() }
+                    Triple(id, name, count)
+                }
+                .sortedWith(
+                    compareBy<Triple<String, String, Long>>(
+                        { presetOrder[it.first] ?: Int.MAX_VALUE },
+                        { -it.third },
+                        { it.second.lowercase(Locale.ROOT) }
+                    )
+                )
+        }
+        val lifetimeTotal = remember(lifetimeBreakdown) {
+            lifetimeBreakdown.sumOf { it.third }
+        }
+        val countRevealProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+        LaunchedEffect(showHistorySheet, reduceMotion, lifetimeTotal) {
+            if (reduceMotion || lifetimeTotal <= 0L) {
+                countRevealProgress.snapTo(1f)
+            } else {
+                countRevealProgress.snapTo(0f)
+                countRevealProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+        val displayedLifetimeTotal = (lifetimeTotal * countRevealProgress.value).roundToLong()
+
         ModalBottomSheet(
             onDismissRequest = { showHistorySheet = false },
             sheetState = historySheetState,
             containerColor = Color.semanticSurface,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .testTag("history_sheet_list"),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Completed Dhikr Sessions",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = SerifHeaderFont,
-                        color = Color.semanticPrimaryAccent
-                    )
-                    if (dhikrHistory.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.semanticBorder,
-                            modifier = Modifier.padding(start = 8.dp)
-                        ) {
-                            Text(
-                                text = "${dhikrHistory.size} total",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.semanticPrimaryText,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                item(key = "history_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tasbeeh_completed_sessions),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = SerifHeaderFont,
+                            color = Color.semanticPrimaryText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("history_sheet_title")
+                        )
+                        if (dhikrHistory.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.semanticBorder,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .testTag("history_session_count_chip")
+                            ) {
+                                Text(
+                                    text = if (dhikrHistory.size == 1) {
+                                        stringResource(R.string.tasbeeh_session_single)
+                                    } else {
+                                        stringResource(R.string.tasbeeh_sessions_count, dhikrHistory.size)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.semanticPrimaryText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (dhikrHistory.isEmpty()) {
-                    QuietEmptyState(modifier = Modifier.fillMaxWidth()) {
-                        Box(
+                item(key = "lifetime_dhikr_card") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.semanticSurfaceElevated,
+                        border = BorderStroke(1.dp, Color.semanticBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                            .testTag("lifetime_dhikr_card")
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "No completed sessions logged yet.\nComplete a dhikr round to see history.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.semanticMutedText,
-                                textAlign = TextAlign.Center
+                                text = numberFormatter.format(displayedLifetimeTotal),
+                                style = MaterialTheme.typography.displaySmall,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.semanticPrimaryText,
+                                modifier = Modifier.testTag("lifetime_dhikr_total")
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.tasbeeh_remembering_allah),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.semanticSecondaryText
+                            )
+
+                            if (lifetimeBreakdown.isNotEmpty()) {
+                                HorizontalDivider(
+                                    color = Color.semanticBorder,
+                                    modifier = Modifier.padding(vertical = 14.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    lifetimeBreakdown.forEach { (id, name, count) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("lifetime_breakdown_$id"),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = name,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.semanticSecondaryText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 12.dp)
+                                            )
+                                            Text(
+                                                text = numberFormatter.format(count),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = SpaceGrotesk,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color.semanticPrimaryText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (dhikrHistory.isEmpty()) {
+                    item(key = "history_empty_state") {
+                        QuietEmptyState(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No completed sessions logged yet.\nComplete a dhikr round to see history.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.semanticMutedText,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(bottom = 32.dp)
-                    ) {
-                        dhikrHistory.take(8).forEach { item ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.semanticSurface,
-                                border = BorderStroke(1.dp, Color.semanticBorder),
-                                modifier = Modifier.fillMaxWidth()
+                    items(
+                        items = dhikrHistory.take(8),
+                        key = { item -> "session_${item.syncId.ifEmpty { item.id.toString() }}" }
+                    ) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.semanticSurface,
+                            border = BorderStroke(1.dp, Color.semanticBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.dhikrName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.semanticPrimaryText
+                                    )
+                                    if (item.arabicText.isNotEmpty()) {
                                         Text(
-                                            text = item.dhikrName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
+                                            text = item.arabicText,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = Color.semanticPrimaryText
                                         )
-                                        if (item.arabicText.isNotEmpty()) {
-                                            Text(
-                                                text = item.arabicText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.semanticPrimaryAccent
-                                            )
-                                        }
-                                        val dateFormatted = try {
-                                            val sdf = java.text.SimpleDateFormat("d MMM yyyy, h:mm a", java.util.Locale.ENGLISH)
-                                            sdf.format(java.util.Date(item.timestamp))
-                                        } catch (_: Exception) { "" }
-                                        if (dateFormatted.isNotEmpty()) {
-                                            Text(
-                                                text = dateFormatted,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.semanticMutedText
-                                            )
-                                        }
                                     }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color.semanticBorder
-                                    ) {
+                                    val dateFormatted = try {
+                                        val sdf = java.text.SimpleDateFormat("d MMM yyyy, h:mm a", java.util.Locale.ENGLISH)
+                                        sdf.format(java.util.Date(item.timestamp))
+                                    } catch (_: Exception) { "" }
+                                    if (dateFormatted.isNotEmpty()) {
                                         Text(
-                                            text = "${item.countCompleted}/${item.target}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontFamily = SpaceGrotesk,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.semanticPrimaryText,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            text = dateFormatted,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.semanticMutedText
                                         )
                                     }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.semanticBorder
+                                ) {
+                                    Text(
+                                        text = "${item.countCompleted}/${item.target}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.semanticPrimaryText,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
                                 }
                             }
                         }

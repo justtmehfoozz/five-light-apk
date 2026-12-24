@@ -334,13 +334,18 @@ class AppRepository(
     }
 
     fun getOrGenerateDailyReflection(todayDateStr: String = getTodayDateString()): com.example.data.model.DailyReflectionItem {
-        val cachedDate = prefs?.getString("daily_reflection_date", null)
-        val cachedId = prefs?.getString("daily_reflection_id", null)
+        val rawCachedDate = prefs?.getString("daily_reflection_date", null)
+        val rawCachedId = prefs?.getString("daily_reflection_id", null)
+        val cachedId = if (rawCachedId == "HADITH_BUKHARI_6011") "HADITH_BUKHARI_6018" else rawCachedId
 
-        if (cachedDate == todayDateStr && !cachedId.isNullOrEmpty()) {
+        if (rawCachedId == "HADITH_BUKHARI_6011") {
+            prefs?.edit()?.putString("daily_reflection_id", cachedId)?.apply()
+        }
+
+        if (rawCachedDate == todayDateStr && !cachedId.isNullOrEmpty()) {
             val cachedItem = com.example.data.util.VerifiedReflectionPool.verifiedSources.find { it.id == cachedId }
             if (cachedItem != null) {
-                if (_dailyReflectionState.value?.id != cachedItem.id) {
+                if (_dailyReflectionState.value != cachedItem) {
                     _dailyReflectionState.value = cachedItem
                 }
                 return cachedItem
@@ -349,7 +354,13 @@ class AppRepository(
 
         // Need new daily selection for todayDateStr
         val historyRaw = prefs?.getString("daily_reflection_history", "") ?: ""
-        val historyList = if (historyRaw.isNotBlank()) historyRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+        val rawHistoryList = if (historyRaw.isNotBlank()) historyRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+        val historyList = rawHistoryList
+            .map { if (it == "HADITH_BUKHARI_6011") "HADITH_BUKHARI_6018" else it }
+            .distinct()
+        if (historyList != rawHistoryList) {
+            prefs?.edit()?.putString("daily_reflection_history", historyList.joinToString(","))?.apply()
+        }
 
         val allPool = com.example.data.util.VerifiedReflectionPool.verifiedSources
         val eligible = allPool.filter { !historyList.contains(it.id) }
@@ -600,6 +611,247 @@ class AppRepository(
         saveAllDhikrsToPrefs(updatedAll)
     }
 
+    // Lifetime Dhikr Totals (Monotonic, separate from session history)
+    private val lifetimeInitMutex = Mutex()
+    private val _lifetimeDhikrCounts = MutableStateFlow<Map<String, Long>>(loadLifetimeDhikrCounts())
+    val lifetimeDhikrCounts: StateFlow<Map<String, Long>> = _lifetimeDhikrCounts
+
+    private val _lifetimeDhikrLabels = MutableStateFlow<Map<String, String>>(loadLifetimeDhikrLabels())
+    val lifetimeDhikrLabels: StateFlow<Map<String, String>> = _lifetimeDhikrLabels
+
+    private fun loadLifetimeDhikrCounts(): Map<String, Long> {
+        val jsonString = prefs?.getString(KEY_LIFETIME_DHIKR_COUNTS_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = org.json.JSONObject(jsonString)
+            val map = linkedMapOf<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = obj.optLong(key, 0L)
+                if (key.isNotBlank() && value > 0L) {
+                    map[key] = value
+                }
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun saveLifetimeDhikrCountsToPrefs(counts: Map<String, Long>) {
+        val obj = org.json.JSONObject()
+        counts.forEach { (key, value) ->
+            if (key.isNotBlank() && value > 0L) {
+                obj.put(key, value)
+            }
+        }
+        prefs?.edit()?.putString(KEY_LIFETIME_DHIKR_COUNTS_JSON, obj.toString())?.apply()
+    }
+
+    private fun loadLifetimeDhikrLabels(): Map<String, String> {
+        val jsonString = prefs?.getString(KEY_LIFETIME_DHIKR_LABELS_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = org.json.JSONObject(jsonString)
+            val map = linkedMapOf<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val label = obj.optString(key, "").trim()
+                if (key.isNotBlank() && label.isNotEmpty()) {
+                    map[key] = label
+                }
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun saveLifetimeDhikrLabelsToPrefs(labels: Map<String, String>) {
+        val obj = org.json.JSONObject()
+        labels.forEach { (key, label) ->
+            if (key.isNotBlank() && label.isNotBlank()) {
+                obj.put(key, label.trim())
+            }
+        }
+        prefs?.edit()?.putString(KEY_LIFETIME_DHIKR_LABELS_JSON, obj.toString())?.apply()
+    }
+
+    fun isLifetimeDhikrInitialized(): Boolean {
+        return prefs?.getBoolean(KEY_LIFETIME_DHIKR_INITIALIZED, false) ?: false
+    }
+
+    fun incrementLifetimeDhikrCount(preset: DhikrPreset, notifySync: Boolean = true) {
+        val currentCounts = _lifetimeDhikrCounts.value.toMutableMap()
+        currentCounts[preset.id] = (currentCounts[preset.id] ?: 0L) + 1L
+        _lifetimeDhikrCounts.value = currentCounts
+        saveLifetimeDhikrCountsToPrefs(currentCounts)
+
+        if (preset.nameEnglish.isNotBlank()) {
+            val currentLabels = _lifetimeDhikrLabels.value
+            if (currentLabels[preset.id] != preset.nameEnglish.trim()) {
+                val updatedLabels = currentLabels.toMutableMap()
+                updatedLabels[preset.id] = preset.nameEnglish.trim()
+                _lifetimeDhikrLabels.value = updatedLabels
+                saveLifetimeDhikrLabelsToPrefs(updatedLabels)
+            }
+        }
+
+        if (notifySync) {
+            prefs?.edit()?.putLong("tasbeeh_updated_at", System.currentTimeMillis())?.apply()
+            if (syncManager?.isSyncingFromRemote?.get() != true) syncManager?.notifyTasbeehStateChanged()
+        }
+    }
+
+    private fun resolveLifetimeKeyForHistoryName(dhikrName: String): String {
+        val trimmed = dhikrName.trim()
+        if (trimmed.isEmpty()) return "legacy_dhikr"
+        DHIKR_PRESETS.firstOrNull { it.nameEnglish.equals(trimmed, ignoreCase = true) }?.let { return it.id }
+        _customDhikrs.value.firstOrNull { it.nameEnglish.equals(trimmed, ignoreCase = true) }?.let { return it.id }
+        _allDhikrs.value.firstOrNull { it.nameEnglish.equals(trimmed, ignoreCase = true) }?.let { return it.id }
+        val normalized = trimmed
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+        return if (normalized.isNotEmpty()) "legacy_$normalized" else "legacy_dhikr"
+    }
+
+    /**
+     * One-time initialization of persistent lifetime counts from all saved Tasbeeh history
+     * rows (without the 50-row UI query limit) plus any current unfinished active counts.
+     * Avoids double counting rounds that already reached target (since active count stays at
+     * target when a completion row is written to dhikr_history).
+     */
+    suspend fun initializeLifetimeDhikrCountsIfNeeded() = lifetimeInitMutex.withLock {
+        if (isLifetimeDhikrInitialized()) return@withLock
+
+        val history = db.dhikrHistoryDao().getAllDhikrHistoryDirect()
+        val computedCounts = linkedMapOf<String, Long>()
+        val computedLabels = _lifetimeDhikrLabels.value.toMutableMap()
+        val historyByKey = mutableMapOf<String, MutableList<DhikrHistoryEntity>>()
+
+        // 1. Seed from all completed history sessions in Room (no 50-row cap)
+        for (entry in history) {
+            val completed = entry.countCompleted.toLong()
+            if (completed <= 0L) continue
+            val key = resolveLifetimeKeyForHistoryName(entry.dhikrName)
+            computedCounts[key] = (computedCounts[key] ?: 0L) + completed
+            historyByKey.getOrPut(key) { mutableListOf() }.add(entry)
+            if (!computedLabels.containsKey(key) && entry.dhikrName.isNotBlank()) {
+                val presetName = (DHIKR_PRESETS + _customDhikrs.value).firstOrNull { it.id == key }?.nameEnglish
+                computedLabels[key] = presetName ?: entry.dhikrName.trim()
+            }
+        }
+
+        // 2. Add unfinished active counts without double counting completed target rounds
+        val candidatePresets = (DHIKR_PRESETS + _customDhikrs.value + _allDhikrs.value).distinctBy { it.id }
+        for (preset in candidatePresets) {
+            val activeCount = getSavedDhikrCount(preset.id)
+            if (activeCount <= 0) continue
+
+            val target = getSavedDhikrTarget(preset.id, preset.defaultTarget)
+            val keyHistory = historyByKey[preset.id].orEmpty()
+            val latest = keyHistory.maxByOrNull { it.timestamp }
+            val hasMatchingCompletion = target > 0 && keyHistory.any {
+                it.countCompleted == target && it.target == target
+            }
+
+            val unfinished = when {
+                // Sitting at target right after auto-logging completion -> already in history
+                target > 0 && activeCount == target && hasMatchingCompletion -> 0
+                // Tapped beyond target after auto-logging completion -> only count extra taps
+                target > 0 && activeCount > target && latest != null && latest.countCompleted == target && latest.target == target -> {
+                    activeCount - target
+                }
+                // Completed previously at an older target and then changed target higher -> avoid re-counting exact match
+                latest != null && activeCount == latest.countCompleted && latest.target < target && latest.countCompleted == latest.target -> 0
+                else -> activeCount
+            }
+
+            if (unfinished > 0) {
+                computedCounts[preset.id] = (computedCounts[preset.id] ?: 0L) + unfinished.toLong()
+                if (preset.nameEnglish.isNotBlank()) {
+                    computedLabels[preset.id] = preset.nameEnglish.trim()
+                }
+            }
+        }
+
+        // 3. Merge via max with any already-present values so this can never reduce or double count
+        val mergedCounts = _lifetimeDhikrCounts.value.toMutableMap()
+        for ((key, value) in computedCounts) {
+            if (value > 0L) {
+                val existing = mergedCounts[key] ?: 0L
+                mergedCounts[key] = maxOf(existing, value)
+            }
+        }
+
+        val hadNewTotals = mergedCounts != _lifetimeDhikrCounts.value
+        _lifetimeDhikrCounts.value = mergedCounts
+        _lifetimeDhikrLabels.value = computedLabels
+        saveLifetimeDhikrCountsToPrefs(mergedCounts)
+        saveLifetimeDhikrLabelsToPrefs(computedLabels)
+
+        val editor = prefs?.edit()?.putBoolean(KEY_LIFETIME_DHIKR_INITIALIZED, true)
+        if (hadNewTotals) {
+            editor?.putLong("tasbeeh_updated_at", System.currentTimeMillis())
+        }
+        editor?.apply()
+
+        if (hadNewTotals && syncManager?.isSyncingFromRemote?.get() != true) {
+            syncManager?.notifyTasbeehStateChanged()
+        }
+    }
+
+    /**
+     * Merges remote or backup lifetime counts using per-dhikr max so syncing two devices
+     * or restoring a backup can never double count or reduce any total.
+     * Returns true if the local lifetime state changed.
+     */
+    fun mergeLifetimeDhikrFromRemote(
+        remoteCounts: Map<String, Long>,
+        remoteLabels: Map<String, String> = emptyMap(),
+        preferRemoteLabels: Boolean = false
+    ): Boolean {
+        if (remoteCounts.isEmpty() && remoteLabels.isEmpty()) return false
+
+        var changed = false
+        val mergedCounts = _lifetimeDhikrCounts.value.toMutableMap()
+        for ((key, remoteValue) in remoteCounts) {
+            if (key.isBlank() || remoteValue <= 0L) continue
+            val localValue = mergedCounts[key] ?: 0L
+            if (remoteValue > localValue) {
+                mergedCounts[key] = remoteValue
+                changed = true
+            }
+        }
+
+        val mergedLabels = _lifetimeDhikrLabels.value.toMutableMap()
+        for ((key, remoteLabel) in remoteLabels) {
+            val trimmed = remoteLabel.trim()
+            if (key.isBlank() || trimmed.isEmpty()) continue
+            val existing = mergedLabels[key]
+            if (existing.isNullOrBlank() || (preferRemoteLabels && existing != trimmed)) {
+                mergedLabels[key] = trimmed
+                changed = true
+            }
+        }
+
+        if (changed) {
+            _lifetimeDhikrCounts.value = mergedCounts
+            _lifetimeDhikrLabels.value = mergedLabels
+            saveLifetimeDhikrCountsToPrefs(mergedCounts)
+            saveLifetimeDhikrLabelsToPrefs(mergedLabels)
+        }
+
+        // If remote/backup supplied lifetime counts, mark initialized so a later init
+        // pass will not add restored history sessions a second time.
+        if (remoteCounts.isNotEmpty() && !isLifetimeDhikrInitialized()) {
+            prefs?.edit()?.putBoolean(KEY_LIFETIME_DHIKR_INITIALIZED, true)?.apply()
+        }
+
+        return changed
+    }
+
     fun updateCustomDhikr(preset: DhikrPreset) {
         val updatedCustom = _customDhikrs.value.map { if (it.id == preset.id) preset else it }
         _customDhikrs.value = updatedCustom
@@ -608,10 +860,29 @@ class AppRepository(
         val updatedAll = _allDhikrs.value.map { if (it.id == preset.id) preset else it }
         _allDhikrs.value = updatedAll
         saveAllDhikrsToPrefs(updatedAll)
+
+        // Keep lifetime breakdown label in sync if this dhikr already has a lifetime count
+        if ((_lifetimeDhikrCounts.value[preset.id] ?: 0L) > 0L && preset.nameEnglish.isNotBlank()) {
+            val updatedLabels = _lifetimeDhikrLabels.value.toMutableMap()
+            updatedLabels[preset.id] = preset.nameEnglish.trim()
+            _lifetimeDhikrLabels.value = updatedLabels
+            saveLifetimeDhikrLabelsToPrefs(updatedLabels)
+        }
     }
 
     fun deleteDhikr(presetId: String) {
         if (_allDhikrs.value.size <= 1) return // Last chip protection
+
+        // Preserve label before removal so lifetime breakdown still shows deleted custom dhikr
+        val deletedPreset = _allDhikrs.value.firstOrNull { it.id == presetId }
+            ?: _customDhikrs.value.firstOrNull { it.id == presetId }
+        if (deletedPreset != null && (_lifetimeDhikrCounts.value[presetId] ?: 0L) > 0L && deletedPreset.nameEnglish.isNotBlank()) {
+            val updatedLabels = _lifetimeDhikrLabels.value.toMutableMap()
+            updatedLabels[presetId] = deletedPreset.nameEnglish.trim()
+            _lifetimeDhikrLabels.value = updatedLabels
+            saveLifetimeDhikrLabelsToPrefs(updatedLabels)
+        }
+
         val updatedAll = _allDhikrs.value.filterNot { it.id == presetId }
         _allDhikrs.value = updatedAll
         saveAllDhikrsToPrefs(updatedAll)
@@ -622,6 +893,7 @@ class AppRepository(
             saveCustomDhikrsToPrefs(updatedCustom)
         }
 
+        // Note: intentionally do NOT remove lifetime counts or labels for presetId.
         prefs?.edit()?.remove("dhikr_count_$presetId")?.remove("dhikr_target_$presetId")
             ?.putLong("tasbeeh_updated_at", System.currentTimeMillis())?.apply()
         if (syncManager?.isSyncingFromRemote?.get() != true) syncManager?.notifyTasbeehStateChanged()
@@ -1518,7 +1790,9 @@ class AppRepository(
         customTargets: List<Int>,
         activeCounts: Map<String, Int>,
         activeTargets: Map<String, Int>,
-        timestamp: Long
+        timestamp: Long,
+        lifetimeCounts: Map<String, Long> = emptyMap(),
+        lifetimeLabels: Map<String, String> = emptyMap()
     ) {
         // Merge custom presets (union by ID)
         val currentPresets = _customDhikrs.value.associateBy { it.id }.toMutableMap()
@@ -1533,6 +1807,11 @@ class AppRepository(
         val mergedTargets = (_customTargets.value + customTargets).distinct().filter { !BUILT_IN_TARGETS.contains(it) }
         _customTargets.value = mergedTargets
         saveCustomTargetsToPrefs(mergedTargets)
+
+        // Merge monotonic lifetime counts via per-dhikr max (never double counts or reduces)
+        if (lifetimeCounts.isNotEmpty() || lifetimeLabels.isNotEmpty()) {
+            mergeLifetimeDhikrFromRemote(lifetimeCounts, lifetimeLabels)
+        }
 
         // Apply counts and targets
         val editor = prefs?.edit()
@@ -1697,6 +1976,9 @@ class AppRepository(
     companion object {
         const val MAX_RECENTLY_READ_COUNT = 5
         private const val KEY_ADHKAR_STATE_JSON = "adhkar_state_json"
+        private const val KEY_LIFETIME_DHIKR_COUNTS_JSON = "lifetime_dhikr_counts_json"
+        private const val KEY_LIFETIME_DHIKR_LABELS_JSON = "lifetime_dhikr_labels_json"
+        private const val KEY_LIFETIME_DHIKR_INITIALIZED = "tasbeeh_lifetime_initialized"
 
         @Volatile
         private var INSTANCE: AppRepository? = null

@@ -366,21 +366,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.model.FiveLightContextState())
 
-    val prayerJourneyNodes: StateFlow<List<com.example.data.model.PrayerJourneyNode>> = combine(
-        prayerTimes,
-        naflPrayerItems,
-        todayPrayerLog,
-        timeFormat
-    ) { fard, nafl, log, tf ->
-        com.example.data.util.FiveLightContextEngine.computePrayerJourney(
-            fardPrayers = fard,
-            naflPrayers = nafl,
-            todayPrayerLog = log,
-            is24Hour = tf.is24Hour,
-            nowMillis = System.currentTimeMillis()
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val isFriday: StateFlow<Boolean> = _currentDateString.map { dateStr ->
         try {
             java.time.LocalDate.parse(dateStr).dayOfWeek == java.time.DayOfWeek.FRIDAY
@@ -394,6 +379,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
             java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
         }
     })
+
+    val prayerJourneyNodes: StateFlow<List<com.example.data.model.PrayerJourneyNode>> = combine(
+        prayerTimes,
+        naflPrayerItems,
+        todayPrayerLog,
+        allPrayerLogs,
+        timeFormat,
+        _currentDateString,
+        isFriday,
+        _minuteTicker
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val fard = args[0] as List<com.example.data.model.PrayerItem>
+        @Suppress("UNCHECKED_CAST")
+        val nafl = args[1] as List<com.example.data.model.NaflPrayerItem>
+        val todayLog = args[2] as com.example.data.db.PrayerLogEntity?
+        @Suppress("UNCHECKED_CAST")
+        val allLogs = args[3] as List<com.example.data.db.PrayerLogEntity>
+        val tf = args[4] as com.example.data.model.TimeFormat
+        val todayStr = args[5] as String
+        val friday = args[6] as Boolean
+
+        val yesterdayStr = try {
+            java.time.LocalDate.parse(todayStr).minusDays(1).toString()
+        } catch (_: Exception) {
+            java.time.LocalDate.now().minusDays(1).toString()
+        }
+        val prevNightLog = allLogs.find { it.date == yesterdayStr }
+
+        com.example.data.util.FiveLightContextEngine.computePrayerJourney(
+            fardPrayers = fard,
+            naflPrayers = nafl,
+            todayPrayerLog = todayLog,
+            is24Hour = tf.is24Hour,
+            nowMillis = System.currentTimeMillis(),
+            previousNightLog = prevNightLog,
+            todayDateString = todayStr,
+            yesterdayDateString = yesterdayStr,
+            isFriday = friday
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Qibla & Sensors
     private val _qiblaAngle = MutableStateFlow(0f)
@@ -704,6 +730,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     val dhikrHistory: StateFlow<List<DhikrHistoryEntity>> = repository.dhikrHistory
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val lifetimeDhikrCounts: StateFlow<Map<String, Long>> = repository.lifetimeDhikrCounts
+    val lifetimeDhikrLabels: StateFlow<Map<String, String>> = repository.lifetimeDhikrLabels
+
     // Dua Library (One-to-Many Categories and Duas collections via Room DAO)
     val duaCategoriesWithDuas: StateFlow<List<DuaCategoryWithDuas>> = repository.allCategoriesWithDuas
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -766,6 +795,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                     )
                 }
                 repository.ensureDuaDataPopulated(catEntities, duaEntities)
+                repository.initializeLifetimeDhikrCountsIfNeeded()
             } finally {
                 _isInitialized.value = true
             }
@@ -1810,14 +1840,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     }
 
     fun incrementDhikrCount() {
+        val currentPreset = selectedDhikr.value
         val newCount = _dhikrCount.value + 1
         _dhikrCount.value = newCount
-        repository.saveDhikrCount(selectedDhikr.value.id, newCount)
+        // Increment lifetime count before saveDhikrCount so a single sync event sends both
+        repository.incrementLifetimeDhikrCount(currentPreset, notifySync = false)
+        repository.saveDhikrCount(currentPreset.id, newCount)
 
         if (newCount == _dhikrTarget.value) {
             // Target reached! Record in DB history
             viewModelScope.launch {
-                repository.recordDhikrCompletion(selectedDhikr.value, newCount, _dhikrTarget.value)
+                repository.recordDhikrCompletion(currentPreset, newCount, _dhikrTarget.value)
             }
         }
     }

@@ -57,7 +57,7 @@ object DailyContentProvider {
             arabic = "لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ",
             transliteration = "\"La ilaha illa anta subhanaka inni kuntu minadh-dhalimin\"",
             translation = "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
-            reference = "Surah Al-Anbiya (21:87) • Sahih al-Tirmidhi 3505"
+            reference = "Surah Al-Anbiya (21:87) • Jami' at-Tirmidhi 3505"
         ),
         DailyDua(
             id = 5,

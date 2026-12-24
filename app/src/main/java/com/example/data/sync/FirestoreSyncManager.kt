@@ -706,13 +706,33 @@ class FirestoreSyncManager(
         val cloudTs = snapshot?.getLong("updatedAt") ?: 0L
 
         if (snapshot != null && snapshot.exists()) {
+            val remoteLifetimeCounts = parseStringLongMap(snapshot.get("lifetimeCounts"))
+            val remoteLifetimeLabels = parseStringStringMap(snapshot.get("lifetimeLabels"))
+
+            // Always merge monotonic lifetime counts by per-dhikr max regardless of timestamp
+            repository.mergeLifetimeDhikrFromRemote(remoteLifetimeCounts, remoteLifetimeLabels)
+            val localHasHigherLifetime = repository.lifetimeDhikrCounts.value.any { (key, localVal) ->
+                localVal > (remoteLifetimeCounts[key] ?: 0L)
+            }
+
             if (cloudTs > localTs) {
                 val presets = parseCustomPresets(snapshot.getString("customPresetsJson"))
                 val targets = parseCustomTargets(snapshot.getString("customTargetsJson"))
                 val counts = parseStringIntMap(snapshot.get("activeCounts"))
                 val targetMap = parseStringIntMap(snapshot.get("activeTargets"))
-                repository.applyTasbeehStateFromRemote(presets, targets, counts, targetMap, cloudTs)
-            } else if (localTs > cloudTs) {
+                repository.applyTasbeehStateFromRemote(
+                    customPresets = presets,
+                    customTargets = targets,
+                    activeCounts = counts,
+                    activeTargets = targetMap,
+                    timestamp = cloudTs,
+                    lifetimeCounts = remoteLifetimeCounts,
+                    lifetimeLabels = remoteLifetimeLabels
+                )
+                if (localHasHigherLifetime) {
+                    docRef.set(buildTasbeehStateMap(), SetOptions.merge()).await()
+                }
+            } else if (localTs > cloudTs || localHasHigherLifetime) {
                 docRef.set(buildTasbeehStateMap(), SetOptions.merge()).await()
             }
         } else {
@@ -886,12 +906,26 @@ class FirestoreSyncManager(
                 runRemoteSyncSuspend {
                     val remoteUpdatedAt = snapshot.getLong("updatedAt") ?: 0L
                     val localTs = repository.getTasbeehStateTimestamp()
+                    val remoteLifetimeCounts = parseStringLongMap(snapshot.get("lifetimeCounts"))
+                    val remoteLifetimeLabels = parseStringStringMap(snapshot.get("lifetimeLabels"))
+
+                    // Always merge monotonic lifetime totals with per-dhikr max
+                    repository.mergeLifetimeDhikrFromRemote(remoteLifetimeCounts, remoteLifetimeLabels)
+
                     if (remoteUpdatedAt > localTs) {
                         val presets = parseCustomPresets(snapshot.getString("customPresetsJson"))
                         val targets = parseCustomTargets(snapshot.getString("customTargetsJson"))
                         val counts = parseStringIntMap(snapshot.get("activeCounts"))
                         val targetMap = parseStringIntMap(snapshot.get("activeTargets"))
-                        repository.applyTasbeehStateFromRemote(presets, targets, counts, targetMap, remoteUpdatedAt)
+                        repository.applyTasbeehStateFromRemote(
+                            customPresets = presets,
+                            customTargets = targets,
+                            activeCounts = counts,
+                            activeTargets = targetMap,
+                            timestamp = remoteUpdatedAt,
+                            lifetimeCounts = remoteLifetimeCounts,
+                            lifetimeLabels = remoteLifetimeLabels
+                        )
                     }
                 }
             }
@@ -1252,6 +1286,8 @@ class FirestoreSyncManager(
             "customTargetsJson" to targetsJson,
             "activeCounts" to countsMap,
             "activeTargets" to targetsMap,
+            "lifetimeCounts" to repository.lifetimeDhikrCounts.value,
+            "lifetimeLabels" to repository.lifetimeDhikrLabels.value,
             "updatedAt" to ts
         )
     }
@@ -1301,6 +1337,31 @@ class FirestoreSyncManager(
             for ((k, v) in obj) {
                 if (k is String && v is Number) {
                     map[k] = v.toInt()
+                }
+            }
+        }
+        return map
+    }
+
+    private fun parseStringLongMap(obj: Any?): Map<String, Long> {
+        val map = mutableMapOf<String, Long>()
+        if (obj is Map<*, *>) {
+            for ((k, v) in obj) {
+                if (k is String && v is Number) {
+                    val value = v.toLong()
+                    if (value > 0L) map[k] = value
+                }
+            }
+        }
+        return map
+    }
+
+    private fun parseStringStringMap(obj: Any?): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        if (obj is Map<*, *>) {
+            for ((k, v) in obj) {
+                if (k is String && v is String && v.isNotBlank()) {
+                    map[k] = v.trim()
                 }
             }
         }

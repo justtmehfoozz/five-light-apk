@@ -235,30 +235,40 @@ object PrayerCalc {
         is24Hour: Boolean = false,
         nowMillis: Long = System.currentTimeMillis()
     ): TahajjudWindow? {
-        val isha = fardPrayers.find { it.name == PrayerName.ISHA } ?: return null
         val fajr = fardPrayers.find { it.name == PrayerName.FAJR } ?: return null
+        val maghrib = fardPrayers.find { it.name == PrayerName.MAGHRIB }
+        val isha = fardPrayers.find { it.name == PrayerName.ISHA }
+        val nightAnchor = maghrib ?: isha ?: return null
 
-        // Handle overnight timeline: Isha -> next Fajr
-        val (nightIshaMillis, nightFajrMillis) = if (nowMillis < fajr.timeMillis) {
-            // Early morning before Fajr (between 00:00 midnight and Fajr): night belongs to yesterday Isha -> today Fajr
-            val adjustedIsha = if (isha.timeMillis >= fajr.timeMillis) {
-                isha.timeMillis - 24 * 3600 * 1000L
+        val dayMs = 24L * 3600L * 1000L
+
+        // Handle overnight timeline: Maghrib -> next Fajr
+        val (nightMaghribMillis, nightIshaMillis, nightFajrMillis) = if (nowMillis < fajr.timeMillis) {
+            // Early morning before Fajr (00:00..Fajr): night belongs to yesterday's Maghrib -> today's Fajr
+            val adjustedMaghrib = if (nightAnchor.timeMillis >= fajr.timeMillis) {
+                nightAnchor.timeMillis - dayMs
             } else {
-                isha.timeMillis
+                nightAnchor.timeMillis
             }
-            Pair(adjustedIsha, fajr.timeMillis)
+            val adjustedIsha = if (isha != null) {
+                if (isha.timeMillis >= fajr.timeMillis) isha.timeMillis - dayMs else isha.timeMillis
+            } else {
+                adjustedMaghrib
+            }
+            Triple(adjustedMaghrib, adjustedIsha, fajr.timeMillis)
         } else {
-            // Daytime or evening: night belongs to today Isha -> tomorrow Fajr
-            val adjustedFajr = if (fajr.timeMillis <= isha.timeMillis) {
-                fajr.timeMillis + 24 * 3600 * 1000L
+            // Daytime or evening: night belongs to today's Maghrib -> tomorrow's Fajr
+            val adjustedFajr = if (fajr.timeMillis <= nightAnchor.timeMillis) {
+                fajr.timeMillis + dayMs
             } else {
                 fajr.timeMillis
             }
-            Pair(isha.timeMillis, adjustedFajr)
+            val adjustedIsha = isha?.timeMillis ?: nightAnchor.timeMillis
+            Triple(nightAnchor.timeMillis, adjustedIsha, adjustedFajr)
         }
 
-        val nightDuration = (nightFajrMillis - nightIshaMillis).coerceAtLeast(1000L)
-        val tahajjudStartMillis = nightFajrMillis - (nightDuration / 3)
+        val nightDuration = (nightFajrMillis - nightMaghribMillis).coerceAtLeast(1000L)
+        val tahajjudStartMillis = nightFajrMillis - (nightDuration / 3L)
         val tahajjudEndMillis = nightFajrMillis
 
         val startStr = formatTime(tahajjudStartMillis, is24Hour, activeTimeZone)
@@ -276,7 +286,8 @@ object PrayerCalc {
             isCurrent = isCurrent,
             ishaMillis = nightIshaMillis,
             fajrMillis = nightFajrMillis,
-            ishaFormatted = ishaStr
+            ishaFormatted = ishaStr,
+            maghribMillis = nightMaghribMillis
         )
     }
 }
@@ -290,6 +301,7 @@ data class TahajjudWindow(
     val isCurrent: Boolean,
     val ishaMillis: Long = 0L,
     val fajrMillis: Long = endMillis,
-    val ishaFormatted: String = ""
+    val ishaFormatted: String = "",
+    val maghribMillis: Long = 0L
 )
 

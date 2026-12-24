@@ -68,6 +68,7 @@ import com.example.data.model.AdhkarData
 import com.example.data.model.AdhkarPersistedState
 import com.example.data.model.AdhkarReaderPrefs
 import com.example.data.model.AdhkarSession
+import com.example.data.model.QuranTranslation
 import com.example.data.model.ResolvedAdhkar
 import com.example.ui.components.AdhkarLightNode
 import com.example.ui.components.AdhkarLightPalette
@@ -107,7 +108,11 @@ fun AdhkarScreen(
     onBack: () -> Unit,
     onReaderOpenChange: (Boolean) -> Unit = {},
     initialItemTitle: String? = null,
-    isActiveTab: Boolean = true
+    selectedTranslation: QuranTranslation = QuranTranslation.ENGLISH,
+    onSelectTranslation: (QuranTranslation) -> Unit = {},
+    isActiveTab: Boolean = true,
+    openSessionDirectly: AdhkarSession? = null,
+    onDirectOpenConsumed: () -> Unit = {}
 ) {
     val isReducedMotion = rememberIsReducedMotion()
     var modeName by rememberSaveable { mutableStateOf(AdhkarMode.RING.name) }
@@ -246,6 +251,20 @@ fun AdhkarScreen(
         }
     }
 
+    // Handle direct session launch from Prayer Journey (Morning / Evening Adhkar)
+    LaunchedEffect(openSessionDirectly) {
+        val targetSession = openSessionDirectly ?: return@LaunchedEffect
+        val sessionItems = if (targetSession == AdhkarSession.MORNING) morningItems else eveningItems
+        val sessionProgress = adhkarState.progressFor(targetSession)
+        val idx = (sessionProgress.firstUnfinishedIndex(sessionItems) ?: 0)
+            .coerceIn(0, (sessionItems.size - 1).coerceAtLeast(0))
+        onSelectSession(targetSession)
+        readerStartIndex = idx
+        onSetIndex(targetSession, idx)
+        modeName = AdhkarMode.READER.name
+        onDirectOpenConsumed()
+    }
+
     // Hide the bottom dock while in Reader mode; restore when leaving AdhkarScreen.
     LaunchedEffect(mode) {
         onReaderOpenChange(mode == AdhkarMode.READER)
@@ -361,6 +380,8 @@ fun AdhkarScreen(
                     onUpdateReaderPrefs = onUpdateReaderPrefs,
                     onSessionFinished = { modeName = AdhkarMode.END.name },
                     onClose = { modeName = AdhkarMode.RING.name },
+                    selectedTranslation = selectedTranslation,
+                    onSelectTranslation = onSelectTranslation,
                     isActiveTab = isActiveTab
                 )
             }

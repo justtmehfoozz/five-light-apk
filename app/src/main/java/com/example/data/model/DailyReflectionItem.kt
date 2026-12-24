@@ -10,6 +10,8 @@ data class DailyReflectionItem(
     val sourceTextArabic: String,// Authentic Arabic source text
     val sourceTextTranslation: String, // Authentic translation of Quran/Hadith source
     val aiReflectionText: String, // Short, thoughtful AI-generated commentary/reflection based strictly on source
+    val sourceTextRomanUrdu: String = "", // Exact Roman Urdu translation of Quran/Hadith source
+    val aiReflectionRomanUrdu: String = "", // Exact Roman Urdu reflection text
     val surahNumber: Int = 0,    // Surah number if Quran, otherwise 0
     val verseNumber: Int = 0     // Verse number if Quran, otherwise 0
 )

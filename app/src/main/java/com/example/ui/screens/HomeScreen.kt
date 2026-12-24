@@ -3,6 +3,7 @@ package com.example.ui.screens
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.TopProgressiveBackdropBlurDefaults
 import com.example.ui.components.TopProgressiveBlurContainer
+import com.example.ui.components.fiveLightPopupGlass
 import com.example.ui.components.rememberPredictiveBackState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -43,8 +44,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +65,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -140,7 +145,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -531,6 +539,7 @@ fun HomeScreen(
     recentlyReadList: List<com.example.data.model.QuranLastRead> = emptyList(),
     prayerJourneyNodes: List<com.example.data.model.PrayerJourneyNode> = emptyList(),
     dailyReflection: com.example.data.model.DailyReflectionItem? = null,
+    selectedTranslation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH,
     homeFeaturesPreferences: com.example.data.model.HomeFeaturesPreferences = com.example.data.model.HomeFeaturesPreferences(),
     showPrayerMode: PrayerItem? = null,
     isFriday: Boolean = false,
@@ -547,6 +556,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     isUpdateAvailable: Boolean = false,
     isActiveTab: Boolean = true,
+    onOpenDailyPopup: ((DailyPopupContent) -> Unit)? = null,
+    onOpenPrayerJourney: (() -> Unit)? = null,
+    onOpenAdhkarSession: (com.example.data.model.AdhkarSession) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
@@ -758,17 +770,37 @@ fun HomeScreen(
                 QuickActionChip(
                     label = "Prayer Journey",
                     icon = Icons.Filled.Explore,
-                    onClick = { showPrayerJourneySheet = true }
+                    onClick = {
+                        if (onOpenPrayerJourney != null) {
+                            onOpenPrayerJourney()
+                        } else {
+                            showPrayerJourneySheet = true
+                        }
+                    }
                 )
                 QuickActionChip(
                     label = "Dua of the Day",
                     icon = Icons.Outlined.AutoAwesome,
-                    onClick = { showDuaModal = true }
+                    onClick = {
+                        val dua = DailyContentProvider.getDuaForDate()
+                        if (onOpenDailyPopup != null) {
+                            onOpenDailyPopup(DailyPopupContent.Dua(dua))
+                        } else {
+                            showDuaModal = true
+                        }
+                    }
                 )
                 QuickActionChip(
                     label = "Hadith of the Day",
                     icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    onClick = { showHadithModal = true }
+                    onClick = {
+                        val hadith = DailyContentProvider.getHadithForDate()
+                        if (onOpenDailyPopup != null) {
+                            onOpenDailyPopup(DailyPopupContent.Hadith(hadith))
+                        } else {
+                            showHadithModal = true
+                        }
+                    }
                 )
             }
         }
@@ -878,6 +910,7 @@ fun HomeScreen(
                                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                                     com.example.ui.components.ReflectionOfTheDayCard(
                                         reflection = dailyReflection,
+                                        selectedTranslation = selectedTranslation,
                                         onReflectClick = { surahNum, verseNum ->
                                             onNavigateToQuranSurahVerse(surahNum, verseNum)
                                         }
@@ -961,6 +994,13 @@ fun HomeScreen(
             nodes = prayerJourneyNodes,
             onTogglePrayer = onTogglePrayer,
             onSetPrayerStatus = onSetPrayerStatus,
+            onSetPrayerStatusWithDate = onSetPrayerStatusWithDate,
+            todayPrayerLog = todayLog,
+            todayDateString = todayStr,
+            onOpenAdhkarSession = { session ->
+                showPrayerJourneySheet = false
+                onOpenAdhkarSession(session)
+            },
             onDismiss = { showPrayerJourneySheet = false }
         )
     }
@@ -1001,173 +1041,189 @@ fun HomeScreen(
     val todayDua = remember(todayStr) { DailyContentProvider.getDuaForDate() }
     val todayHadith = remember(todayStr) { DailyContentProvider.getHadithForDate() }
 
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+    )
+
+    // Local fallback when HomeScreen is rendered standalone without MainActivity's root overlay host.
     if (showDuaModal) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { showDuaModal = false }
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                        RoundedCornerShape(24.dp)
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Dua of the Day",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        IconButton(onClick = { showDuaModal = false }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    ArabicText(
-                        text = todayDua.arabic,
-                        fontSize = 22.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = todayDua.transliteration,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = todayDua.translation,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = todayDua.reference,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
+        DailyPopupOverlay(
+            popup = DailyPopupContent.Dua(todayDua),
+            hazeState = homeHazeState,
+            isDark = isDark,
+            onDismiss = { showDuaModal = false }
+        )
     }
 
     if (showHadithModal) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { showHadithModal = false }
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                        RoundedCornerShape(24.dp)
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Hadith of the Day",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+        DailyPopupOverlay(
+            popup = DailyPopupContent.Hadith(todayHadith),
+            hazeState = homeHazeState,
+            isDark = isDark,
+            onDismiss = { showHadithModal = false }
+        )
+    }
+    }
+}
 
-                        IconButton(onClick = { showHadithModal = false }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+sealed class DailyPopupContent {
+    data class Dua(val dua: com.example.data.util.DailyDua) : DailyPopupContent()
+    data class Hadith(val hadith: com.example.data.util.DailyHadith) : DailyPopupContent()
+}
+
+@Composable
+fun DailyPopupOverlay(
+    popup: DailyPopupContent,
+    hazeState: HazeState,
+    isDark: Boolean,
+    onDismiss: () -> Unit
+) {
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f)
+    val closeIconTint = Color.semanticPrimaryText.copy(alpha = 0.88f)
+    val secondaryTextColor = Color.semanticPrimaryText.copy(alpha = 0.95f)
+    val referenceColor = Color.semanticPrimaryText
+
+    FrostedGlassPopupOverlay(
+        hazeState = hazeState,
+        isDark = isDark,
+        onDismiss = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = when (popup) {
+                            is DailyPopupContent.Dua -> Icons.Outlined.AutoAwesome
+                            is DailyPopupContent.Hadith -> Icons.AutoMirrored.Outlined.MenuBook
+                        },
+                        contentDescription = null,
+                        tint = Color.semanticPrimaryText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when (popup) {
+                            is DailyPopupContent.Dua -> "Dua of the Day"
+                            is DailyPopupContent.Hadith -> "Hadith of the Day"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.semanticPrimaryText
+                    )
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = closeIconTint
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            when (popup) {
+                is DailyPopupContent.Dua -> {
+                    ArabicText(
+                        text = popup.dua.arabic,
+                        fontSize = 25.sp,
+                        textAlign = TextAlign.Center,
+                        color = Color.semanticPrimaryText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = popup.dua.transliteration,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = FontStyle.Italic,
+                        color = secondaryTextColor,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = popup.dua.translation,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.semanticPrimaryText,
+                        textAlign = TextAlign.Center
+                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    ArabicText(
-                        text = todayHadith.arabic,
-                        fontSize = 22.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(1.dp)
+                            .background(dividerColor)
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = todayHadith.translation,
+                        text = popup.dua.reference,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = referenceColor,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                is DailyPopupContent.Hadith -> {
+                    ArabicText(
+                        text = popup.hadith.arabic,
+                        fontSize = 25.sp,
+                        textAlign = TextAlign.Center,
+                        color = Color.semanticPrimaryText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = popup.hadith.translation,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.semanticPrimaryText,
                         textAlign = TextAlign.Center
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = todayHadith.narrator,
+                        text = popup.hadith.narrator,
                         style = MaterialTheme.typography.bodyMedium,
                         fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryTextColor,
                         textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(1.dp)
+                            .background(dividerColor)
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1177,20 +1233,20 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = todayHadith.reference,
+                            text = popup.hadith.reference,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = referenceColor
                         )
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
                         ) {
                             Text(
-                                text = todayHadith.grade,
+                                text = popup.hadith.grade,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = Color.semanticPrimaryText,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -1199,13 +1255,70 @@ fun HomeScreen(
             }
         }
     }
+}
 
-        SnackbarHost(
-            hostState = snackbarHostState,
+@Composable
+private fun FrostedGlassPopupOverlay(
+    hazeState: HazeState,
+    isDark: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val popupShape = RoundedCornerShape(24.dp)
+    val scrimColor = Color.Black.copy(alpha = 0.60f)
+    val cardInteractionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        // 60% black dim scrim blocks taps and drags behind the popup (including the bottom dock).
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+                .fillMaxSize()
+                .background(scrimColor)
+                .semantics { contentDescription = "Dismiss popup" }
+                .pointerInput(onDismiss) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        var dragged = false
+                        val slop = viewConfiguration.touchSlop
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!dragged && (change.position - down.position).getDistance() > slop) {
+                                dragged = true
+                            }
+                            event.changes.forEach { it.consume() }
+                            if (!change.pressed) {
+                                if (!dragged) onDismiss()
+                                break
+                            }
+                        }
+                    }
+                }
         )
+
+        // Real frosted glass card: stronger blur, desaturated backdrop, and dark/light tint over blur.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .fiveLightPopupGlass(
+                    hazeState = hazeState,
+                    shape = popupShape,
+                    isDark = isDark
+                )
+                .clickable(
+                    interactionSource = cardInteractionSource,
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            content()
+        }
     }
 }
 

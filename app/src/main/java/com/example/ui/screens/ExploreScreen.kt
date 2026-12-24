@@ -136,6 +136,8 @@ fun ExploreScreen(
     onSetAdhkarIndex: (com.example.data.model.AdhkarSession, Int) -> Unit = { _, _ -> },
     onUpdateAdhkarReaderPrefs: (com.example.data.model.AdhkarReaderPrefs) -> Unit = {},
     onAdhkarReaderOpenChange: (Boolean) -> Unit = {},
+    openAdhkarSessionDirectly: com.example.data.model.AdhkarSession? = null,
+    onDirectAdhkarOpenConsumed: () -> Unit = {},
     isActiveTab: Boolean = true,
     dockHeightPx: Float = -1f,
     dockBottomMarginPx: Float = -1f,
@@ -183,7 +185,11 @@ fun ExploreScreen(
                     onBack = { onSubRouteChange("main") },
                     onReaderOpenChange = onAdhkarReaderOpenChange,
                     initialItemTitle = targetAdhkarTitle,
-                    isActiveTab = isActiveTab
+                    selectedTranslation = selectedTranslation,
+                    onSelectTranslation = onSelectTranslation,
+                    isActiveTab = isActiveTab,
+                    openSessionDirectly = openAdhkarSessionDirectly,
+                    onDirectOpenConsumed = onDirectAdhkarOpenConsumed
                 )
             }
             "dua" -> {

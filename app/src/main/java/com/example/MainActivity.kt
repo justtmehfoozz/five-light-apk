@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 var targetDuaCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
                 var targetDuaId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
                 var targetAdhkarTitle by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+                var openAdhkarSessionDirectly by remember { mutableStateOf<com.example.data.model.AdhkarSession?>(null) }
                 var targetNameNumber by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
 
                 // Top-level tab navigation stack history
@@ -355,8 +356,25 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 var splashExitProgress by remember { mutableFloatStateOf(0f) }
                 var isSplashFinished by remember { mutableStateOf(false) }
 
+                var activeDailyPopup by remember { mutableStateOf<com.example.ui.screens.DailyPopupContent?>(null) }
+                val dailyPopupPredictiveState = rememberPredictiveBackState()
+                RegisterPredictiveBackHandler(
+                    enabled = activeDailyPopup != null,
+                    backState = dailyPopupPredictiveState,
+                    onBack = { activeDailyPopup = null }
+                )
+
+                var showPrayerJourneyOverlay by remember { mutableStateOf(false) }
+                val prayerJourneyPredictiveState = rememberPredictiveBackState()
+                RegisterPredictiveBackHandler(
+                    enabled = showPrayerJourneyOverlay,
+                    backState = prayerJourneyPredictiveState,
+                    onBack = { showPrayerJourneyOverlay = false }
+                )
+
                 val isPagerSwipeEnabled = !showSearchOverlay && !showSettingsSheet && !showExpandedPlayerSheet &&
-                    (showPrayerMode.value == null) && !isQuranReadingModeActive && !isAdhkarReaderActive && (exploreSubRoute == "main")
+                    (showPrayerMode.value == null) && !isQuranReadingModeActive && !isAdhkarReaderActive &&
+                    (exploreSubRoute == "main") && (activeDailyPopup == null) && !showPrayerJourneyOverlay
 
                 Box(
                     modifier = Modifier
@@ -544,6 +562,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                 val recentlyReadList by viewModel.recentlyReadList.collectAsStateWithLifecycle()
                                  val prayerJourneyNodes by viewModel.prayerJourneyNodes.collectAsStateWithLifecycle()
                                 val dailyReflection by viewModel.dailyReflectionState.collectAsStateWithLifecycle()
+                                val quranTranslation by viewModel.quranTranslation.collectAsStateWithLifecycle()
                                 val isFriday by viewModel.isFriday.collectAsStateWithLifecycle()
 
                                 HomeScreen(
@@ -568,6 +587,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     recentlyReadList = recentlyReadList,
                                     prayerJourneyNodes = prayerJourneyNodes,
                                     dailyReflection = dailyReflection,
+                                    selectedTranslation = quranTranslation,
                                     homeFeaturesPreferences = homeFeaturesPreferences,
                                     showPrayerMode = showPrayerMode.value,
                                     isFriday = isFriday,
@@ -608,7 +628,14 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                         showSettingsSheet = true
                                     },
                                     isUpdateAvailable = isAppUpdateAvailable,
-                                    isActiveTab = (pagerState.currentPage == 0)
+                                    isActiveTab = (pagerState.currentPage == 0),
+                                    onOpenDailyPopup = { popup -> activeDailyPopup = popup },
+                                    onOpenPrayerJourney = { showPrayerJourneyOverlay = true },
+                                    onOpenAdhkarSession = { session ->
+                                        openAdhkarSessionDirectly = session
+                                        exploreSubRoute = "adhkar"
+                                        navigateToPage(4)
+                                    }
                                 )
                             }
 
@@ -736,6 +763,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                 val dhikrTarget by viewModel.dhikrTarget.collectAsStateWithLifecycle()
                                 val allTargets by viewModel.allTargets.collectAsStateWithLifecycle()
                                 val dhikrHistory by viewModel.dhikrHistory.collectAsStateWithLifecycle()
+                                val lifetimeDhikrCounts by viewModel.lifetimeDhikrCounts.collectAsStateWithLifecycle()
+                                val lifetimeDhikrLabels by viewModel.lifetimeDhikrLabels.collectAsStateWithLifecycle()
                                 val tasbeehSound by viewModel.tasbeehSound.collectAsStateWithLifecycle()
 
                                 TasbeehScreen(
@@ -745,6 +774,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     dhikrTarget = dhikrTarget,
                                     targets = allTargets,
                                     dhikrHistory = dhikrHistory,
+                                    lifetimeDhikrCounts = lifetimeDhikrCounts,
+                                    lifetimeDhikrLabels = lifetimeDhikrLabels,
                                     selectedTasbeehSound = tasbeehSound,
                                     dhikrVolumeControlsEnabled = dhikrVolumeControlsEnabled,
                                     onToggleVolumeControls = { enabled -> viewModel.setDhikrVolumeControlsEnabled(enabled) },
@@ -813,6 +844,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     onSetAdhkarIndex = { s, idx -> viewModel.setAdhkarIndex(s, idx) },
                                     onUpdateAdhkarReaderPrefs = { viewModel.updateAdhkarReaderPrefs(it) },
                                     onAdhkarReaderOpenChange = { isOpen -> isAdhkarReaderActive = isOpen },
+                                    openAdhkarSessionDirectly = openAdhkarSessionDirectly,
+                                    onDirectAdhkarOpenConsumed = { openAdhkarSessionDirectly = null },
                                     isActiveTab = (pagerState.currentPage == 4),
                                     dockHeightPx = measuredDockHeightPx,
                                     dockBottomMarginPx = measuredDockBottomMarginPx
@@ -982,6 +1015,41 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                    }
+
+                    activeDailyPopup?.let { popup ->
+                        val isPopupDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
+                        com.example.ui.screens.DailyPopupOverlay(
+                            popup = popup,
+                            hazeState = hazeState,
+                            isDark = isPopupDark,
+                            onDismiss = { activeDailyPopup = null }
+                        )
+                    }
+
+                    if (showPrayerJourneyOverlay) {
+                        val journeyNodes by viewModel.prayerJourneyNodes.collectAsStateWithLifecycle()
+                        val journeyTodayLog by viewModel.todayPrayerLog.collectAsStateWithLifecycle()
+                        val journeyTodayDate by viewModel.currentDateString.collectAsStateWithLifecycle()
+                        com.example.ui.components.PrayerJourneySheet(
+                            nodes = journeyNodes,
+                            onTogglePrayer = { pName -> viewModel.togglePrayerCompleted(pName) },
+                            onSetPrayerStatus = { pName, status ->
+                                viewModel.setPrayerStatus(prayerName = pName, status = status)
+                            },
+                            onSetPrayerStatusWithDate = { pName, dStr, status ->
+                                viewModel.setPrayerStatus(prayerName = pName, dateString = dStr, status = status)
+                            },
+                            todayPrayerLog = journeyTodayLog,
+                            todayDateString = journeyTodayDate,
+                            onOpenAdhkarSession = { session ->
+                                showPrayerJourneyOverlay = false
+                                openAdhkarSessionDirectly = session
+                                exploreSubRoute = "adhkar"
+                                navigateToPage(4)
+                            },
+                            onDismiss = { showPrayerJourneyOverlay = false }
+                        )
                     }
 
                     if (showExpandedPlayerSheet && playingSurahNumber != null) {

@@ -618,11 +618,11 @@ fun TonightCard(
         if (rawIshaMillis <= 0L || rawFajrMillis <= rawIshaMillis) {
             Triple(rawIshaMillis, rawFajrMillis, rawLastThirdMillis)
         } else if (currentMillis >= rawFajrMillis) {
-            // Passed Fajr: smoothly advance to the next night's timeline
-            val shiftedIsha = rawIshaMillis + 24 * 3600 * 1000L
-            val shiftedFajr = rawFajrMillis + 24 * 3600 * 1000L
-            val duration = shiftedFajr - shiftedIsha
-            val shiftedLastThird = shiftedFajr - (duration / 3)
+            // Passed Fajr: smoothly advance to the next night's timeline while preserving Maghrib-to-Fajr last third
+            val dayMs = 24L * 3600L * 1000L
+            val shiftedIsha = rawIshaMillis + dayMs
+            val shiftedFajr = rawFajrMillis + dayMs
+            val shiftedLastThird = if (rawLastThirdMillis > 0L) rawLastThirdMillis + dayMs else rawLastThirdMillis
             Triple(shiftedIsha, shiftedFajr, shiftedLastThird)
         } else {
             Triple(rawIshaMillis, rawFajrMillis, rawLastThirdMillis)
@@ -1253,21 +1253,29 @@ fun CalendarEventMomentCard(
 @Composable
 fun ReflectionOfTheDayCard(
     reflection: com.example.data.model.DailyReflectionItem? = null,
+    selectedTranslation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH,
     onReflectClick: (surahNumber: Int, verseNumber: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    val activeReflection = reflection ?: remember {
-        val defaultSource = com.example.data.util.VerifiedReflectionPool.verifiedSources.first()
-        com.example.data.model.DailyReflectionItem(
-            id = defaultSource.id,
-            sourceType = defaultSource.sourceType,
-            reference = defaultSource.reference,
-            sourceTextArabic = defaultSource.sourceTextArabic,
-            sourceTextTranslation = defaultSource.sourceTextTranslation,
-            aiReflectionText = defaultSource.aiReflectionText,
-            surahNumber = defaultSource.surahNumber,
-            verseNumber = defaultSource.verseNumber
-        )
+    val activeReflection = remember(reflection) {
+        val pool = com.example.data.util.VerifiedReflectionPool.verifiedSources
+        if (reflection == null) {
+            pool.first()
+        } else {
+            val normalizedId = if (reflection.id == "HADITH_BUKHARI_6011") "HADITH_BUKHARI_6018" else reflection.id
+            pool.find { it.id == normalizedId } ?: reflection
+        }
+    }
+    val useRomanUrdu = selectedTranslation == com.example.data.model.QuranTranslation.ROMAN_URDU
+    val displayTranslation = if (useRomanUrdu && activeReflection.sourceTextRomanUrdu.isNotBlank()) {
+        activeReflection.sourceTextRomanUrdu
+    } else {
+        activeReflection.sourceTextTranslation
+    }
+    val displayReflection = if (useRomanUrdu && activeReflection.aiReflectionRomanUrdu.isNotBlank()) {
+        activeReflection.aiReflectionRomanUrdu
+    } else {
+        activeReflection.aiReflectionText
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
@@ -1346,7 +1354,7 @@ fun ReflectionOfTheDayCard(
 
                 // Authentic Source Translation
                 Text(
-                    text = activeReflection.sourceTextTranslation,
+                    text = displayTranslation,
                     fontFamily = SerifHeaderFont,
                     fontStyle = FontStyle.Italic,
                     fontSize = 16.5.sp,
@@ -1356,9 +1364,9 @@ fun ReflectionOfTheDayCard(
                 )
 
                 // Short AI Commentary / Reflection
-                if (activeReflection.aiReflectionText.isNotBlank()) {
+                if (displayReflection.isNotBlank()) {
                     Text(
-                        text = activeReflection.aiReflectionText,
+                        text = displayReflection,
                         fontFamily = SpaceGrotesk,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal,

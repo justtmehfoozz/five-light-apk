@@ -29,7 +29,7 @@ object PrayerDisplayUtils {
 
     fun getLocalizedPrayerName(context: android.content.Context, prayerName: PrayerName, isFriday: Boolean = false): String {
         if (prayerName == PrayerName.DHUHR && isFriday) {
-            return context.getString(com.example.R.string.home_feature_friday_moment)
+            return context.getString(com.example.R.string.prayer_jumma)
         }
         val resId = when (prayerName) {
             PrayerName.FAJR -> com.example.R.string.prayer_fajr
@@ -40,6 +40,22 @@ object PrayerDisplayUtils {
             PrayerName.ISHA -> com.example.R.string.prayer_isha
         }
         return context.getString(resId)
+    }
+
+    fun getPrayerNotificationTitle(context: android.content.Context, prayerName: PrayerName, isFriday: Boolean = false): String {
+        if (prayerName == PrayerName.DHUHR && isFriday) {
+            return context.getString(com.example.R.string.notif_jumma_title)
+        }
+        val displayName = getLocalizedPrayerName(context, prayerName, false)
+        return context.getString(com.example.R.string.notif_prayer_title, displayName)
+    }
+
+    fun getPrayerNotificationBody(context: android.content.Context, prayerName: PrayerName, isFriday: Boolean = false): String {
+        if (prayerName == PrayerName.DHUHR && isFriday) {
+            return context.getString(com.example.R.string.notif_jumma_body)
+        }
+        val displayName = getLocalizedPrayerName(context, prayerName, false)
+        return context.getString(com.example.R.string.notif_prayer_time_entered, displayName)
     }
 
     fun getPrayerDisplayName(prayerName: PrayerName, dateStr: String?): String {

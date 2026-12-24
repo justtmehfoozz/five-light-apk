@@ -188,6 +188,10 @@
     <string name="tasbeeh_count_decremented">Count decremented</string>
     <string name="tasbeeh_count_reset">Counter reset</string>
     <string name="tasbeeh_no_history">No Dhikr recorded today yet.</string>
+    <string name="tasbeeh_completed_sessions">Completed Dhikr Sessions</string>
+    <string name="tasbeeh_remembering_allah">Remembering Allah</string>
+    <string name="tasbeeh_sessions_count">%1$d sessions</string>
+    <string name="tasbeeh_session_single">1 session</string>
     <string name="quran_title">The Noble Quran</string>
     <string name="quran_search_surahs">Search surahs, verses...</string>
     <string name="quran_all_surahs">All Surahs</string>
@@ -306,6 +310,9 @@
     <string name="notif_prayer_title">%1$s Prayer</string>
     <string name="notif_prayer_reminder_title">%1$s Prayer Reminder</string>
     <string name="notif_prayer_time_entered">%1$s prayer time has entered.</string>
+    <string name="prayer_jumma">Jumma</string>
+    <string name="notif_jumma_title">Jumma Prayer</string>
+    <string name="notif_jumma_body">Jummah prayer time has entered</string>
     <string name="notif_followup_question">Did you get a chance to pray %1$s?</string>
     <string name="notif_action_snooze_5m">Snooze 5 min</string>
     <string name="notif_action_undo">Undo</string>

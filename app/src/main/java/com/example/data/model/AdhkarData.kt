@@ -19,6 +19,7 @@ data class AdhkarVariant(
     val arabic: String? = null,
     val transliteration: String? = null,
     val translation: String? = null,
+    val romanUrdu: String? = null,
     val repeatCount: Int? = null,
     val benefit: String? = null,
     val source: String? = null
@@ -32,6 +33,7 @@ data class AdhkarEntry(
     val arabic: String,
     val transliteration: String = "",
     val translation: String = "",
+    val romanUrdu: String = "",
     val repeatCount: Int = 1,
     val benefit: String = "",
     val source: String = "",
@@ -50,6 +52,7 @@ data class AdhkarEntry(
             arabic = variant?.arabic ?: arabic,
             transliteration = variant?.transliteration ?: transliteration,
             translation = variant?.translation ?: translation,
+            romanUrdu = variant?.romanUrdu ?: romanUrdu,
             repeatCount = variant?.repeatCount ?: repeatCount,
             benefit = variant?.benefit ?: benefit,
             source = variant?.source ?: source
@@ -71,10 +74,18 @@ data class ResolvedAdhkar(
     val arabic: String,
     val transliteration: String,
     val translation: String,
+    val romanUrdu: String,
     val repeatCount: Int,
     val benefit: String,
     val source: String
-)
+) {
+    fun translationFor(selectedTranslation: QuranTranslation): String =
+        if (selectedTranslation == QuranTranslation.ROMAN_URDU && romanUrdu.isNotBlank()) {
+            romanUrdu
+        } else {
+            translation
+        }
+}
 
 /**
  * Single canonical list of Daily Adhkar. Shared items are stored once; session-specific text,
@@ -98,6 +109,7 @@ object AdhkarData {
             arabic = "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ مَن ذَا الَّذِي يَشْفَعُ عِندَهُ إِلَّا بِإِذْنِهِ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَيْءٍ مِّنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ وَلَا يَئُودُهُ حِفْظُهُمَا ۚ وَهُوَ الْعَلِيُّ الْعَظِيمُ",
             transliteration = "Allahu la ilaha illa Huwal-Hayyul-Qayyum. La ta'khudhuhu sinatun wa la nawm. Lahu ma fis-samawati wa ma fil-ard. Man dhal-ladhi yashfa'u 'indahu illa bi-idhnih. Ya'lamu ma bayna aydihim wa ma khalfahum, wa la yuhituna bi-shay'im-min 'ilmihi illa bima sha'. Wasi'a kursiyyuhus-samawati wal-ard, wa la ya'uduhu hifzuhuma, wa Huwal-'Aliyyul-'Azim.",
             translation = "Allah - there is no deity except Him, the Ever-Living, the Sustainer of all existence. Neither drowsiness overtakes Him nor sleep. To Him belongs whatever is in the heavens and whatever is on the earth. Who is it that can intercede with Him except by His permission? He knows what is before them and what will be after them, and they encompass not a thing of His knowledge except for what He wills. His Kursi extends over the heavens and the earth, and their preservation tires Him not. And He is the Most High, the Most Great.",
+            romanUrdu = "Allah woh zinda e javed (hamesha rehne wali) hasti hai, jo tamaam qayinaat ko sambhale huey hai, uske siwa koi khuda nahin hai, woh na sota hai aur na usey oung lagti hai, zameen aur asmaano mein jo kuch hai usi ka hai, kaun hai jo uski janaab mein uski ijazat ke bagair sifarish kar sakey? Jo kuch bandon ke saamne hai usey bhi woh jaanta hai aur jo kuch unsey ojhal hai ussey bhi woh waqif hai, aur uski maloomaat mein se koi cheez unki giraft e idraak mein nahin aa sakti illa yeh ke kisi cheez ka ilm woh khud hi unko dena chahey, uski hukumat asmaano aur zameen par chayi hui hai aur unki nigehbaani uske liye koi thaka dene wala kaam nahin hai, bas wahi ek buzurg o bartar zaat hai",
             repeatCount = 1,
             source = "Quran 2:255; virtue: Mustadrak al-Hakim, narration of Ubayy ibn Ka'b.",
             morningVariant = AdhkarVariant(
@@ -114,6 +126,7 @@ object AdhkarData {
             arabic = "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ",
             transliteration = "Allahumma Anta Rabbi la ilaha illa Ant, khalaqtani wa ana 'abduk, wa ana 'ala 'ahdika wa wa'dika mastata't, a'udhu bika min sharri ma sana't, abu'u laka bini'matika 'alay, wa abu'u bidhanbi faghfir li fa-innahu la yaghfirudh-dhunuba illa Ant.",
             translation = "O Allah, You are my Lord, there is no deity except You. You created me and I am Your servant, and I abide by Your covenant and promise as best I can. I seek refuge in You from the evil of what I have done. I acknowledge Your favor upon me and I acknowledge my sin, so forgive me, for none forgives sins except You.",
+            romanUrdu = "Ae Allah! Tu mera Rab hai, tere siwa koi mabood nahi. Tu ne mujhe paida kiya aur main tera banda hoon. Main apni taaqat ke mutabiq tere ahad aur waade par qaayam hoon. Maine jo kuch kiya uski burai se teri panah maangta hoon. Main apne upar teri nemat ka iqraar karta hoon aur apne gunah ka bhi iqraar karta hoon. Pas mujhe bakhsh de, kyunki tere siwa koi gunahon ko nahi bakhshta.",
             repeatCount = 1,
             source = "Sahih al-Bukhari 6306",
             morningVariant = AdhkarVariant(
@@ -130,6 +143,7 @@ object AdhkarData {
             arabic = "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ",
             transliteration = "Bismillahil-ladhi la yadurru ma'as-mihi shai'un fil-ardi wa la fis-sama'i, wa Huwas-Sami'ul-'Alim.",
             translation = "In the Name of Allah with Whose Name there is protection against every kind of harm in the earth or in the heaven, and He is the All-Hearing and All-Knowing.",
+            romanUrdu = "Allah ke naam se, jiske naam ke saath zameen aur aasman mein koi cheez nuqsaan nahi pahuncha sakti, aur woh khoob sunne wala, khoob jaanne wala hai.",
             repeatCount = 3,
             source = "Sunan Abi Dawud 5088 & Jami' at-Tirmidhi 3388",
             morningVariant = AdhkarVariant(
@@ -146,6 +160,7 @@ object AdhkarData {
             arabic = "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ",
             transliteration = "Asbahna wa asbahal-mulku lillah, walhamdu lillah, la ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamdu wa Huwa 'ala kulli shay'in Qadir. Rabbi as'aluka khayra ma fi hadhal-yawmi wa khayra ma ba'dah, wa a'udhu bika min sharri ma fi hadhal-yawmi wa sharri ma ba'dah. Rabbi a'udhu bika minal-kasali wa su'il-kibar, Rabbi a'udhu bika min 'adhabin fin-nari wa 'adhabin fil-qabr.",
             translation = "We have reached the morning and at this very time unto Allah belongs all sovereignty, and all praise is for Allah. None has the right to be worshipped except Allah alone, with no partner. To Him belongs sovereignty and praise, and He is over all things Omnipotent. My Lord, I ask You for the good of this day and the good of what comes after it, and I seek refuge in You from the evil of this day and the evil of what comes after it. My Lord, I seek refuge in You from laziness and the misery of old age. My Lord, I seek refuge in You from punishment in the Fire and punishment in the grave.",
+            romanUrdu = "Humne subah ki aur Allah ki saari badshahat ne bhi subah ki, aur tamam tareef Allah ke liye hai. Allah ke siwa koi mabood nahi, woh akela hai, uska koi shareek nahi. Usi ki badshahat hai, usi ke liye tareef hai, aur woh har cheez par qadir hai. Ae mere Rab! Main tujhse is din ki aur iske baad ki bhalai maangta hoon, aur is din ki aur iske baad ki burai se teri panah maangta hoon. Ae mere Rab! Main susti aur budhape ki kharabi se teri panah maangta hoon. Ae mere Rab! Main aag ke azaab aur qabr ke azaab se teri panah maangta hoon.",
             repeatCount = 1,
             source = "Sahih Muslim 2723",
             benefit = "Supplication for divine protection, guidance, and goodness throughout the day.",
@@ -154,6 +169,7 @@ object AdhkarData {
                 arabic = "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي هَذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي هَذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ",
                 transliteration = "Amsayna wa amsal-mulku lillah, walhamdu lillah, la ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamdu wa Huwa 'ala kulli shay'in Qadir. Rabbi as'aluka khayra ma fi hadhihil-laylati wa khayra ma ba'daha, wa a'udhu bika min sharri ma fi hadhihil-laylati wa sharri ma ba'daha. Rabbi a'udhu bika minal-kasali wa su'il-kibar, Rabbi a'udhu bika min 'adhabin fin-nari wa 'adhabin fil-qabr.",
                 translation = "We have reached the evening and at this very time unto Allah belongs all sovereignty, and all praise is for Allah. None has the right to be worshipped except Allah alone, with no partner. To Him belongs sovereignty and praise, and He is over all things Omnipotent. My Lord, I ask You for the good of this night and the good of what comes after it, and I seek refuge in You from the evil of this night and the evil of what comes after it. My Lord, I seek refuge in You from laziness and the misery of old age. My Lord, I seek refuge in You from punishment in the Fire and punishment in the grave.",
+                romanUrdu = "Humne shaam ki aur Allah ki saari badshahat ne bhi shaam ki, aur tamam tareef Allah ke liye hai. Allah ke siwa koi mabood nahi, woh akela hai, uska koi shareek nahi. Usi ki badshahat hai, usi ke liye tareef hai, aur woh har cheez par qadir hai. Ae mere Rab! Main tujhse is raat ki aur iske baad ki bhalai maangta hoon, aur is raat ki aur iske baad ki burai se teri panah maangta hoon. Ae mere Rab! Main susti aur budhape ki kharabi se teri panah maangta hoon. Ae mere Rab! Main aag ke azaab aur qabr ke azaab se teri panah maangta hoon.",
                 benefit = "Supplication for divine protection, peace, and goodness throughout the night."
             )
         ),
@@ -164,6 +180,7 @@ object AdhkarData {
             arabic = "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ",
             transliteration = "A'udhu bikalimatil-lahit-tammati min sharri ma khalaq.",
             translation = "I seek refuge in the perfect words of Allah from the evil of that which He has created.",
+            romanUrdu = "Main Allah ke mukammal kalimaat ki panah maangta hoon har us cheez ki burai se jo usne paida ki.",
             repeatCount = 3,
             source = "Jami' at-Tirmidhi 3604",
             benefit = "Whoever says it 3 times in the evening, no venomous sting will harm him that night."
@@ -175,6 +192,7 @@ object AdhkarData {
             arabic = "رَضِيتُ بِاللَّهِ رَبًّـا وَبِالإِسْلَامِ دِينًـا وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّـا",
             transliteration = "Raditu billahi Rabban wa bil-Islami dinan wa bi-Muhammadin sallallahu 'alayhi wa sallama Nabiyya.",
             translation = "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad ﷺ as my Prophet.",
+            romanUrdu = "Main Allah ke Rab hone par, Islam ke deen hone par aur Muhammad sallallahu 'alayhi wa sallam ke Nabi hone par raazi hoon.",
             repeatCount = 3,
             source = "Jami' at-Tirmidhi 3389 & Sunan Abi Dawud 5072; grading differs.",
             morningVariant = AdhkarVariant(
@@ -191,6 +209,7 @@ object AdhkarData {
             arabic = "حَسْبِيَ اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ ۖ عَلَيْهِ تَوَكَّلْتُ ۖ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ",
             transliteration = "Hasbiyallahu la ilaha illa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azim.",
             translation = "Sufficient for me is Allah; there is no deity except Him. On Him I have relied, and He is the Lord of the Great Throne.",
+            romanUrdu = "Mujhe Allah kaafi hai, uske siwa koi mabood nahi. Usi par maine bharosa kiya, aur woh Arsh-e-Azeem ka Rab hai.",
             repeatCount = 7,
             source = "Sunan Abi Dawud 5081, statement of Abu al-Darda (RA); grading differs.",
             benefit = "Whoever says it 7 times morning and evening, Allah will suffice him in what concerns him."
@@ -202,6 +221,7 @@ object AdhkarData {
             arabic = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ",
             transliteration = "Subhanallahi wa bihamdihi, 'adada khalqihi, wa rida nafsihi, wa zinata 'arshihi, wa midada kalimatih.",
             translation = "Glory and praise be to Allah, as many as the number of His creation, as much as pleases Him, as heavy as His Throne, and as extensive as His words.",
+            romanUrdu = "Allah paak hai aur usi ki tareef hai, uski makhlooq ki taadaad ke barabar, uski raza ke mutabiq, uske Arsh ke wazan ke barabar aur uske kalimaat ki siyahi ke barabar.",
             repeatCount = 3,
             source = "Sahih Muslim 2726",
             benefit = "The Prophet ﷺ taught that these words, said 3 times, outweigh a long morning of other remembrance."

@@ -270,11 +270,22 @@ object BackupManager {
                 countsObj.put(p.id, repository.getDhikrCount(p.id))
                 targetsObj.put(p.id, repository.getDhikrTarget(p.id))
             }
+            repository.initializeLifetimeDhikrCountsIfNeeded()
+            val lifetimeCountsObj = JSONObject()
+            repository.lifetimeDhikrCounts.value.forEach { (k, v) ->
+                if (k.isNotBlank() && v > 0L) lifetimeCountsObj.put(k, v)
+            }
+            val lifetimeLabelsObj = JSONObject()
+            repository.lifetimeDhikrLabels.value.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank()) lifetimeLabelsObj.put(k, v)
+            }
             val tasbeehObj = JSONObject().apply {
                 put("customPresets", customPresetsArr)
                 put("customTargets", JSONArray(repository.customTargets.value))
                 put("counts", countsObj)
                 put("targets", targetsObj)
+                put("lifetimeCounts", lifetimeCountsObj)
+                put("lifetimeLabels", lifetimeLabelsObj)
                 put("timestamp", repository.getTasbeehStateTimestamp())
             }
             root.put("tasbeehState", tasbeehObj)
@@ -594,7 +605,41 @@ object BackupManager {
                     }
                 }
 
-                repository.applyTasbeehStateFromRemote(customPresetsList, customTargetsList, countsMap, targetsMap, ts)
+                val lifetimeCountsObj = tasbeehObj.optJSONObject("lifetimeCounts")
+                val lifetimeCountsMap = mutableMapOf<String, Long>()
+                if (lifetimeCountsObj != null) {
+                    val keys = lifetimeCountsObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = lifetimeCountsObj.optLong(k, 0L)
+                        if (k.isNotBlank() && v > 0L) {
+                            lifetimeCountsMap[k] = v
+                        }
+                    }
+                }
+
+                val lifetimeLabelsObj = tasbeehObj.optJSONObject("lifetimeLabels")
+                val lifetimeLabelsMap = mutableMapOf<String, String>()
+                if (lifetimeLabelsObj != null) {
+                    val keys = lifetimeLabelsObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = lifetimeLabelsObj.optString(k, "").trim()
+                        if (k.isNotBlank() && v.isNotEmpty()) {
+                            lifetimeLabelsMap[k] = v
+                        }
+                    }
+                }
+
+                repository.applyTasbeehStateFromRemote(
+                    customPresets = customPresetsList,
+                    customTargets = customTargetsList,
+                    activeCounts = countsMap,
+                    activeTargets = targetsMap,
+                    timestamp = ts,
+                    lifetimeCounts = lifetimeCountsMap,
+                    lifetimeLabels = lifetimeLabelsMap
+                )
             }
 
             // Restore Preferences

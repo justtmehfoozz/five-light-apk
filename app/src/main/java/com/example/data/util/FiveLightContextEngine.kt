@@ -17,7 +17,13 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+import com.example.data.model.AdhkarSession
+import com.example.data.model.JourneyNodeType
+import com.example.data.model.NaflPrayerItem
+import com.example.data.model.NaflType
+import com.example.data.model.PrayerJourneyNode
 import com.example.data.model.RightNowItem
+import java.util.TimeZone
 
 object FiveLightContextEngine {
 
@@ -94,13 +100,27 @@ object FiveLightContextEngine {
         )
     }
 
+    private const val VIRTUE_FAJR = "Whoever prays it is under Allah's protection. (Muslim 657)"
+    private const val VIRTUE_DHUHR = "The five prayers are like a river that washes away sins. (Bukhari 528)"
+    private const val VIRTUE_ASR = "Whoever prays the two cool prayers (Fajr and Asr) will enter Paradise. (Bukhari 574)"
+    private const val VIRTUE_MAGHRIB = "The five daily prayers expiate what is between them, if major sins are avoided. (Muslim 233)"
+    private const val VIRTUE_ISHA = "Praying it in congregation is like standing half the night. (Muslim 656)"
+    private const val VIRTUE_DUHA = "Two rak'ahs suffice for the charity due on every joint. (Muslim 720)"
+    private const val VIRTUE_ISHRAQ = "After Fajr in congregation, dhikr until sunrise, then two rak'ahs: reward like Hajj and Umrah. (Tirmidhi 586, grading differs)"
+    private const val VIRTUE_TAHAJJUD = "In the last third of the night Allah answers those who call on Him. (Bukhari 1145)"
+    private const val VIRTUE_ADHKAR = "One who remembers his Lord is like the living compared to the dead. (Bukhari 6407)"
+
     fun computePrayerJourney(
         fardPrayers: List<PrayerItem>,
-        naflPrayers: List<com.example.data.model.NaflPrayerItem>,
+        naflPrayers: List<NaflPrayerItem>,
         todayPrayerLog: PrayerLogEntity?,
         is24Hour: Boolean = false,
-        nowMillis: Long = System.currentTimeMillis()
-    ): List<com.example.data.model.PrayerJourneyNode> {
+        nowMillis: Long = System.currentTimeMillis(),
+        previousNightLog: PrayerLogEntity? = null,
+        todayDateString: String = "",
+        yesterdayDateString: String = "",
+        isFriday: Boolean = false
+    ): List<PrayerJourneyNode> {
         val fajr = fardPrayers.find { it.name == PrayerName.FAJR }
         val sunrise = fardPrayers.find { it.name == PrayerName.SUNRISE }
         val dhuhr = fardPrayers.find { it.name == PrayerName.DHUHR }
@@ -108,179 +128,328 @@ object FiveLightContextEngine {
         val maghrib = fardPrayers.find { it.name == PrayerName.MAGHRIB }
         val isha = fardPrayers.find { it.name == PrayerName.ISHA }
 
-        val ishraq = naflPrayers.find { it.type == com.example.data.model.NaflType.ISHRAQ }
-        val duha = naflPrayers.find { it.type == com.example.data.model.NaflType.DUHA }
-        val tahajjud = naflPrayers.find { it.type == com.example.data.model.NaflType.TAHAJJUD }
+        val ishraq = naflPrayers.find { it.type == NaflType.ISHRAQ }
+        val duha = naflPrayers.find { it.type == NaflType.DUHA }
+        val tz = PrayerCalc.activeTimeZone ?: TimeZone.getDefault()
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+        val dayMs = 24L * 3600L * 1000L
 
-        val list = mutableListOf<com.example.data.model.PrayerJourneyNode>()
+        val resolvedTodayDate = todayDateString.ifBlank { sdf.format(Date(nowMillis)) }
+        val resolvedYesterdayDate = yesterdayDateString.ifBlank { sdf.format(Date(nowMillis - dayMs)) }
+
+        val isBeforeFajr = fajr != null && nowMillis < fajr.timeMillis
+        val tahajjudWindow = PrayerCalc.calculateTahajjudWindow(fardPrayers, is24Hour, nowMillis)
+
+        fun fmt(ms: Long): String = PrayerCalc.formatTime(ms, is24Hour, PrayerCalc.activeTimeZone)
+
+        val list = mutableListOf<PrayerJourneyNode>()
+
+        // Overnight handling: midnight to Fajr belongs to the previous night.
+        if (isBeforeFajr && maghrib != null) {
+            val prevMaghribMillis = if (maghrib.timeMillis >= fajr!!.timeMillis) {
+                maghrib.timeMillis - dayMs
+            } else {
+                maghrib.timeMillis
+            }
+            val prevIshaMillis = if (isha != null) {
+                if (isha.timeMillis >= fajr.timeMillis) isha.timeMillis - dayMs else isha.timeMillis
+            } else {
+                null
+            }
+            val prevMaghribEnd = prevIshaMillis ?: fajr.timeMillis
+            list.add(
+                PrayerJourneyNode(
+                    id = "maghrib",
+                    title = "Maghrib",
+                    subtitle = "Last night",
+                    arabicTitle = "المغرب",
+                    timeFormatted = fmt(prevMaghribMillis),
+                    type = JourneyNodeType.FARD,
+                    isCompleted = previousNightLog?.isCompleted(PrayerName.MAGHRIB) == true,
+                    isMissed = previousNightLog?.isMissed(PrayerName.MAGHRIB) == true,
+                    timeMillis = prevMaghribMillis,
+                    endTimeMillis = prevMaghribEnd,
+                    windowFormatted = "${fmt(prevMaghribMillis)} – ${fmt(prevMaghribEnd)}",
+                    virtue = VIRTUE_MAGHRIB,
+                    dateString = resolvedYesterdayDate,
+                    prayerName = PrayerName.MAGHRIB
+                )
+            )
+            if (isha != null && prevIshaMillis != null) {
+                val prevIshaEnd = tahajjudWindow?.startMillis ?: fajr.timeMillis
+                list.add(
+                    PrayerJourneyNode(
+                        id = "isha",
+                        title = "Isha",
+                        subtitle = "Last night",
+                        arabicTitle = "العشاء",
+                        timeFormatted = fmt(prevIshaMillis),
+                        type = JourneyNodeType.FARD,
+                        isCompleted = previousNightLog?.isCompleted(PrayerName.ISHA) == true,
+                        isMissed = previousNightLog?.isMissed(PrayerName.ISHA) == true,
+                        timeMillis = prevIshaMillis,
+                        endTimeMillis = prevIshaEnd,
+                        windowFormatted = "${fmt(prevIshaMillis)} – ${fmt(prevIshaEnd)}",
+                        virtue = VIRTUE_ISHA,
+                        dateString = resolvedYesterdayDate,
+                        prayerName = PrayerName.ISHA
+                    )
+                )
+            }
+            if (tahajjudWindow != null) {
+                list.add(
+                    PrayerJourneyNode(
+                        id = "tahajjud",
+                        title = "Tahajjud",
+                        subtitle = "Last third",
+                        arabicTitle = "التهجد",
+                        timeFormatted = tahajjudWindow.startFormatted,
+                        type = JourneyNodeType.NAFL,
+                        timeMillis = tahajjudWindow.startMillis,
+                        endTimeMillis = tahajjudWindow.endMillis,
+                        windowFormatted = tahajjudWindow.windowFormatted,
+                        virtue = VIRTUE_TAHAJJUD,
+                        dateString = resolvedTodayDate,
+                        naflType = NaflType.TAHAJJUD
+                    )
+                )
+            }
+        }
 
         if (fajr != null) {
+            val fajrEnd = sunrise?.timeMillis ?: (fajr.timeMillis + 90 * 60 * 1000L)
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "fajr",
                     title = "Fajr",
-                    subtitle = "Obligatory • Dawn Prayer",
                     arabicTitle = "الفجر",
                     timeFormatted = fajr.timeFormatted,
-                    type = com.example.data.model.JourneyNodeType.FARD,
+                    type = JourneyNodeType.FARD,
                     isCompleted = todayPrayerLog?.isCompleted(PrayerName.FAJR) == true,
                     isMissed = todayPrayerLog?.isMissed(PrayerName.FAJR) == true,
                     timeMillis = fajr.timeMillis,
+                    endTimeMillis = fajrEnd,
+                    windowFormatted = "${fajr.timeFormatted} – ${fmt(fajrEnd)}",
+                    virtue = VIRTUE_FAJR,
+                    dateString = resolvedTodayDate,
                     prayerName = PrayerName.FAJR
                 )
             )
-            val morningAdhkarTime = fajr.timeMillis + 15 * 60 * 1000L
+            val morningStart = if (sunrise != null) {
+                minOf(fajr.timeMillis + 15 * 60 * 1000L, (sunrise.timeMillis - 60_000L).coerceAtLeast(fajr.timeMillis))
+            } else {
+                fajr.timeMillis + 15 * 60 * 1000L
+            }
+            val morningEnd = sunrise?.timeMillis ?: (fajr.timeMillis + 90 * 60 * 1000L)
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "morning_adhkar",
                     title = "Morning Adhkar",
-                    subtitle = "Remembrance • Post-Fajr",
                     arabicTitle = "أذكار الصباح",
-                    timeFormatted = PrayerCalc.formatTime(morningAdhkarTime, is24Hour),
-                    type = com.example.data.model.JourneyNodeType.ADHKAR,
-                    timeMillis = morningAdhkarTime
+                    timeFormatted = fmt(morningStart),
+                    type = JourneyNodeType.ADHKAR,
+                    timeMillis = morningStart,
+                    endTimeMillis = morningEnd,
+                    windowFormatted = "${fajr.timeFormatted} – ${fmt(morningEnd)}",
+                    virtue = VIRTUE_ADHKAR,
+                    dateString = resolvedTodayDate,
+                    adhkarSession = AdhkarSession.MORNING
                 )
             )
         }
 
         if (sunrise != null) {
             val ishraqStart = sunrise.timeMillis + 18 * 60 * 1000L
+            val ishraqEnd = sunrise.timeMillis + 45 * 60 * 1000L
+            val ishraqWindow = "${fmt(ishraqStart)} – ${fmt(ishraqEnd)}"
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "ishraq",
                     title = "Ishraq",
-                    subtitle = "Voluntary • Post-Sunrise",
                     arabicTitle = "الإشراق",
-                    timeFormatted = ishraq?.timeFormatted ?: PrayerCalc.formatTime(ishraqStart, is24Hour),
-                    type = com.example.data.model.JourneyNodeType.NAFL,
+                    timeFormatted = ishraq?.timeFormatted?.takeIf { !it.contains("–") } ?: fmt(ishraqStart),
+                    type = JourneyNodeType.NAFL,
                     timeMillis = ishraqStart,
-                    naflType = com.example.data.model.NaflType.ISHRAQ
+                    endTimeMillis = ishraqEnd,
+                    windowFormatted = ishraqWindow,
+                    virtue = VIRTUE_ISHRAQ,
+                    dateString = resolvedTodayDate,
+                    naflType = NaflType.ISHRAQ
                 )
             )
         }
 
         if (sunrise != null && dhuhr != null) {
             val duhaStart = sunrise.timeMillis + 30 * 60 * 1000L
+            val duhaEnd = (dhuhr.timeMillis - 15 * 60 * 1000L).coerceAtLeast(duhaStart)
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "duha",
                     title = "Duha",
-                    subtitle = "Voluntary • Mid-Morning",
                     arabicTitle = "الضحى",
-                    timeFormatted = duha?.timeFormatted ?: PrayerCalc.formatTime(duhaStart, is24Hour),
-                    type = com.example.data.model.JourneyNodeType.NAFL,
+                    timeFormatted = duha?.timeFormatted?.takeIf { !it.contains("–") } ?: fmt(duhaStart),
+                    type = JourneyNodeType.NAFL,
                     timeMillis = duhaStart,
-                    naflType = com.example.data.model.NaflType.DUHA
+                    endTimeMillis = duhaEnd,
+                    windowFormatted = "${fmt(duhaStart)} – ${fmt(duhaEnd)}",
+                    virtue = VIRTUE_DUHA,
+                    dateString = resolvedTodayDate,
+                    naflType = NaflType.DUHA
                 )
             )
         }
 
         if (dhuhr != null) {
+            val dhuhrEnd = asr?.timeMillis ?: (dhuhr.timeMillis + 3 * 3600 * 1000L)
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "dhuhr",
-                    title = "Dhuhr",
-                    subtitle = "Obligatory • Noon Prayer",
-                    arabicTitle = "الظهر",
+                    title = if (isFriday) "Jumma" else "Dhuhr",
+                    arabicTitle = if (isFriday) "الجمعة" else "الظهر",
                     timeFormatted = dhuhr.timeFormatted,
-                    type = com.example.data.model.JourneyNodeType.FARD,
+                    type = JourneyNodeType.FARD,
                     isCompleted = todayPrayerLog?.isCompleted(PrayerName.DHUHR) == true,
                     isMissed = todayPrayerLog?.isMissed(PrayerName.DHUHR) == true,
                     timeMillis = dhuhr.timeMillis,
+                    endTimeMillis = dhuhrEnd,
+                    windowFormatted = "${dhuhr.timeFormatted} – ${fmt(dhuhrEnd)}",
+                    virtue = VIRTUE_DHUHR,
+                    dateString = resolvedTodayDate,
                     prayerName = PrayerName.DHUHR
                 )
             )
         }
 
         if (asr != null) {
+            val asrEnd = maghrib?.timeMillis ?: (asr.timeMillis + 2 * 3600 * 1000L)
             list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "asr",
                     title = "Asr",
-                    subtitle = "Obligatory • Afternoon Prayer",
                     arabicTitle = "العصر",
                     timeFormatted = asr.timeFormatted,
-                    type = com.example.data.model.JourneyNodeType.FARD,
+                    type = JourneyNodeType.FARD,
                     isCompleted = todayPrayerLog?.isCompleted(PrayerName.ASR) == true,
                     isMissed = todayPrayerLog?.isMissed(PrayerName.ASR) == true,
                     timeMillis = asr.timeMillis,
+                    endTimeMillis = asrEnd,
+                    windowFormatted = "${asr.timeFormatted} – ${fmt(asrEnd)}",
+                    virtue = VIRTUE_ASR,
+                    dateString = resolvedTodayDate,
                     prayerName = PrayerName.ASR
                 )
             )
-        }
-
-        if (maghrib != null) {
+            // Evening Adhkar starts at Asr and sits between Asr and Maghrib.
             list.add(
-                com.example.data.model.PrayerJourneyNode(
-                    id = "maghrib",
-                    title = "Maghrib",
-                    subtitle = "Obligatory • Sunset Prayer",
-                    arabicTitle = "المغرب",
-                    timeFormatted = maghrib.timeFormatted,
-                    type = com.example.data.model.JourneyNodeType.FARD,
-                    isCompleted = todayPrayerLog?.isCompleted(PrayerName.MAGHRIB) == true,
-                    isMissed = todayPrayerLog?.isMissed(PrayerName.MAGHRIB) == true,
-                    timeMillis = maghrib.timeMillis,
-                    prayerName = PrayerName.MAGHRIB
-                )
-            )
-            val eveningAdhkarTime = maghrib.timeMillis + 10 * 60 * 1000L
-            list.add(
-                com.example.data.model.PrayerJourneyNode(
+                PrayerJourneyNode(
                     id = "evening_adhkar",
                     title = "Evening Adhkar",
-                    subtitle = "Remembrance • Post-Maghrib",
                     arabicTitle = "أذكار المساء",
-                    timeFormatted = PrayerCalc.formatTime(eveningAdhkarTime, is24Hour),
-                    type = com.example.data.model.JourneyNodeType.ADHKAR,
-                    timeMillis = eveningAdhkarTime
+                    timeFormatted = asr.timeFormatted,
+                    type = JourneyNodeType.ADHKAR,
+                    timeMillis = asr.timeMillis,
+                    endTimeMillis = asrEnd,
+                    windowFormatted = "${asr.timeFormatted} – ${fmt(asrEnd)}",
+                    virtue = VIRTUE_ADHKAR,
+                    dateString = resolvedTodayDate,
+                    adhkarSession = AdhkarSession.EVENING
                 )
             )
         }
 
-        if (isha != null) {
-            list.add(
-                com.example.data.model.PrayerJourneyNode(
-                    id = "isha",
-                    title = "Isha",
-                    subtitle = "Obligatory • Night Prayer",
-                    arabicTitle = "العشاء",
-                    timeFormatted = isha.timeFormatted,
-                    type = com.example.data.model.JourneyNodeType.FARD,
-                    isCompleted = todayPrayerLog?.isCompleted(PrayerName.ISHA) == true,
-                    isMissed = todayPrayerLog?.isMissed(PrayerName.ISHA) == true,
-                    timeMillis = isha.timeMillis,
-                    prayerName = PrayerName.ISHA
+        if (!isBeforeFajr) {
+            if (maghrib != null) {
+                val maghribEnd = isha?.timeMillis ?: (maghrib.timeMillis + 90 * 60 * 1000L)
+                list.add(
+                    PrayerJourneyNode(
+                        id = "maghrib",
+                        title = "Maghrib",
+                        arabicTitle = "المغرب",
+                        timeFormatted = maghrib.timeFormatted,
+                        type = JourneyNodeType.FARD,
+                        isCompleted = todayPrayerLog?.isCompleted(PrayerName.MAGHRIB) == true,
+                        isMissed = todayPrayerLog?.isMissed(PrayerName.MAGHRIB) == true,
+                        timeMillis = maghrib.timeMillis,
+                        endTimeMillis = maghribEnd,
+                        windowFormatted = "${maghrib.timeFormatted} – ${fmt(maghribEnd)}",
+                        virtue = VIRTUE_MAGHRIB,
+                        dateString = resolvedTodayDate,
+                        prayerName = PrayerName.MAGHRIB
+                    )
                 )
-            )
+            }
+
+            if (isha != null) {
+                val ishaEnd = tahajjudWindow?.startMillis ?: ((fajr?.timeMillis ?: isha.timeMillis) + dayMs)
+                list.add(
+                    PrayerJourneyNode(
+                        id = "isha",
+                        title = "Isha",
+                        arabicTitle = "العشاء",
+                        timeFormatted = isha.timeFormatted,
+                        type = JourneyNodeType.FARD,
+                        isCompleted = todayPrayerLog?.isCompleted(PrayerName.ISHA) == true,
+                        isMissed = todayPrayerLog?.isMissed(PrayerName.ISHA) == true,
+                        timeMillis = isha.timeMillis,
+                        endTimeMillis = ishaEnd,
+                        windowFormatted = "${isha.timeFormatted} – ${fmt(ishaEnd)}",
+                        virtue = VIRTUE_ISHA,
+                        dateString = resolvedTodayDate,
+                        prayerName = PrayerName.ISHA
+                    )
+                )
+            }
+
+            if (tahajjudWindow != null) {
+                list.add(
+                    PrayerJourneyNode(
+                        id = "tahajjud",
+                        title = "Tahajjud",
+                        subtitle = "Last third",
+                        arabicTitle = "التهجد",
+                        timeFormatted = tahajjudWindow.startFormatted,
+                        type = JourneyNodeType.NAFL,
+                        timeMillis = tahajjudWindow.startMillis,
+                        endTimeMillis = tahajjudWindow.endMillis,
+                        windowFormatted = tahajjudWindow.windowFormatted,
+                        virtue = VIRTUE_TAHAJJUD,
+                        dateString = resolvedTodayDate,
+                        naflType = NaflType.TAHAJJUD
+                    )
+                )
+            }
         }
 
-        if (maghrib != null && fajr != null) {
-            val adjustedFajr = if (fajr.timeMillis <= maghrib.timeMillis) fajr.timeMillis + 24 * 3600 * 1000L else fajr.timeMillis
-            val nightDur = (adjustedFajr - maghrib.timeMillis).coerceAtLeast(1000L)
-            val tahajjudStart = adjustedFajr - (nightDur / 3)
-            list.add(
-                com.example.data.model.PrayerJourneyNode(
-                    id = "tahajjud",
-                    title = "Tahajjud",
-                    subtitle = "Voluntary • Night Prayer",
-                    arabicTitle = "التهجد",
-                    timeFormatted = tahajjud?.timeFormatted ?: PrayerCalc.formatTime(tahajjudStart, is24Hour),
-                    type = com.example.data.model.JourneyNodeType.NAFL,
-                    timeMillis = tahajjudStart,
-                    naflType = com.example.data.model.NaflType.TAHAJJUD
-                )
+        val sorted = list.sortedWith(
+            compareBy<PrayerJourneyNode>(
+                { it.timeMillis },
+                {
+                    when (it.type) {
+                        JourneyNodeType.FARD -> 1
+                        JourneyNodeType.ADHKAR -> 2
+                        JourneyNodeType.NAFL -> 3
+                    }
+                }
             )
-        }
+        )
 
         var currentFound = false
-        val sorted = list.sortedBy { it.timeMillis }
         return sorted.mapIndexed { index, node ->
-            val nextTime = if (index < sorted.size - 1) sorted[index + 1].timeMillis else Long.MAX_VALUE
-            val isNow = !currentFound && (nowMillis >= node.timeMillis && nowMillis < nextTime)
+            val nextDistinctTime = sorted.drop(index + 1)
+                .firstOrNull { it.timeMillis > node.timeMillis }
+                ?.timeMillis ?: Long.MAX_VALUE
+            val isNow = !currentFound && (nowMillis >= node.timeMillis && nowMillis < nextDistinctTime)
             if (isNow) currentFound = true
             val isUpcoming = nowMillis < node.timeMillis
-            node.copy(isCurrentNow = isNow, isUpcoming = isUpcoming)
+            val isActiveWindow = node.endTimeMillis > node.timeMillis &&
+                nowMillis >= node.timeMillis && nowMillis < node.endTimeMillis
+            val isPassed = !isNow && !isActiveWindow && !isUpcoming
+            node.copy(
+                isCurrentNow = isNow,
+                isUpcoming = isUpcoming,
+                isActiveWindow = isActiveWindow,
+                isPassed = isPassed
+            )
         }
     }
 
@@ -377,14 +546,16 @@ object FiveLightContextEngine {
             )
         }
 
-        // 7. Night time before & during Tahajjud
-        if (maghribMillis > 0 && fajrMillis > 0) {
-            val adjustedFajr = if (fajrMillis <= maghribMillis) fajrMillis + 24 * 3600 * 1000L else fajrMillis
-            val nightDur = (adjustedFajr - maghribMillis).coerceAtLeast(1000L)
-            val tahajjudStart = adjustedFajr - (nightDur / 3)
-
-            if (nowMillis in (if (ishaMillis > 0) ishaMillis else maghribMillis) until tahajjudStart) {
-                val mins = ((tahajjudStart - nowMillis) / 60000).coerceAtLeast(1)
+        // 7. Night time before & during Tahajjud (uses Maghrib -> next Fajr window)
+        val tahajjudWindow = PrayerCalc.calculateTahajjudWindow(fardPrayers, is24Hour, nowMillis)
+        if (tahajjudWindow != null) {
+            val nightStart = if (ishaMillis > 0 && nowMillis >= tahajjudWindow.ishaMillis) {
+                tahajjudWindow.ishaMillis
+            } else {
+                tahajjudWindow.maghribMillis
+            }
+            if (nowMillis in nightStart until tahajjudWindow.startMillis) {
+                val mins = ((tahajjudWindow.startMillis - nowMillis) / 60000).coerceAtLeast(1)
                 val hours = mins / 60
                 val remMins = mins % 60
                 val timeStr = if (hours > 0) "Begins in ${hours}h ${remMins}m" else "Begins in ${remMins}m"
@@ -396,12 +567,12 @@ object FiveLightContextEngine {
                     actionText = "View Prayer",
                     actionType = RightNowActionType.VIEW_PRAYER
                 )
-            } else if (nowMillis >= tahajjudStart && nowMillis < adjustedFajr) {
+            } else if (tahajjudWindow.isCurrent) {
                 // 8. During Tahajjud window: Tahajjud is active in Right Now -> Next is Fajr Prayer
                 return NextOpportunityItem(
                     title = "Fajr Prayer",
                     subtitle = "Obligatory Dawn Prayer",
-                    timeFormatted = fajr?.timeFormatted ?: "",
+                    timeFormatted = tahajjudWindow.endFormatted,
                     actionText = "View Prayer",
                     actionType = RightNowActionType.VIEW_PRAYER
                 )

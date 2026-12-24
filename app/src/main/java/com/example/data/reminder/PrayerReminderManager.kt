@@ -322,7 +322,7 @@ class PrayerReminderManager(private val context: Context) {
 
         val isFriday = com.example.data.util.PrayerDisplayUtils.isFriday()
         val displayName = com.example.data.util.PrayerDisplayUtils.getLocalizedPrayerName(context, prayerName, isFriday)
-        val subtext = context.getString(R.string.notif_prayer_time_entered, displayName)
+        val subtext = com.example.data.util.PrayerDisplayUtils.getPrayerNotificationBody(context, prayerName, isFriday)
         val title = context.getString(R.string.notif_prayer_reminder_title, displayName)
         val snoozeLabel = context.getString(R.string.notif_action_snooze_5m)
         val dismissLabel = context.getString(R.string.action_dismiss)

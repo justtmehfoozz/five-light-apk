@@ -65,8 +65,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                     val log = db.prayerLogDao().getPrayerLogForDateDirect(prayerDate)
                     val isCompleted = log != null && log.isCompleted(prayerEnum)
                     if (!isCompleted) {
-                        val title = context.getString(R.string.notif_prayer_title, displayName)
-                        val bodyText = context.getString(R.string.notif_prayer_time_entered, displayName)
+                        val title = PrayerDisplayUtils.getPrayerNotificationTitle(context, prayerEnum, isFriday)
+                        val bodyText = PrayerDisplayUtils.getPrayerNotificationBody(context, prayerEnum, isFriday)
                         showFardPrayerNotification(
                             context = context,
                             title = title,
@@ -103,17 +103,19 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
 
         val (title, message, notifId, channelId) = when (eventType) {
             SmartPrayerNotificationManager.EVENT_TYPE_TEST -> {
-                val testIsFriday = PrayerDisplayUtils.isFriday()
-                val testDhuhrName = PrayerDisplayUtils.getPrayerDisplayName(PrayerName.DHUHR, testIsFriday)
-                val testNotifId = SmartPrayerNotificationManager.getNotificationId(PrayerName.DHUHR, java.time.LocalDate.now())
+                val testDate = PrayerDisplayUtils.isFriday(prayerDate)
+                val testDhuhrName = PrayerDisplayUtils.getLocalizedPrayerName(context, PrayerName.DHUHR, testDate)
+                val testTitle = PrayerDisplayUtils.getPrayerNotificationTitle(context, PrayerName.DHUHR, testDate)
+                val testBody = PrayerDisplayUtils.getPrayerNotificationBody(context, PrayerName.DHUHR, testDate)
+                val testNotifId = SmartPrayerNotificationManager.getNotificationId(PrayerName.DHUHR, prayerDate)
                 showFardPrayerNotification(
                     context = context,
-                    title = "$testDhuhrName Prayer",
-                    message = "$testDhuhrName prayer time has entered.",
+                    title = testTitle,
+                    message = testBody,
                     notificationId = testNotifId,
                     prayerName = PrayerName.DHUHR.name,
                     displayName = testDhuhrName,
-                    prayerDate = java.time.LocalDate.now().toString(),
+                    prayerDate = prayerDate,
                     channelId = SmartPrayerNotificationManager.CHANNEL_PRAYER_TIME,
                     includeMarkAsPrayed = true,
                     stage = SmartPrayerNotificationManager.EVENT_TYPE_FARD
@@ -346,7 +348,7 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                 repository.setPrayerStatus(prayerNameEnum, prayerDateStr, com.example.data.model.PrayerStatus.NEEDS_INPUT)
 
                 val isFriday = PrayerDisplayUtils.isFriday(prayerDateStr)
-                val displayName = PrayerDisplayUtils.getPrayerDisplayName(prayerNameEnum, isFriday)
+                val displayName = PrayerDisplayUtils.getLocalizedPrayerName(context, prayerNameEnum, isFriday)
 
                 val nowMillis = System.currentTimeMillis()
                 val todayTimes = repository.getTodayPrayerTimes()
@@ -385,8 +387,8 @@ class SmartPrayerNotificationReceiver : BroadcastReceiver() {
                     } else {
                         showFardPrayerNotification(
                             context = context,
-                            title = "$displayName Prayer",
-                            message = "$displayName prayer time has entered.",
+                            title = PrayerDisplayUtils.getPrayerNotificationTitle(context, prayerNameEnum, isFriday),
+                            message = PrayerDisplayUtils.getPrayerNotificationBody(context, prayerNameEnum, isFriday),
                             notificationId = notifId,
                             prayerName = prayerNameEnum.name,
                             displayName = displayName,

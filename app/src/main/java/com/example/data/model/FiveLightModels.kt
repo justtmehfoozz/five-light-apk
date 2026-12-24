@@ -73,7 +73,7 @@ enum class PrayerStatus {
 data class PrayerJourneyNode(
     val id: String,
     val title: String,
-    val subtitle: String,
+    val subtitle: String = "",
     val arabicTitle: String? = null,
     val timeFormatted: String,
     val type: JourneyNodeType,
@@ -81,9 +81,16 @@ data class PrayerJourneyNode(
     val isMissed: Boolean = false,
     val isCurrentNow: Boolean = false,
     val isUpcoming: Boolean = false,
+    val isPassed: Boolean = false,
+    val isActiveWindow: Boolean = false,
     val timeMillis: Long = 0L,
+    val endTimeMillis: Long = 0L,
+    val windowFormatted: String = "",
+    val virtue: String = "",
+    val dateString: String = "",
     val naflType: NaflType? = null,
-    val prayerName: PrayerName? = null
+    val prayerName: PrayerName? = null,
+    val adhkarSession: AdhkarSession? = null
 ) {
     val isFuture: Boolean get() = isUpcoming && !isCompleted && !isMissed
 }

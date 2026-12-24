@@ -230,7 +230,11 @@ fun AzaanOverlay(
 
                 val isFriday = remember { com.example.data.util.PrayerDisplayUtils.isFriday() }
                 val displayName = remember(prayerName, isFriday) {
-                    com.example.data.util.PrayerDisplayUtils.getPrayerDisplayName(prayerName, isFriday)
+                    if (prayerName == PrayerName.DHUHR && isFriday) {
+                        context.getString(R.string.notif_jumma_title)
+                    } else {
+                        com.example.data.util.PrayerDisplayUtils.getPrayerDisplayName(prayerName, isFriday)
+                    }
                 }
 
                 Text(
