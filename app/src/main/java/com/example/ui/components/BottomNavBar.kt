@@ -148,7 +148,7 @@ import com.example.data.model.Surah
 import com.example.data.util.DailyDua
 import com.example.data.util.QuranData
 import com.example.data.util.DuaItem
-import com.example.ui.screens.AdhkarItem
+import com.example.data.model.AdhkarEntry
 import com.example.ui.theme.rememberIsReducedMotion
 import com.example.ui.theme.semanticControl
 import com.example.ui.theme.semanticDockBackground
@@ -314,7 +314,7 @@ fun SereneBottomNavBar(
     onSelectDua: (DailyDua) -> Unit = {},
     onSelectDuaItem: (DuaItem) -> Unit = {},
     onSelectDhikr: (DhikrPreset) -> Unit = {},
-    onSelectAdhkarItem: (AdhkarItem) -> Unit = {},
+    onSelectAdhkarItem: (AdhkarEntry) -> Unit = {},
     onSelectNameOfAllah: (NameOfAllah) -> Unit = {},
     searchScope: ExploreSearchScope = ExploreSearchScope.GLOBAL_EXPLORE,
     allDhikrs: List<DhikrPreset> = emptyList(),

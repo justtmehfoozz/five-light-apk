@@ -128,6 +128,14 @@ fun ExploreScreen(
     targetDuaId: String? = null,
     targetAdhkarTitle: String? = null,
     targetNameNumber: Int? = null,
+    adhkarState: com.example.data.model.AdhkarPersistedState = com.example.data.model.AdhkarPersistedState(),
+    onEnsureAdhkarFajrReset: () -> Unit = {},
+    getNextAdhkarFajrMillis: () -> Long? = { null },
+    onSelectAdhkarSession: (com.example.data.model.AdhkarSession) -> Unit = {},
+    onSetAdhkarCount: (com.example.data.model.AdhkarSession, String, Int) -> Unit = { _, _, _ -> },
+    onSetAdhkarIndex: (com.example.data.model.AdhkarSession, Int) -> Unit = { _, _ -> },
+    onUpdateAdhkarReaderPrefs: (com.example.data.model.AdhkarReaderPrefs) -> Unit = {},
+    onAdhkarReaderOpenChange: (Boolean) -> Unit = {},
     isActiveTab: Boolean = true,
     dockHeightPx: Float = -1f,
     dockBottomMarginPx: Float = -1f,
@@ -165,7 +173,15 @@ fun ExploreScreen(
             }
             "adhkar" -> {
                 AdhkarScreen(
+                    adhkarState = adhkarState,
+                    onEnsureFajrReset = onEnsureAdhkarFajrReset,
+                    getNextFajrMillis = getNextAdhkarFajrMillis,
+                    onSelectSession = onSelectAdhkarSession,
+                    onSetCount = onSetAdhkarCount,
+                    onSetIndex = onSetAdhkarIndex,
+                    onUpdateReaderPrefs = onUpdateAdhkarReaderPrefs,
                     onBack = { onSubRouteChange("main") },
+                    onReaderOpenChange = onAdhkarReaderOpenChange,
                     initialItemTitle = targetAdhkarTitle,
                     isActiveTab = isActiveTab
                 )

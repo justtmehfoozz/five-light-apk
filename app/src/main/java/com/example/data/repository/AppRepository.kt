@@ -213,6 +213,126 @@ class AppRepository(
     private val _dailyReflectionState = MutableStateFlow<com.example.data.model.DailyReflectionItem?>(null)
     val dailyReflectionState: StateFlow<com.example.data.model.DailyReflectionItem?> = _dailyReflectionState
 
+    // Daily Adhkar State (counts & positions per session, reader preferences, Fajr reset)
+    private val _adhkarState = MutableStateFlow(
+        com.example.data.model.AdhkarPersistedState.fromJsonString(
+            prefs?.getString(KEY_ADHKAR_STATE_JSON, null)
+        )
+    )
+    val adhkarState: StateFlow<com.example.data.model.AdhkarPersistedState> = _adhkarState
+
+    private fun getFajrMillisForDate(date: java.time.LocalDate): Long? {
+        val city = _selectedCity.value
+        val tz = islamicDateRepository.getTimeZone()
+        val zoneId = try { tz.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val noonMillis = date.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val times = PrayerCalc.calculatePrayerTimes(
+            latitude = city.latitude,
+            longitude = city.longitude,
+            date = Date(noonMillis),
+            method = _calcMethod.value,
+            madhab = _madhab.value,
+            timeZoneOffsetHours = city.timezoneOffsetHours,
+            updateActiveTimeZone = false
+        )
+        return times.find { it.name == PrayerName.FAJR }?.timeMillis
+    }
+
+    fun getCurrentAdhkarFajrCycleKey(nowMillis: Long = System.currentTimeMillis()): String {
+        val tz = islamicDateRepository.getTimeZone()
+        val zoneId = try { tz.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        val todayFajr = getFajrMillisForDate(today)
+        val cycleDate = if (todayFajr != null && nowMillis < todayFajr) today.minusDays(1) else today
+        return cycleDate.toString()
+    }
+
+    fun getNextAdhkarFajrMillis(nowMillis: Long = System.currentTimeMillis()): Long? {
+        val tz = islamicDateRepository.getTimeZone()
+        val zoneId = try { tz.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        val todayFajr = getFajrMillisForDate(today)
+        return if (todayFajr != null && nowMillis < todayFajr) {
+            todayFajr
+        } else {
+            getFajrMillisForDate(today.plusDays(1))
+        }
+    }
+
+    fun getAdhkarStateJson(): String = _adhkarState.value.toJsonString()
+
+    private fun saveAdhkarState(
+        updated: com.example.data.model.AdhkarPersistedState,
+        notifySync: Boolean = true
+    ) {
+        val now = System.currentTimeMillis()
+        val stamped = updated.copy(updatedAt = now)
+        _adhkarState.value = stamped
+        val editor = prefs?.edit()?.putString(KEY_ADHKAR_STATE_JSON, stamped.toJsonString())
+        if (notifySync) {
+            editor?.putLong("preferences_updated_at", now)
+        }
+        editor?.apply()
+        if (notifySync && syncManager?.isSyncingFromRemote?.get() != true) {
+            syncManager?.notifyPreferencesChanged()
+        }
+    }
+
+    fun ensureAdhkarFajrReset(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val cycleKey = getCurrentAdhkarFajrCycleKey(nowMillis)
+        val current = _adhkarState.value
+        if (current.cycleKey != cycleKey) {
+            val reset = current.copy(
+                cycleKey = cycleKey,
+                morning = com.example.data.model.AdhkarSessionProgress(),
+                evening = com.example.data.model.AdhkarSessionProgress()
+            )
+            val notify = current.cycleKey.isNotEmpty()
+            saveAdhkarState(reset, notifySync = notify)
+            return true
+        }
+        return false
+    }
+
+    fun selectAdhkarSession(session: com.example.data.model.AdhkarSession) {
+        ensureAdhkarFajrReset()
+        val current = _adhkarState.value
+        if (current.lastSelectedSession == session) return
+        saveAdhkarState(current.copy(lastSelectedSession = session))
+    }
+
+    fun setAdhkarCount(
+        session: com.example.data.model.AdhkarSession,
+        entryId: String,
+        count: Int
+    ) {
+        ensureAdhkarFajrReset()
+        val current = _adhkarState.value
+        val sessionProgress = current.progressFor(session)
+        val clamped = count.coerceAtLeast(0)
+        if (sessionProgress.counts[entryId] == clamped) return
+        val newCounts = sessionProgress.counts.toMutableMap().apply { put(entryId, clamped) }
+        saveAdhkarState(current.withProgress(session, sessionProgress.copy(counts = newCounts)))
+    }
+
+    fun setAdhkarIndex(
+        session: com.example.data.model.AdhkarSession,
+        index: Int
+    ) {
+        ensureAdhkarFajrReset()
+        val current = _adhkarState.value
+        val sessionProgress = current.progressFor(session)
+        val clamped = index.coerceAtLeast(0)
+        if (sessionProgress.currentIndex == clamped) return
+        saveAdhkarState(current.withProgress(session, sessionProgress.copy(currentIndex = clamped)))
+    }
+
+    fun updateAdhkarReaderPrefs(readerPrefs: com.example.data.model.AdhkarReaderPrefs) {
+        val current = _adhkarState.value
+        if (current.readerPrefs == readerPrefs) return
+        saveAdhkarState(current.copy(readerPrefs = readerPrefs))
+    }
+
     fun getOrGenerateDailyReflection(todayDateStr: String = getTodayDateString()): com.example.data.model.DailyReflectionItem {
         val cachedDate = prefs?.getString("daily_reflection_date", null)
         val cachedId = prefs?.getString("daily_reflection_id", null)
@@ -1549,12 +1669,34 @@ class AppRepository(
             } catch (_: Exception) {}
         }
 
+        (map["adhkarStateJson"] as? String)?.let { jsonStr ->
+            try {
+                val remote = com.example.data.model.AdhkarPersistedState.fromJsonString(jsonStr)
+                val local = _adhkarState.value
+                val currentCycleKey = getCurrentAdhkarFajrCycleKey()
+                if (remote.updatedAt > local.updatedAt) {
+                    val effective = if (remote.cycleKey != currentCycleKey) {
+                        remote.copy(
+                            cycleKey = currentCycleKey,
+                            morning = com.example.data.model.AdhkarSessionProgress(),
+                            evening = com.example.data.model.AdhkarSessionProgress()
+                        )
+                    } else {
+                        remote
+                    }
+                    _adhkarState.value = effective
+                    editor?.putString(KEY_ADHKAR_STATE_JSON, effective.toJsonString())
+                }
+            } catch (_: Exception) {}
+        }
+
         editor?.putLong("preferences_updated_at", timestamp)
         editor?.apply()
     }
 
     companion object {
         const val MAX_RECENTLY_READ_COUNT = 5
+        private const val KEY_ADHKAR_STATE_JSON = "adhkar_state_json"
 
         @Volatile
         private var INSTANCE: AppRepository? = null

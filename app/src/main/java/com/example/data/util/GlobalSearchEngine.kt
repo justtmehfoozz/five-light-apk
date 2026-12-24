@@ -4,7 +4,7 @@ import com.example.data.model.DhikrPreset
 import com.example.data.model.NameOfAllah
 import com.example.data.model.NamesOfAllahData
 import com.example.data.model.Surah
-import com.example.ui.screens.AdhkarItem
+import com.example.data.model.AdhkarEntry
 
 object GlobalSearchEngine {
 
@@ -386,7 +386,7 @@ object GlobalSearchEngine {
     /**
      * Search Daily Adhkar items.
      */
-    fun searchDailyAdhkar(query: String, adhkarList: List<AdhkarItem>): List<AdhkarItem> {
+    fun searchDailyAdhkar(query: String, adhkarList: List<AdhkarEntry>): List<AdhkarEntry> {
         val rawQuery = query.trim()
         if (rawQuery.isBlank()) return emptyList()
 
@@ -394,16 +394,31 @@ object GlobalSearchEngine {
         val normArabicQ = normalizeArabic(rawQuery)
 
         return adhkarList.filter { dhikr ->
-            val normTitle = toCompactLatin(dhikr.title)
-            val normTrans = toCompactLatin(dhikr.translation)
-            val normAr = normalizeArabic(dhikr.arabic)
+            val titles = listOfNotNull(
+                dhikr.title,
+                dhikr.morningVariant?.title,
+                dhikr.eveningVariant?.title
+            )
+            val translations = listOfNotNull(
+                dhikr.translation,
+                dhikr.morningVariant?.translation,
+                dhikr.eveningVariant?.translation
+            )
+            val arabics = listOfNotNull(
+                dhikr.arabic,
+                dhikr.morningVariant?.arabic,
+                dhikr.eveningVariant?.arabic
+            )
 
-            (normQ.isNotEmpty() && (normTitle.contains(normQ) || normTrans.contains(normQ))) ||
-            (normArabicQ.isNotEmpty() && normAr.contains(normArabicQ))
+            (normQ.isNotEmpty() && (
+                titles.any { toCompactLatin(it).contains(normQ) } ||
+                translations.any { toCompactLatin(it).contains(normQ) }
+            )) ||
+            (normArabicQ.isNotEmpty() && arabics.any { normalizeArabic(it).contains(normArabicQ) })
         }
     }
 
-    fun searchAdhkar(query: String, adhkarList: List<AdhkarItem>): List<AdhkarItem> {
+    fun searchAdhkar(query: String, adhkarList: List<AdhkarEntry>): List<AdhkarEntry> {
         return searchDailyAdhkar(query, adhkarList)
     }
 }

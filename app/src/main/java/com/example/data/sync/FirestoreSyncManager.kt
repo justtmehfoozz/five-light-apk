@@ -1361,6 +1361,7 @@ class FirestoreSyncManager(
             "notificationsPrayerTogglesJson" to prayerToggles,
             "selectedCity" to (repository.selectedCity.value?.cityName ?: ""),
             "bookmarkedDuaIds" to JSONArray((context.getSharedPreferences("dua_bookmarks_prefs", Context.MODE_PRIVATE).getStringSet("bookmarked_dua_ids", emptySet()) ?: emptySet()).toList()).toString(),
+            "adhkarStateJson" to repository.getAdhkarStateJson(),
             "updatedAt" to repository.getPreferencesTimestamp()
         )
     }

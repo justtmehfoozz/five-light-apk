@@ -49,10 +49,9 @@ import com.example.data.util.DuaData
 import com.example.data.util.DuaItem
 import com.example.data.util.GlobalSearchEngine
 import com.example.data.util.QuranData
-import com.example.ui.screens.AdhkarItem
-import com.example.ui.screens.eveningAdhkar
+import com.example.data.model.AdhkarData
+import com.example.data.model.AdhkarEntry
 import com.example.ui.screens.getSavedDuaBookmarks
-import com.example.ui.screens.morningAdhkar
 import com.example.ui.screens.toggleDuaBookmark
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
@@ -75,7 +74,7 @@ sealed class SearchResultItem {
     data class DailyDuaResult(val dua: DailyDua) : SearchResultItem()
     data class DuaLibraryResult(val dua: DuaItem) : SearchResultItem()
     data class DhikrPresetResult(val dhikr: DhikrPreset) : SearchResultItem()
-    data class AdhkarResult(val item: AdhkarItem) : SearchResultItem()
+    data class AdhkarResult(val item: AdhkarEntry) : SearchResultItem()
 }
 
 @Composable
@@ -87,7 +86,7 @@ fun DockSearchResultsPanel(
     onSelectDua: (DailyDua) -> Unit = {},
     onSelectDuaItem: (DuaItem) -> Unit = {},
     onSelectDhikr: (DhikrPreset) -> Unit = {},
-    onSelectAdhkarItem: (AdhkarItem) -> Unit = {},
+    onSelectAdhkarItem: (AdhkarEntry) -> Unit = {},
     onSelectNameOfAllah: (NameOfAllah) -> Unit = {},
     isDark: Boolean,
     modifier: Modifier = Modifier
@@ -167,15 +166,11 @@ fun DockSearchResultsPanel(
         }
     }
 
-    val combinedDailyAdhkar = remember(morningAdhkar, eveningAdhkar) {
-        (morningAdhkar + eveningAdhkar).distinctBy { it.title }
-    }
-
-    val matchingDailyAdhkar = remember(cleanQuery, scope, combinedDailyAdhkar) {
+    val matchingDailyAdhkar = remember(cleanQuery, scope) {
         if (isQueryBlank || (scope != ExploreSearchScope.GLOBAL_EXPLORE && scope != ExploreSearchScope.DAILY_ADHKAR)) {
             emptyList()
         } else {
-            GlobalSearchEngine.searchDailyAdhkar(cleanQuery, combinedDailyAdhkar)
+            GlobalSearchEngine.searchDailyAdhkar(cleanQuery, AdhkarData.DAILY_ADHKAR)
         }
     }
 
@@ -691,7 +686,7 @@ fun DockSearchResultsPanel(
                                 }
                             }
                             // Daily Adhkar Items
-                            itemsIndexed(matchingDailyAdhkar, key = { _, a -> "adhkar_${a.title}" }) { _, adhkar ->
+                            itemsIndexed(matchingDailyAdhkar, key = { _, a -> "adhkar_${a.id}" }) { _, adhkar ->
                                 Row(
                                     modifier = Modifier
                                         .animateItem(
@@ -723,7 +718,7 @@ fun DockSearchResultsPanel(
                                             color = textPrimary
                                         )
                                         Text(
-                                            text = "${adhkar.translation} (${adhkar.count}x)",
+                                            text = "${adhkar.translation} (${adhkar.repeatCount}x)",
                                             fontSize = 12.sp,
                                             color = textSecondary,
                                             maxLines = 2,

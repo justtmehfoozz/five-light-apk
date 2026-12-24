@@ -118,6 +118,7 @@ val Color.Companion.semanticErrorDark: Color get() = DarkSemanticColors.error
 val Color.Companion.semanticWarningDark: Color get() = DarkSemanticColors.warning
 val Color.Companion.quranVerseActionIconColorDark: Color get() = Color(0xFFFFFFFF)
 val Color.Companion.quranChipTextColorDark: Color get() = Color(0xFFFFFFFF)
+val Color.Companion.adhkarAccentDarkTint: Color get() = Color(0xFFA29BB8)
 
 fun getSemanticColor(isDark: Boolean, lightColor: Color, darkColor: Color): Color {
     return if (isDark) darkColor else lightColor

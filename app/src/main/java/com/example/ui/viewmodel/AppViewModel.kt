@@ -261,6 +261,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         _dailyQuranGoal.value = repository.getDailyQuranGoal()
     }
 
+    // Daily Adhkar state & actions
+    val adhkarState: StateFlow<com.example.data.model.AdhkarPersistedState> = repository.adhkarState
+
+    fun ensureAdhkarFajrReset() {
+        repository.ensureAdhkarFajrReset()
+    }
+
+    fun getNextAdhkarFajrMillis(): Long? = repository.getNextAdhkarFajrMillis()
+
+    fun selectAdhkarSession(session: com.example.data.model.AdhkarSession) {
+        repository.selectAdhkarSession(session)
+    }
+
+    fun setAdhkarCount(
+        session: com.example.data.model.AdhkarSession,
+        entryId: String,
+        count: Int
+    ) {
+        repository.setAdhkarCount(session, entryId, count)
+    }
+
+    fun setAdhkarIndex(
+        session: com.example.data.model.AdhkarSession,
+        index: Int
+    ) {
+        repository.setAdhkarIndex(session, index)
+    }
+
+    fun updateAdhkarReaderPrefs(prefs: com.example.data.model.AdhkarReaderPrefs) {
+        repository.updateAdhkarReaderPrefs(prefs)
+    }
+
 
     // Nafl & Right Now
     private val _naflPrayerItems = MutableStateFlow<List<com.example.data.model.NaflPrayerItem>>(emptyList())
@@ -846,6 +878,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     fun onAppResume() {
         refreshPrayerTimes()
+        repository.ensureAdhkarFajrReset()
         islamicDateRepository.onAppResume()
         com.example.data.updater.UpdateCheckWorker.enqueueOneTime(getApplication(), force = false)
     }

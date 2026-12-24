@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 var openQuranReadingDirectly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 var targetQuranVerseNumber by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
                 var isQuranReadingModeActive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                var isAdhkarReaderActive by rememberSaveable { mutableStateOf(false) }
                 var showSettingsSheet by remember { mutableStateOf(false) }
                 var initialSettingsSubScreen by remember { mutableStateOf(com.example.ui.screens.PreferencesSubScreen.MAIN) }
                 var showSearchOverlay by remember { mutableStateOf(false) }
@@ -313,7 +314,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 var jumpToActiveVerseTrigger by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
 
                 val mainPredictiveState = rememberPredictiveBackState()
-                val canPopAppLevel = tabStack.size > 1 && !isQuranReadingModeActive && exploreSubRoute == "main" && showPrayerMode.value == null
+                val canPopAppLevel = tabStack.size > 1 && !isQuranReadingModeActive && !isAdhkarReaderActive && exploreSubRoute == "main" && showPrayerMode.value == null
 
                 var jumpFromPage by remember { mutableStateOf<Int?>(null) }
                 var jumpToPage by remember { mutableStateOf<Int?>(null) }
@@ -355,7 +356,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 var isSplashFinished by remember { mutableStateOf(false) }
 
                 val isPagerSwipeEnabled = !showSearchOverlay && !showSettingsSheet && !showExpandedPlayerSheet &&
-                    (showPrayerMode.value == null) && !isQuranReadingModeActive && (exploreSubRoute == "main")
+                    (showPrayerMode.value == null) && !isQuranReadingModeActive && !isAdhkarReaderActive && (exploreSubRoute == "main")
 
                 Box(
                     modifier = Modifier
@@ -451,7 +452,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     BottomScrollEdgeProgressiveBlur(
                         regionHeight = dockCenterToBottomDp,
                         backgroundColor = MaterialTheme.colorScheme.background,
-                        enabled = !showSearchOverlay,
+                        enabled = !showSearchOverlay && !isAdhkarReaderActive,
                         modifier = Modifier.fillMaxSize()
                     ) {
                     HorizontalPager(
@@ -775,6 +776,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                 val hasSavedLocation by viewModel.hasSavedLocation.collectAsStateWithLifecycle()
                                 val timeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
                                 val quranTranslation by viewModel.quranTranslation.collectAsStateWithLifecycle()
+                                val adhkarState by viewModel.adhkarState.collectAsStateWithLifecycle()
 
                                 ExploreScreen(
                                     hijriDate = hijriDate,
@@ -789,6 +791,9 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     activeSubRoute = exploreSubRoute,
                                     onSubRouteChange = { 
                                         exploreSubRoute = it
+                                        if (it != "adhkar") {
+                                            isAdhkarReaderActive = false
+                                        }
                                         if (it == "main") {
                                             targetDuaCategory = null
                                             targetDuaId = null
@@ -800,6 +805,14 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     targetDuaId = targetDuaId,
                                     targetAdhkarTitle = targetAdhkarTitle,
                                     targetNameNumber = targetNameNumber,
+                                    adhkarState = adhkarState,
+                                    onEnsureAdhkarFajrReset = { viewModel.ensureAdhkarFajrReset() },
+                                    getNextAdhkarFajrMillis = { viewModel.getNextAdhkarFajrMillis() },
+                                    onSelectAdhkarSession = { viewModel.selectAdhkarSession(it) },
+                                    onSetAdhkarCount = { s, id, c -> viewModel.setAdhkarCount(s, id, c) },
+                                    onSetAdhkarIndex = { s, idx -> viewModel.setAdhkarIndex(s, idx) },
+                                    onUpdateAdhkarReaderPrefs = { viewModel.updateAdhkarReaderPrefs(it) },
+                                    onAdhkarReaderOpenChange = { isOpen -> isAdhkarReaderActive = isOpen },
                                     isActiveTab = (pagerState.currentPage == 4),
                                     dockHeightPx = measuredDockHeightPx,
                                     dockBottomMarginPx = measuredDockBottomMarginPx
@@ -847,9 +860,14 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     }
 
                     // Persistent app-wide Top and Bottom Edge Vignette
-                    FiveLightEdgeVignette(showBottomVignette = false)
+                    val hideDockForAdhkarReader = isAdhkarReaderActive && pagerState.currentPage == 4 && exploreSubRoute == "adhkar"
+                    FiveLightEdgeVignette(
+                        showTopVignette = !hideDockForAdhkarReader,
+                        showBottomVignette = false
+                    )
 
-                    // Floating Dock overlay sitting directly over content
+                    // Floating Dock overlay sitting directly over content (hidden in Adhkar Reader)
+                    if (!hideDockForAdhkarReader) {
                     SereneBottomNavBar(
                         currentRoute = currentRoute,
                         onNavigate = { navItem ->
@@ -964,6 +982,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                    }
 
                     if (showExpandedPlayerSheet && playingSurahNumber != null) {
                         val playingSurah = remember(playingSurahNumber) {

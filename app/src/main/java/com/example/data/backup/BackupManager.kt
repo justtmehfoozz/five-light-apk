@@ -293,6 +293,7 @@ object BackupManager {
                 put("vibrationEnabled", repository.vibrationEnabled.value)
                 put("selectedCity", repository.selectedCity.value?.cityName ?: "")
                 put("bookmarkedDuaIds", JSONArray(bookmarkedDuaIds))
+                put("adhkarStateJson", repository.getAdhkarStateJson())
                 put("timestamp", repository.getPreferencesTimestamp())
             }
             root.put("preferences", prefsObj)
@@ -615,6 +616,15 @@ object BackupManager {
                     for (i in 0 until duaArr.length()) set.add(duaArr.getString(i))
                     context.getSharedPreferences("dua_bookmarks_prefs", Context.MODE_PRIVATE)
                         .edit().putStringSet("bookmarked_dua_ids", set).apply()
+                }
+
+                // Daily Adhkar state
+                val adhkarJson = prefsObj.optString("adhkarStateJson", "")
+                if (adhkarJson.isNotBlank()) {
+                    repository.applyPreferencesFromRemote(
+                        mapOf("adhkarStateJson" to adhkarJson),
+                        prefsObj.optLong("timestamp", System.currentTimeMillis())
+                    )
                 }
 
                 // Selected City
