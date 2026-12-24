@@ -847,7 +847,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     }
 
                     // Persistent app-wide Top and Bottom Edge Vignette
-                    FiveLightEdgeVignette()
+                    FiveLightEdgeVignette(showBottomVignette = false)
 
                     // Floating Dock overlay sitting directly over content
                     SereneBottomNavBar(
