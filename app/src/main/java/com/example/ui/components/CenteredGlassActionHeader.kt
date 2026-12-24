@@ -9,8 +9,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.SerifHeaderFont
+import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.isAppInDarkTheme
+import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryText
 import dev.chrisbanes.haze.HazeState
 
@@ -67,7 +72,9 @@ fun CenteredGlassActionHeader(
     iconTint: Color = titleColor,
     backContentDescription: String = stringResource(R.string.action_back),
     backButtonTestTag: String = "glass_header_back_button",
-    trailingButtonTestTag: String = "glass_header_trailing_button"
+    trailingButtonTestTag: String = "glass_header_trailing_button",
+    showTrailingButton: Boolean = true,
+    subtitle: String? = null
 ) {
     val isDark = isAppInDarkTheme()
     val controlSize = 46.dp
@@ -105,39 +112,84 @@ fun CenteredGlassActionHeader(
             modifier = Modifier
                 .align(Alignment.Center)
                 .widthIn(max = maxCenteredPillWidth)
-                .height(controlSize)
+                .then(
+                    if (subtitle != null) {
+                        Modifier.heightIn(min = controlSize)
+                    } else {
+                        Modifier.height(controlSize)
+                    }
+                )
                 .fiveLightDockGlass(
                     hazeState = hazeState,
                     shape = CircleShape,
                     isDark = isDark
                 )
-                .padding(horizontal = 16.dp),
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = if (subtitle != null) 6.dp else 0.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = title,
-                fontFamily = SerifHeaderFont,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = titleColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() }
-            )
+            if (subtitle != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = title,
+                        fontFamily = SerifHeaderFont,
+                        fontSize = 18.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Text(
+                        text = subtitle,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.semanticMutedText,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(
+                    text = title,
+                    fontFamily = SerifHeaderFont,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
         }
 
-        // RIGHT: Circular glass action button (46dp visual, 48dp touch target).
-        GlassHeaderCircleButton(
-            icon = trailingIcon,
-            contentDescription = trailingContentDescription,
-            iconTint = iconTint,
-            hazeState = hazeState,
-            isDark = isDark,
-            onClick = onTrailingClick,
-            testTag = trailingButtonTestTag,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
+        // RIGHT: Circular glass action button (46dp visual, 48dp touch target) or matching Spacer.
+        if (showTrailingButton) {
+            GlassHeaderCircleButton(
+                icon = trailingIcon,
+                contentDescription = trailingContentDescription,
+                iconTint = iconTint,
+                hazeState = hazeState,
+                isDark = isDark,
+                onClick = onTrailingClick,
+                testTag = trailingButtonTestTag,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        } else {
+            Spacer(
+                modifier = Modifier
+                    .size(touchTargetSize)
+                    .align(Alignment.CenterEnd)
+            )
+        }
     }
 }
 

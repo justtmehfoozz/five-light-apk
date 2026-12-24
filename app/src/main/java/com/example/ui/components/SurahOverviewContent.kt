@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Surah
@@ -58,6 +59,8 @@ import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryAccent
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.example.ui.theme.semanticSurfaceElevated
 
 /**
@@ -78,7 +81,9 @@ fun SurahOverviewContent(
     currentReadingVerseNumber: Int = 1,
     onNavigateToVerse: (verseNumber: Int) -> Unit,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    topContentPadding: Dp = 4.dp,
+    hazeState: HazeState? = null
 ) {
     val isReducedMotion = rememberIsReducedMotion()
     var isRevealed by remember { mutableStateOf(isReducedMotion) }
@@ -125,8 +130,9 @@ fun SurahOverviewContent(
         state = listState,
         modifier = modifier
             .fillMaxSize()
+            .then(if (hazeState != null) Modifier.haze(state = hazeState) else Modifier)
             .testTag("surah_overview_content"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 220.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topContentPadding, bottom = 220.dp),
         verticalArrangement = Arrangement.Top
     ) {
         // 1. Overview-Specific Metadata Block

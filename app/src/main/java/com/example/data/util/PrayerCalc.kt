@@ -14,7 +14,9 @@ import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -55,18 +57,21 @@ object PrayerCalc {
         val dec = Math.toDegrees(asin(sin(Math.toRadians(e)) * sin(Math.toRadians(l))))
         val eqT = q / 15.0 - fixHour(ra)
 
-        // Dhuhr (solar noon)
-        val dhuhr = fixHour(12.0 + timeZoneOffsetHours - (longitude / 15.0) - eqT)
+        // Solar noon (true astronomical transit)
+        val solarNoon = fixHour(12.0 + timeZoneOffsetHours - (longitude / 15.0) - eqT)
 
-        // Sunrise & Sunset
+        // Dhuhr = solar noon + 2 minutes
+        val dhuhr = fixHour(solarNoon + (2.0 / 60.0))
+
+        // Sunrise & Sunset (0.833° below the horizon for refraction + solar semi-diameter)
         val alphaSunrise = 0.833
-        val tSunrise = hourAngle(-alphaSunrise, latitude, dec)
-        val sunrise = fixHour(dhuhr - (tSunrise / 15.0))
-        val sunset = fixHour(dhuhr + (tSunrise / 15.0))
+        val tSunrise = hourAngle(alphaSunrise, latitude, dec)
+        val sunrise = fixHour(solarNoon - (tSunrise / 15.0))
+        val sunset = fixHour(solarNoon + (tSunrise / 15.0))
 
         // Fajr (dawn - strictly pre-dawn AM)
         val tFajr = hourAngle(method.fajrAngle, latitude, dec)
-        var fajr = fixHour(dhuhr - (tFajr / 15.0))
+        var fajr = fixHour(solarNoon - (tFajr / 15.0))
         if (fajr >= 12.0) {
             fajr %= 12.0
         }
@@ -77,9 +82,9 @@ object PrayerCalc {
         val delta = Math.toRadians(dec)
         val angleAsr = Math.toDegrees(atan(1.0 / (shadowFactor + tan(abs(phi - delta)))))
         val tAsr = hourAngleDegrees(angleAsr, latitude, dec)
-        val asr = fixHour(dhuhr + (tAsr / 15.0))
+        val asr = fixHour(solarNoon + (tAsr / 15.0))
 
-        // Maghrib
+        // Maghrib (never earlier than sunset)
         val maghrib = sunset
 
         // Isha
@@ -87,7 +92,7 @@ object PrayerCalc {
             fixHour(maghrib + 1.5) // 90 minutes after Maghrib
         } else {
             val tIsha = hourAngle(method.ishaAngle, latitude, dec)
-            fixHour(dhuhr + (tIsha / 15.0))
+            fixHour(solarNoon + (tIsha / 15.0))
         }
 
         // Convert double hours to Epoch Millis for today
@@ -115,13 +120,8 @@ object PrayerCalc {
 
         for ((pName, timeHours) in rawTimes) {
             val pCal = baseCal.clone() as Calendar
-            val totalMinutes = (timeHours * 60).toInt()
-            val hours = totalMinutes / 60
-            val minutes = totalMinutes % 60
-            pCal.set(Calendar.HOUR_OF_DAY, hours)
-            pCal.set(Calendar.MINUTE, minutes)
-            pCal.set(Calendar.SECOND, 0)
-            pCal.set(Calendar.MILLISECOND, 0)
+            val totalMinutes = roundedMinutes(pName, timeHours)
+            pCal.add(Calendar.MINUTE, totalMinutes)
             val pMillis = pCal.timeInMillis
 
             val isPassed = nowMillis > pMillis
@@ -184,8 +184,16 @@ object PrayerCalc {
         return hour
     }
 
+    private fun roundedMinutes(prayerName: PrayerName, decimalHours: Double): Int {
+        val rawMinutes = decimalHours * 60.0
+        return when (prayerName) {
+            PrayerName.FAJR, PrayerName.SUNRISE -> floor(rawMinutes + 1e-9).toInt()
+            PrayerName.DHUHR, PrayerName.ASR, PrayerName.MAGHRIB, PrayerName.ISHA -> ceil(rawMinutes - 1e-9).toInt()
+        }
+    }
+
     fun formatPrayerTime(prayerName: PrayerName, decimalHours: Double, is24Hour: Boolean = false): String {
-        val totalMinutes = (decimalHours * 60).toInt()
+        val totalMinutes = roundedMinutes(prayerName, decimalHours)
         var hour24 = (totalMinutes / 60) % 24
         val minutes = totalMinutes % 60
 

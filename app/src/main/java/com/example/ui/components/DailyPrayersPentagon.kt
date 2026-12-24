@@ -887,8 +887,8 @@ fun DailyPrayersPentagon(
             }
 
             // 5. LONG-PRESS CONTEXT MENU
-            if (showContextMenu && menuTargetPrayer != null) {
-                val targetPrayer = menuTargetPrayer!!
+            val targetPrayer = menuTargetPrayer
+            if (targetPrayer != null) {
                 val anchorX = with(density) { menuAnchorOffset.x.toDp() }
                 val anchorY = with(density) { menuAnchorOffset.y.toDp() }
 
@@ -896,7 +896,6 @@ fun DailyPrayersPentagon(
                     expanded = showContextMenu,
                     onDismissRequest = {
                         showContextMenu = false
-                        menuTargetPrayer = null
                     },
                     offset = DpOffset(anchorX, anchorY)
                 ) {

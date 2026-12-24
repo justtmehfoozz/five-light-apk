@@ -66,7 +66,9 @@ import com.example.data.util.DuaItem
 import com.example.data.util.EmotionData
 import com.example.data.util.EmotionLocalizationData
 import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.MorphLanguageMenu
 import com.example.ui.components.TopProgressiveBlurContainer
+import com.example.ui.components.fiveLightDockGlass
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import dev.chrisbanes.haze.HazeState
@@ -521,7 +523,6 @@ fun HoneycombEmotionScreen(
     var selectedEmotionForDetail by remember { mutableStateOf<EmotionItem?>(null) }
     var pressedEmotionId by remember { mutableStateOf<String?>(null) }
     var showZoomBadge by remember { mutableStateOf(false) }
-    var showTranslationMenu by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
     val bookmarkedDuaIds by remember(selectedEmotionForDetail) {
@@ -1135,19 +1136,20 @@ fun HoneycombEmotionScreen(
 
         }
 
-        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Translation.
+        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Spacer.
         CenteredGlassActionHeader(
             title = "I Am Feeling",
             hazeState = headerHazeState,
             onBack = onBack,
             trailingIcon = Icons.Outlined.Translate,
             trailingContentDescription = "Translation",
-            onTrailingClick = { showTranslationMenu = true },
+            onTrailingClick = {},
             titleColor = Color.semanticPrimaryText,
             iconTint = Color.semanticPrimaryText,
             backContentDescription = stringResource(R.string.action_back),
             backButtonTestTag = "honeycomb_back_button",
             trailingButtonTestTag = "honeycomb_translation_btn",
+            showTrailingButton = false,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
@@ -1155,46 +1157,32 @@ fun HoneycombEmotionScreen(
                 }
         )
 
-        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
-        // without blocking touches when collapsed.
-        Box(
+        MorphLanguageMenu(
+            options = QuranTranslation.entries.map { it.displayName },
+            selected = selectedTranslation.displayName,
+            onSelect = { name ->
+                QuranTranslation.entries
+                    .firstOrNull { it.displayName == name }
+                    ?.let(onSelectTranslation)
+            },
+            glass = { shape ->
+                Modifier.fiveLightDockGlass(
+                    hazeState = headerHazeState,
+                    shape = shape,
+                    isDark = isDark
+                )
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = "Translation",
+                    tint = Color.semanticPrimaryText
+                )
+            },
             modifier = Modifier
-                .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 15.dp)
-                .size(48.dp)
-        ) {
-            DropdownMenu(
-                expanded = showTranslationMenu,
-                onDismissRequest = { showTranslationMenu = false }
-            ) {
-                QuranTranslation.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.displayName,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        trailingIcon = if (option == selectedTranslation) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = Color.semanticPrimaryAccent
-                                )
-                            }
-                        } else null,
-                        onClick = {
-                            onSelectTranslation(option)
-                            showTranslationMenu = false
-                        },
-                        modifier = Modifier.testTag("honeycomb_translation_option_${option.id}")
-                    )
-                }
-            }
-        }
+        )
     }
 
     // Emotion Detail Bottom Sheet

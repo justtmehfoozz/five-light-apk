@@ -23,7 +23,6 @@ import com.example.data.model.Surah
 import com.example.data.util.QuranData
 import com.example.ui.components.SurahOverviewContent
 import com.example.ui.screens.QuranScreen
-import com.example.ui.screens.SurahReaderSubNav
 import com.example.ui.theme.FiveLightTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -123,37 +122,5 @@ class SurahReaderSubNavTest {
         composeTestRule.onNodeWithTag("surah_map_section_1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("surah_map_section_1").performClick()
         assertEquals(1, navigatedVerse)
-    }
-
-    @Test
-    fun testSurahReaderSubNavInteraction() {
-        var selectedSubTab = 0
-
-        composeTestRule.setContent {
-            FiveLightTheme(appearanceMode = AppearanceMode.LIGHT) {
-                var currentTab by remember { mutableIntStateOf(0) }
-                SurahReaderSubNav(
-                    selectedTab = currentTab,
-                    onTabSelected = { newTab ->
-                        currentTab = newTab
-                        selectedSubTab = newTab
-                    }
-                )
-            }
-        }
-
-        // Initial state: Read tab is selected
-        composeTestRule.onNodeWithTag("surah_subtab_read").assertIsDisplayed().assertIsSelected()
-        composeTestRule.onNodeWithTag("surah_subtab_overview").assertIsDisplayed()
-
-        // Tap Overview tab
-        composeTestRule.onNodeWithTag("surah_subtab_overview").performClick()
-        assertEquals(1, selectedSubTab)
-        composeTestRule.onNodeWithTag("surah_subtab_overview").assertIsSelected()
-
-        // Tap Read tab
-        composeTestRule.onNodeWithTag("surah_subtab_read").performClick()
-        assertEquals(0, selectedSubTab)
-        composeTestRule.onNodeWithTag("surah_subtab_read").assertIsSelected()
     }
 }

@@ -42,7 +42,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,6 +63,7 @@ import com.example.data.model.IslamicEvent
 import com.example.data.util.HijriCalc
 import com.example.ui.theme.HeroAccentTintDark
 import com.example.ui.theme.SpaceGrotesk
+import com.example.ui.theme.semanticAccentForeground
 import com.example.ui.theme.semanticPrimaryAccent
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
@@ -87,11 +87,11 @@ internal fun calendarWeekDays(firstDayOfWeek: DayOfWeek = DayOfWeek.SUNDAY): Lis
 internal val CalendarTodaySecondaryDark = Color(0xFFD3D0DE)
 internal val CalendarGregorianRingDark = Color(0xFFE4E0F2)
 
-private val CELL_HEIGHT = 50.dp
-private val CELL_GAP = 2.dp
-private val CELL_CORNER_RADIUS = 14.dp
-private val SECONDARY_BOX_WIDTH = 18.dp
-private val SECONDARY_BOX_HEIGHT = 14.dp
+private val CELL_HEIGHT = 56.dp
+private val CELL_GAP = 4.dp
+private val CELL_CORNER_RADIUS = 12.dp
+private val SECONDARY_BOX_WIDTH = 24.dp
+private val SECONDARY_BOX_HEIGHT = 16.dp
 
 private val FULL_GREGORIAN_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
 
@@ -214,15 +214,17 @@ internal fun CalendarMonthPager(
     modifier: Modifier = Modifier
 ) {
     val lightGoldAccent = Color.semanticPrimaryAccent
+    // Dark mode uses #494556 strictly for fills; text, dots, rings, underlines, and outlines use light theme tokens.
     val accentColor = if (isDark) HeroAccentTintDark else lightGoldAccent
-    val todayFillColor = if (isDark) Color.semanticPrimaryAccent else lightGoldAccent.copy(alpha = 0.16f)
-    val onTodayPrimaryColor = if (isDark) Color.White else Color.semanticPrimaryText
-    val onTodaySecondaryColor = if (isDark) CalendarTodaySecondaryDark else Color.semanticPrimaryText.copy(alpha = 0.72f)
+    val todayFillColor = if (isDark) Color.semanticPrimaryAccent else lightGoldAccent.copy(alpha = 0.14f)
+    val onTodayPrimaryColor = if (isDark) Color.semanticAccentForeground else Color.semanticPrimaryText
+    val onTodaySecondaryColor = if (isDark) CalendarTodaySecondaryDark else Color.semanticSecondaryText
     val onTodayAccentColor = if (isDark) CalendarGregorianRingDark else lightGoldAccent
-    val selectionOutlineColor = if (isDark) Color.White.copy(alpha = 0.90f) else Color.semanticPrimaryText.copy(alpha = 0.85f)
+    val selectionOutlineColor = if (isDark) HeroAccentTintDark else lightGoldAccent
     val gregorianRingColor = if (isDark) CalendarGregorianRingDark else lightGoldAccent
-    val primaryBaseTextColor = if (isDark) Color.semanticPrimaryText else MaterialTheme.colorScheme.onSurface
+    val primaryBaseTextColor = Color.semanticPrimaryText
     val secondaryBaseTextColor = Color.semanticSecondaryText
+    val fridayColumnTint = Color.semanticPrimaryText.copy(alpha = if (isDark) 0.085f else 0.07f)
 
     // Match grid height strictly to actual row count (5 or 6).
     // While dragging, use the larger row count of the visible pages so nothing clips.
@@ -351,6 +353,8 @@ internal fun CalendarMonthPager(
             gregorianRingColor = gregorianRingColor,
             primaryBaseTextColor = primaryBaseTextColor,
             secondaryBaseTextColor = secondaryBaseTextColor,
+            fridayColumnTint = fridayColumnTint,
+            firstDayOfWeek = firstDayOfWeek,
             onDayTap = onDayTap,
             onDayLongPress = onDayLongPress,
             modifier = Modifier.zIndex(continuousZ)
@@ -380,6 +384,8 @@ private fun CalendarMonthPage(
     gregorianRingColor: Color,
     primaryBaseTextColor: Color,
     secondaryBaseTextColor: Color,
+    fridayColumnTint: Color,
+    firstDayOfWeek: DayOfWeek,
     onDayTap: (year: Int, month: Int, day: Int) -> Unit,
     onDayLongPress: (year: Int, month: Int, day: Int, events: List<IslamicEvent>) -> Unit,
     modifier: Modifier = Modifier
@@ -391,11 +397,8 @@ private fun CalendarMonthPage(
     val cornerRadius = remember(cornerRadiusPx) { CornerRadius(cornerRadiusPx, cornerRadiusPx) }
     val risePx = with(density) { 8.dp.toPx() }
     val selectionStrokePx = with(density) { 1.5.dp.toPx() }
-    val eventStrokePx = with(density) { 1.25.dp.toPx() }
-    val eventSelectedInsetPx = with(density) { 3.dp.toPx() }
-    val eventDashEffect = remember(density) {
-        val dash = with(density) { 4.dp.toPx() }
-        PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f)
+    val fridayColIndex = remember(firstDayOfWeek) {
+        Math.floorMod(DayOfWeek.FRIDAY.value - firstDayOfWeek.value, 7)
     }
 
     val todayCell = if (hijriToday.year == monthModel.year && hijriToday.monthNumber == monthModel.month) {
@@ -490,6 +493,22 @@ private fun CalendarMonthPage(
             hasInitializedSelected = true
         }
 
+        // Layer 0: Very subtle vertical tint behind the Friday column
+        Spacer(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    if (cellWidthPx > 0f && fridayColIndex in 0..6) {
+                        drawRoundRect(
+                            color = fridayColumnTint,
+                            topLeft = Offset(cellLeftX(fridayColIndex), 0f),
+                            size = Size(cellWidthPx, size.height),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+        )
+
         // Layer 1: Single filled Hijri-today rounded-rectangle overlay (glides smoothly, incl. at Maghrib)
         Spacer(
             modifier = Modifier
@@ -503,36 +522,6 @@ private fun CalendarMonthPage(
                             size = Size(cellWidthPx, rowHeightPx),
                             cornerRadius = cornerRadius
                         )
-                    }
-                }
-        )
-
-        // Layer 2: Dashed outlines for Islamic event cells (inset 3dp when also selected)
-        Spacer(
-            modifier = Modifier
-                .matchParentSize()
-                .drawBehind {
-                    if (cellWidthPx <= 0f) return@drawBehind
-                    val halfEventStroke = eventStrokePx / 2f
-                    val eventStroke = Stroke(width = eventStrokePx, pathEffect = eventDashEffect)
-                    monthModel.cells.forEach { cell ->
-                        if (cell.isKeyDate) {
-                            val isCellSelected = selectedCell?.dayNum == cell.dayNum
-                            val extraInset = if (isCellSelected) eventSelectedInsetPx else 0f
-                            val inset = extraInset + halfEventStroke
-                            val r = (cornerRadiusPx - inset).coerceAtLeast(0f)
-                            val color = if (todayCell?.dayNum == cell.dayNum) onTodayAccentColor else accentColor
-                            drawRoundRect(
-                                color = color,
-                                topLeft = Offset(cellLeftX(cell.col) + inset, cellTopY(cell.row) + inset),
-                                size = Size(
-                                    (cellWidthPx - inset * 2f).coerceAtLeast(0f),
-                                    (rowHeightPx - inset * 2f).coerceAtLeast(0f)
-                                ),
-                                cornerRadius = CornerRadius(r, r),
-                                style = eventStroke
-                            )
-                        }
                     }
                 }
         )
@@ -713,8 +702,8 @@ private fun CalendarDayCellContent(
     val gregorianTextStyle = remember(cell.isFirstOfGregorianMonth) {
         TextStyle(
             fontFamily = SpaceGrotesk,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
+            fontSize = 11.sp,
+            lineHeight = 12.sp,
             fontWeight = if (cell.isFirstOfGregorianMonth) FontWeight.Medium else FontWeight.Normal,
             fontFeatureSettings = "tnum",
             platformStyle = PlatformTextStyle(includeFontPadding = false)
@@ -740,10 +729,22 @@ private fun CalendarDayCellContent(
             .testTag("calendar_day_${year}_${month}_${cell.dayNum}"),
         contentAlignment = Alignment.Center
     ) {
+        // Small dot at the TOP of the cell for Islamic events (visible on filled today & inside selection outline)
+        if (cell.isKeyDate) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 5.dp)
+                    .size(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(effectiveAccentColor)
+            )
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(bottom = 3.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
         ) {
             BasicText(
                 text = cell.hijriLabel,
@@ -753,7 +754,7 @@ private fun CalendarDayCellContent(
                 color = { primaryColor }
             )
 
-            // Fixed 18dp x 14dp box reserved in EVERY cell so spacing never shifts with the ring
+            // Fixed 22dp x 15dp box reserved in EVERY cell so spacing never shifts with the ring
             Box(
                 modifier = Modifier
                     .size(width = SECONDARY_BOX_WIDTH, height = SECONDARY_BOX_HEIGHT)
@@ -784,12 +785,12 @@ private fun CalendarDayCellContent(
             }
         }
 
-        // Short 12dp x 2dp rounded accent underline for the 1st of a Gregorian month
+        // Short 12dp x 2dp rounded accent underline at the BOTTOM for the 1st of a Gregorian month
         if (cell.isFirstOfGregorianMonth) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
+                    .padding(bottom = 4.dp)
                     .size(width = 12.dp, height = 2.dp)
                     .clip(RoundedCornerShape(1.dp))
                     .background(effectiveAccentColor)

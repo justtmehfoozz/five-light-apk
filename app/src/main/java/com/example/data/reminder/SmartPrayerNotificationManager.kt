@@ -209,7 +209,16 @@ class SmartPrayerNotificationManager(private val context: Context) {
 
             // Cancel any obsolete pre-prayer / approaching reminder alarm
             val preReqCode = getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_PRE_REMINDER)
-            cancelAlarmByRequestCode(preReqCode)
+            cancelSmartAlarm(preReqCode, "fivelight://prayer/$targetDateStr/${prayer.name.name}/pre")
+
+            val entryReqCode = getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_ENTRY)
+            val entryDataUri = "fivelight://prayer/$targetDateStr/${prayer.name.name}/entry"
+            val followUpReqCode = getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_FOLLOWUP)
+            val followUpDataUri = "fivelight://prayer/$targetDateStr/${prayer.name.name}/followup"
+
+            // Always cancel old alarms for this prayer before rescheduling so shifted/past alarms never linger
+            cancelSmartAlarm(entryReqCode, entryDataUri)
+            cancelSmartAlarm(followUpReqCode, followUpDataUri)
 
             // Fard Prayer Time Entry Notification & 45-Minute Follow-Up
             if (isPrayerTimeNotificationsEnabled) {
@@ -217,7 +226,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
                 if (prayerTriggerMillis > nowMillis) {
                     val intent = Intent(context, SmartPrayerNotificationReceiver::class.java).apply {
                         action = ACTION_SMART_PRAYER_NOTIF
-                        data = Uri.parse("fivelight://prayer/$targetDateStr/${prayer.name.name}/entry")
+                        data = Uri.parse(entryDataUri)
                         putExtra(EXTRA_EVENT_TYPE, EVENT_TYPE_FARD)
                         putExtra(EXTRA_PRAYER_NAME, prayer.name.name)
                         putExtra(EXTRA_PRAYER_TIME, formattedTime)
@@ -225,8 +234,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, prayerTriggerMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, windowEndMillis)
                     }
-                    val requestCode = getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_ENTRY)
-                    scheduleAlarm(prayerTriggerMillis, intent, requestCode)
+                    scheduleAlarm(prayerTriggerMillis, intent, entryReqCode)
                 }
 
                 // Notification 2: Follow-up Notification exactly 45 minutes after prayer start time
@@ -234,7 +242,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
                 if (followUpMillis > nowMillis && followUpMillis < windowEndMillis) {
                     val followUpIntent = Intent(context, SmartPrayerNotificationReceiver::class.java).apply {
                         action = ACTION_SMART_PRAYER_NOTIF
-                        data = Uri.parse("fivelight://prayer/$targetDateStr/${prayer.name.name}/followup")
+                        data = Uri.parse(followUpDataUri)
                         putExtra(EXTRA_EVENT_TYPE, EVENT_TYPE_FARD_FOLLOWUP)
                         putExtra(EXTRA_PRAYER_NAME, prayer.name.name)
                         putExtra(EXTRA_PRAYER_TIME, formattedTime)
@@ -242,16 +250,19 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, followUpMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, windowEndMillis)
                     }
-                    val followUpReqCode = getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_FOLLOWUP)
                     scheduleAlarm(followUpMillis, followUpIntent, followUpReqCode)
                 }
-            } else {
-                cancelAlarmByRequestCode(getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_ENTRY))
-                cancelAlarmByRequestCode(getAlarmRequestCode(prayer.name, targetDate, ALARM_SLOT_FOLLOWUP))
             }
         }
 
         // 2. Contextual Reminders (Sunrise/Morning, Maghrib/Evening, Tahajjud/Night)
+        val morningReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_MORNING)
+        val eveningReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_EVENING)
+        val nightReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_NIGHT)
+        cancelSmartAlarm(morningReqCode, "fivelight://contextual/$targetDateStr/morning")
+        cancelSmartAlarm(eveningReqCode, "fivelight://contextual/$targetDateStr/evening")
+        cancelSmartAlarm(nightReqCode, "fivelight://contextual/$targetDateStr/night")
+
         if (isContextualRemindersEnabled) {
             // Sunrise / Morning
             prayerTimes.find { it.name == PrayerName.SUNRISE }?.let { sunrise ->
@@ -265,8 +276,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, sunriseMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, sunriseMillis + 45 * 60 * 1000L)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_MORNING)
-                    scheduleAlarm(sunriseMillis, intent, reqCode)
+                    scheduleAlarm(sunriseMillis, intent, morningReqCode)
                 }
             }
 
@@ -285,10 +295,8 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, maghribMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, maghribMillis + 45 * 60 * 1000L)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_EVENING)
-                    scheduleAlarm(maghribMillis, intent, reqCode)
+                    scheduleAlarm(maghribMillis, intent, eveningReqCode)
                 } else if (maghribFardWillNotify) {
-                    cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_EVENING))
                     cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_CONTEXTUAL_EVENING)
                 }
             }
@@ -313,23 +321,27 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, tahajjudMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, tahajjudEndMillis)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_NIGHT)
-                    scheduleAlarm(tahajjudMillis, intent, reqCode)
+                    scheduleAlarm(tahajjudMillis, intent, nightReqCode)
                 }
             } else if (tahajjudNaflWillNotify) {
-                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_NIGHT))
                 cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_CONTEXTUAL_NIGHT)
             }
         } else {
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_MORNING))
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_EVENING))
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_CONTEXTUAL_NIGHT))
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_CONTEXTUAL_MORNING)
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_CONTEXTUAL_EVENING)
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_CONTEXTUAL_NIGHT)
         }
 
         // 3. Nafl Opportunities
+        val ishraqReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_ISHRAQ)
+        val duhaReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_DUHA)
+        val tahajjudReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_TAHAJJUD)
+        val awwabinReqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_AWWABIN)
+        cancelSmartAlarm(ishraqReqCode, "fivelight://nafl/$targetDateStr/ishraq")
+        cancelSmartAlarm(duhaReqCode, "fivelight://nafl/$targetDateStr/duha")
+        cancelSmartAlarm(tahajjudReqCode, "fivelight://nafl/$targetDateStr/tahajjud")
+        cancelSmartAlarm(awwabinReqCode, "fivelight://nafl/$targetDateStr/awwabin")
+
         if (isNaflOpportunitiesEnabled) {
             val ishraqItem = naflWindows.find { it.type == NaflType.ISHRAQ }
             val duhaItem = naflWindows.find { it.type == NaflType.DUHA }
@@ -348,11 +360,9 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, ishraqMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, ishraqItem.endMillis)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_ISHRAQ)
-                    scheduleAlarm(ishraqMillis, intent, reqCode)
+                    scheduleAlarm(ishraqMillis, intent, ishraqReqCode)
                 }
             } else {
-                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_ISHRAQ))
                 cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_ISHRAQ)
             }
 
@@ -369,11 +379,9 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, duhaTriggerMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, duhaItem.endMillis)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_DUHA)
-                    scheduleAlarm(duhaTriggerMillis, intent, reqCode)
+                    scheduleAlarm(duhaTriggerMillis, intent, duhaReqCode)
                 }
             } else {
-                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_DUHA))
                 cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_DUHA)
             }
 
@@ -389,11 +397,9 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, tahajjudMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, tahajjudItem.endMillis)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_TAHAJJUD)
-                    scheduleAlarm(tahajjudMillis, intent, reqCode)
+                    scheduleAlarm(tahajjudMillis, intent, tahajjudReqCode)
                 }
             } else {
-                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_TAHAJJUD))
                 cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_TAHAJJUD)
             }
 
@@ -409,18 +415,12 @@ class SmartPrayerNotificationManager(private val context: Context) {
                         putExtra(EXTRA_TRIGGER_MILLIS, awwabinMillis)
                         putExtra(EXTRA_WINDOW_END_MILLIS, awwabinItem.endMillis)
                     }
-                    val reqCode = getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_AWWABIN)
-                    scheduleAlarm(awwabinMillis, intent, reqCode)
+                    scheduleAlarm(awwabinMillis, intent, awwabinReqCode)
                 }
             } else {
-                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_AWWABIN))
                 cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_AWWABIN)
             }
         } else {
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_DUHA))
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_TAHAJJUD))
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_ISHRAQ))
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(targetDate, SPECIAL_SLOT_NAFL_AWWABIN))
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_DUHA)
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_TAHAJJUD)
             cancelSpecialNotification(targetDateStr, SPECIAL_SLOT_NAFL_ISHRAQ)
@@ -484,7 +484,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
 
     fun cancelFollowUpAlarm(prayerName: PrayerName, dateStr: String = LocalDate.now().toString()) {
         val reqCode = getAlarmRequestCode(prayerName, dateStr, ALARM_SLOT_FOLLOWUP)
-        cancelAlarmByRequestCode(reqCode)
+        cancelSmartAlarm(reqCode, "fivelight://prayer/$dateStr/${prayerName.name}/followup")
     }
 
     fun cancelFollowUp(prayerName: PrayerName) {
@@ -495,13 +495,24 @@ class SmartPrayerNotificationManager(private val context: Context) {
         val entryCode = getAlarmRequestCode(prayerName, dateStr, ALARM_SLOT_ENTRY)
         val preCode = getAlarmRequestCode(prayerName, dateStr, ALARM_SLOT_PRE_REMINDER)
         val followUpCode = getAlarmRequestCode(prayerName, dateStr, ALARM_SLOT_FOLLOWUP)
-        cancelAlarmByRequestCode(entryCode)
-        cancelAlarmByRequestCode(preCode)
-        cancelAlarmByRequestCode(followUpCode)
+        cancelSmartAlarm(entryCode, "fivelight://prayer/$dateStr/${prayerName.name}/entry")
+        cancelSmartAlarm(preCode, "fivelight://prayer/$dateStr/${prayerName.name}/pre")
+        cancelSmartAlarm(followUpCode, "fivelight://prayer/$dateStr/${prayerName.name}/followup")
     }
 
-    fun cancelAlarmByRequestCode(requestCode: Int) {
-        val intent = Intent(context, SmartPrayerNotificationReceiver::class.java)
+    private fun cancelSmartAlarm(requestCode: Int, dataUri: String) {
+        cancelAlarmByRequestCode(
+            requestCode = requestCode,
+            action = ACTION_SMART_PRAYER_NOTIF,
+            dataUri = Uri.parse(dataUri)
+        )
+    }
+
+    fun cancelAlarmByRequestCode(requestCode: Int, action: String? = null, dataUri: Uri? = null) {
+        val intent = Intent(context, SmartPrayerNotificationReceiver::class.java).apply {
+            if (action != null) this.action = action
+            if (dataUri != null) this.data = dataUri
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -515,6 +526,7 @@ class SmartPrayerNotificationManager(private val context: Context) {
     }
 
     fun cancelSchedulesForDate(date: LocalDate) {
+        val dateStr = date.toString()
         val fardPrayers = listOf(
             PrayerName.FAJR,
             PrayerName.DHUHR,
@@ -523,11 +535,25 @@ class SmartPrayerNotificationManager(private val context: Context) {
             PrayerName.ISHA
         )
         fardPrayers.forEach { prayer ->
-            cancelAlarmsForPrayer(prayer, date.toString())
+            cancelAlarmsForPrayer(prayer, dateStr)
         }
+        val specialPaths = mapOf(
+            SPECIAL_SLOT_CONTEXTUAL_MORNING to "fivelight://contextual/$dateStr/morning",
+            SPECIAL_SLOT_CONTEXTUAL_EVENING to "fivelight://contextual/$dateStr/evening",
+            SPECIAL_SLOT_CONTEXTUAL_NIGHT to "fivelight://contextual/$dateStr/night",
+            SPECIAL_SLOT_NAFL_DUHA to "fivelight://nafl/$dateStr/duha",
+            SPECIAL_SLOT_NAFL_TAHAJJUD to "fivelight://nafl/$dateStr/tahajjud",
+            SPECIAL_SLOT_NAFL_ISHRAQ to "fivelight://nafl/$dateStr/ishraq",
+            SPECIAL_SLOT_NAFL_AWWABIN to "fivelight://nafl/$dateStr/awwabin"
+        )
         for (slot in 1..10) {
-            cancelAlarmByRequestCode(getSpecialAlarmRequestCode(date, slot))
-            cancelSpecialNotification(date.toString(), slot)
+            val uri = specialPaths[slot]
+            if (uri != null) {
+                cancelSmartAlarm(getSpecialAlarmRequestCode(date, slot), uri)
+            } else {
+                cancelAlarmByRequestCode(getSpecialAlarmRequestCode(date, slot))
+            }
+            cancelSpecialNotification(dateStr, slot)
         }
     }
 

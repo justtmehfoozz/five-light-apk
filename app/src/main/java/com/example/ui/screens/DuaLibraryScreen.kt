@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.MorphLanguageMenu
 import com.example.ui.components.TopProgressiveBlurContainer
+import com.example.ui.components.fiveLightDockGlass
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.rememberPredictiveBackState
 import com.example.data.db.DuaCategoryEntity
@@ -409,7 +411,6 @@ fun DuaLibraryMainContent(
     onSelectTranslation: (QuranTranslation) -> Unit = {}
 ) {
     val context = LocalContext.current
-    var showTranslationMenu by remember { mutableStateOf(false) }
     val isDark = isAppInDarkTheme()
     val bgColor = MaterialTheme.colorScheme.background
     val textPrimary = Color.semanticPrimaryText
@@ -736,7 +737,7 @@ fun DuaLibraryMainContent(
 
         }
 
-        // Floating symmetric three-part glass header: Back | Centred Dua Library | Translation.
+        // Floating symmetric three-part glass header: Back | Centred Dua Library | Spacer.
         CenteredGlassActionHeader(
             title = DuaLocalizationData.screenText(
                 context,
@@ -747,7 +748,7 @@ fun DuaLibraryMainContent(
             onBack = onBack,
             trailingIcon = Icons.Outlined.Translate,
             trailingContentDescription = "Translation",
-            onTrailingClick = { showTranslationMenu = true },
+            onTrailingClick = {},
             titleColor = textPrimary,
             iconTint = textPrimary,
             backContentDescription = DuaLocalizationData.screenText(
@@ -757,6 +758,7 @@ fun DuaLibraryMainContent(
             ),
             backButtonTestTag = "dua_library_back_btn",
             trailingButtonTestTag = "dua_library_translation_btn",
+            showTrailingButton = false,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
@@ -764,46 +766,32 @@ fun DuaLibraryMainContent(
                 }
         )
 
-        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
-        // without blocking touches when collapsed.
-        Box(
+        MorphLanguageMenu(
+            options = QuranTranslation.entries.map { it.displayName },
+            selected = selectedTranslation.displayName,
+            onSelect = { name ->
+                QuranTranslation.entries
+                    .firstOrNull { it.displayName == name }
+                    ?.let(onSelectTranslation)
+            },
+            glass = { shape ->
+                Modifier.fiveLightDockGlass(
+                    hazeState = headerHazeState,
+                    shape = shape,
+                    isDark = isDark
+                )
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = "Translation",
+                    tint = textPrimary
+                )
+            },
             modifier = Modifier
-                .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 15.dp)
-                .size(48.dp)
-        ) {
-            DropdownMenu(
-                expanded = showTranslationMenu,
-                onDismissRequest = { showTranslationMenu = false }
-            ) {
-                QuranTranslation.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.displayName,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        trailingIcon = if (option == selectedTranslation) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = accentColor
-                                )
-                            }
-                        } else null,
-                        onClick = {
-                            onSelectTranslation(option)
-                            showTranslationMenu = false
-                        },
-                        modifier = Modifier.testTag("dua_translation_option_${option.id}")
-                    )
-                }
-            }
-        }
+        )
     }
 }
 

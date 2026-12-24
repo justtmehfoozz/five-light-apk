@@ -41,6 +41,7 @@ import com.example.ui.theme.semanticBorder
 import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
+import com.example.ui.theme.semanticSurface
 import com.example.ui.theme.semanticSurfaceElevated
 
 /**
@@ -65,10 +66,10 @@ fun MoonPhaseVisual(
         label = "moonTerminatorProgress"
     )
 
-    // High contrast theme tokens
-    val unlitColor = if (isDark) Color(0xFF1E242B) else Color(0xFFE2E8F0)
-    val litColor = if (isDark) Color(0xFFF1F5F9) else Color(0xFF334155)
-    val borderColor = if (isDark) Color(0xFF475569) else Color(0xFF94A3B8)
+    // Theme-driven tokens for crisp contrast in both light and dark modes (no hardcoded black/white)
+    val unlitColor = if (isDark) Color.semanticSurface else Color.semanticSurfaceElevated
+    val litColor = Color.semanticPrimaryText
+    val borderColor = if (isDark) Color.semanticMutedText else Color.semanticBorder
 
     Canvas(
         modifier = modifier
@@ -273,6 +274,46 @@ fun MoonPhaseIndicatorRow(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
+        }
+    }
+}
+
+/**
+ * Compact single-line centered moon phase indicator for the Hijri Calendar top section.
+ * Shows only the geometric current phase shape and phase name — no label, percentage pill, or divider.
+ */
+@Composable
+fun MoonPhaseCompactLine(
+    moonPhase: MoonPhase,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.testTag("moon_phase_indicator"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        MoonPhaseVisual(
+            moonPhase = moonPhase,
+            size = 18.dp
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Crossfade(
+            targetState = moonPhase.phaseName,
+            animationSpec = tween(durationMillis = 280),
+            label = "MoonPhaseCompactNameCrossfade"
+        ) { phaseName ->
+            Text(
+                text = phaseName,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = Color.semanticSecondaryText,
+                maxLines = 1
+            )
         }
     }
 }

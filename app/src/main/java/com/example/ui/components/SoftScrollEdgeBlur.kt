@@ -38,16 +38,16 @@ import kotlin.math.ceil
  * Mirrors `TopProgressiveBackdropBlurDefaults` using native Skia `RenderEffect.createBlurEffect`
  * and Compose `GraphicsLayer` capture—completely independent of Haze—so the bottom blur begins
  * softly at the floating dock's measured vertical centreline and strengthens gradually across up
- * to `90.dp` toward the physical bottom screen edge behind the dock.
+ * to `100.dp` toward the physical bottom screen edge behind the dock.
  */
 object SoftScrollEdgeBlurDefaults {
     /**
      * Target progressive transition length starting from the dock's vertical centreline toward
-     * the physical bottom edge. When available geometry below the centreline is less than 90dp
+     * the physical bottom edge. When available geometry below the centreline is less than 100dp
      * (e.g., compact gesture-navigation insets), the transition automatically uses the full
      * available distance from dock centreline to bottom edge without altering dock position.
      */
-    val BottomTransitionHeight: Dp = 90.dp
+    val BottomTransitionHeight: Dp = 100.dp
 
     /**
      * Maximum Skia Gaussian sigma passed to `RenderEffect.createBlurEffect` (~14dp CSS/iOS blur).
@@ -55,56 +55,91 @@ object SoftScrollEdgeBlurDefaults {
     val BottomMaxBlurRadius: Dp = 7.dp
 }
 
-private data class BottomBlurLevelSpec(
-    val radiusFraction: Float,
-    /** Normalized position in [0, 1] along the transition from dock centreline (`0`) to max-blur (`1`). */
-    val fadeStart: Float,
-    /** Normalized position in [0, 1] where this level reaches full alpha (`alpha = 1f`). */
-    val fadeEnd: Float
-)
+/**
+ * Five native Skia Gaussian sigma fractions cross-faded back-to-front as an exact
+ * partition-of-unity pyramid across the transition from the dock centreline (`0`) to the
+ * physical bottom edge (`100dp`):
+ * - Level 1 (`0.08x = 0.56dp` sigma): whisper-soft onset leaving pure sharp pixels above/at centreline
+ * - Level 2 (`0.20x = 1.40dp` sigma): low-intensity softening behind the lower dock area
+ * - Level 3 (`0.40x = 2.80dp` sigma): balanced mid-transition blur below the dock
+ * - Level 4 (`0.68x = 4.76dp` sigma): smooth build approaching the bottom edge
+ * - Level 5 (`1.00x = 7.00dp` sigma): full existing intended sigma at the physical bottom edge
+ *
+ * Solving exact adjacent-level `SrcOver` partition-of-unity alphas eliminates the front-loaded
+ * multiplicative compression of independent `smootherstep` ramps (peak slope reduced from
+ * 0.142 dp/dp to 0.102 dp/dp; peak curvature reduced by 53%), producing a strictly monotonic,
+ * seamless scroll-edge dissolution with zero inter-level shelves or horizontal lines.
+ */
+private val BOTTOM_BLUR_LEVEL_FRACTIONS = floatArrayOf(0.08f, 0.20f, 0.40f, 0.68f, 1.00f)
 
 /**
- * Four broadly overlapping native Skia Gaussian sigma levels blended back-to-front over crisp
- * scrolling content in the reverse vertical direction of the top blur, tuned for a smooth,
- * perceptible progression across the full ~90dp transition (rather than bunched near the bottom):
- * - At `0.00` (dock vertical centreline): C2 zero alpha (`f(0)=0, f'(0)=0, f''(0)=0`), crisp text.
- * - Level 1 (`0.12x = 0.84dp` sigma): `0.00..0.48` — whisper-soft onset in lower half of dock.
- * - Level 2 (`0.30x = 2.10dp` sigma): `0.16..0.68` — low-intensity blur emerging around/below dock bottom.
- * - Level 3 (`0.58x = 4.06dp` sigma): `0.34..0.84` — smooth medium blur across lower-middle zone.
- * - Level 4 (`1.00x = 7.00dp` sigma): `0.54..1.00` — full softness concentrating at bottom screen edge.
+ * Asymmetric C1 scroll-edge blur progression where `s = 0f` is the dock's vertical centreline
+ * and `s = 1f` is the physical bottom edge (`100dp`):
+ * - Whisper-soft onset near `s = 0` with zero derivative at the sharp boundary.
+ * - Gradual, unhurried expansion through the midpoint (~3.06dp effective sigma at 50dp).
+ * - Smooth arrival at full `7.00dp` sigma at `s = 1` (`100dp`) with no sudden ramp or edge.
  */
-private val BOTTOM_BLUR_LEVELS = listOf(
-    BottomBlurLevelSpec(radiusFraction = 0.12f, fadeStart = 0.00f, fadeEnd = 0.48f),
-    BottomBlurLevelSpec(radiusFraction = 0.30f, fadeStart = 0.16f, fadeEnd = 0.68f),
-    BottomBlurLevelSpec(radiusFraction = 0.58f, fadeStart = 0.34f, fadeEnd = 0.84f),
-    BottomBlurLevelSpec(radiusFraction = 1.00f, fadeStart = 0.54f, fadeEnd = 1.00f)
-)
-
-private fun bottomSmootherStep(fraction: Float): Float {
-    val t = fraction.coerceIn(0f, 1f)
-    return t * t * t * (t * (t * 6f - 15f) + 10f)
+private fun bottomScrollEdgeProgress(s: Float): Float {
+    val t = s.coerceIn(0f, 1f)
+    val smooth = t * t * (3f - 2f * t)
+    return (smooth * (0.75f + 0.25f * t)).coerceIn(0f, 1f)
 }
 
 /**
- * Builds a C2-continuous vertical alpha mask mapped across `[0f, totalRegionHeightPx]` (where `0f`
- * is the dock's vertical centreline and `totalRegionHeightPx` is the bottom screen edge):
- * - `[0, transitionHeightPx * fadeStart]`: completely transparent (`alpha = 0f`), zero blur.
- * - `[transitionHeightPx * fadeStart, transitionHeightPx * fadeEnd]`: smooth 20-step quintic
- *   smootherstep ramp from `0f` up to `1f`.
- * - Beyond `transitionHeightPx * fadeEnd` down to `totalRegionHeightPx`: full opacity (`1f`),
- *   so taller insets (such as 3-button navigation) hold max blur smoothly to the bottom edge.
+ * Inverts the strictly monotonic [bottomScrollEdgeProgress] via binary search to locate the
+ * exact normalized distance from the dock centreline where a given sigma fraction begins or
+ * finishes cross-fading.
+ */
+private fun findNormalizedBottomYForProgress(targetProgress: Float): Float {
+    val target = targetProgress.coerceIn(0f, 1f)
+    if (target <= 0f) return 0f
+    if (target >= 1f) return 1f
+
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) * 0.5f
+        if (bottomScrollEdgeProgress(mid) < target) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    return ((lo + hi) * 0.5f).coerceIn(0f, 1f)
+}
+
+/**
+ * Builds an exact partition-of-unity vertical alpha mask mapped across `[0f, totalRegionHeightPx]`
+ * (where `0f` is the dock's vertical centreline and `totalRegionHeightPx` is the bottom screen
+ * edge) for level [levelIndex] in [BOTTOM_BLUR_LEVEL_FRACTIONS]:
+ * - Above `startY` (closer to the dock centreline): completely transparent (`alpha = 0f`).
+ * - Between `startY` and `endY`: 24 high-resolution samples solving exact back-to-front `SrcOver`
+ *   cross-fade weights from `0f` up to `1f` against the adjacent lower sigma level (or sharp
+ *   content for level 0).
+ * - Below `endY` down to `totalRegionHeightPx`: fully opaque (`alpha = 1f`), guaranteeing no
+ *   sub-pixel sharp leakage beneath higher blur levels and holding max blur cleanly through
+ *   taller bottom insets (such as 3-button navigation).
  */
 private fun buildBottomLevelAlphaMask(
+    levelIndex: Int,
     totalRegionHeightPx: Float,
     transitionHeightPx: Float,
-    fadeStartFraction: Float,
-    fadeEndFraction: Float,
-    steps: Int = 20
+    steps: Int = 24
 ): Brush {
     val safeTotal = totalRegionHeightPx.coerceAtLeast(1f)
     val safeTransition = transitionHeightPx.coerceIn(1f, safeTotal)
-    val startStop = ((safeTransition * fadeStartFraction) / safeTotal).coerceIn(0f, 1f)
-    val endStop = ((safeTransition * fadeEndFraction) / safeTotal).coerceIn(startStop, 1f)
+    val prevFraction = if (levelIndex == 0) 0f else BOTTOM_BLUR_LEVEL_FRACTIONS[levelIndex - 1]
+    val currFraction = BOTTOM_BLUR_LEVEL_FRACTIONS[levelIndex]
+    val fractionSpan = (currFraction - prevFraction).coerceAtLeast(0.0001f)
+
+    val fadeStartFraction = findNormalizedBottomYForProgress(prevFraction)
+    val fadeEndFraction = findNormalizedBottomYForProgress(currFraction)
+
+    val startY = (safeTransition * fadeStartFraction).coerceIn(0f, safeTotal)
+    val endY = (safeTransition * fadeEndFraction).coerceIn(startY, safeTotal)
+
+    val startStop = (startY / safeTotal).coerceIn(0f, 1f)
+    val endStop = (endY / safeTotal).coerceIn(startStop, 1f)
 
     val stops = ArrayList<Pair<Float, Color>>(steps + 3)
     if (startStop > 0f) {
@@ -114,8 +149,11 @@ private fun buildBottomLevelAlphaMask(
     if (endStop > startStop) {
         for (i in 0..steps) {
             val u = i.toFloat() / steps.toFloat()
-            val pos = startStop + (endStop - startStop) * u
-            val alpha = bottomSmootherStep(u).coerceIn(0f, 1f)
+            val y = startY + (endY - startY) * u
+            val pos = (y / safeTotal).coerceIn(0f, 1f)
+            val s = (y / safeTransition).coerceIn(0f, 1f)
+            val p = bottomScrollEdgeProgress(s)
+            val alpha = ((p - prevFraction) / fractionSpan).coerceIn(0f, 1f)
             stops.add(pos to Color.White.copy(alpha = alpha))
         }
     } else {
@@ -141,10 +179,10 @@ private fun buildBottomLevelAlphaMask(
  * - Captures the live scrolling content once via Compose `GraphicsLayer` (while keeping Haze
  *   recording inside [content] intact for the dock's `LiquidGlassSurface`, which is rendered
  *   in front of this container as a sibling overlay).
- * - Transitions across `min(maxTransitionHeight, regionHeight)` (target `90.dp`, or full measured
+ * - Transitions across `min(maxTransitionHeight, regionHeight)` (target `100.dp`, or full measured
  *   centreline-to-bottom distance when screen insets are tighter) and holds max blur through any
  *   remaining bottom nav inset cleanly with zero seam.
- * - Pads each blur level upward by `2.5 * maxBlurSigma` above the dock centreline during Skia
+ * - Pads each blur level upward by `3.0 * maxBlurSigma` above the dock centreline during Skia
  *   recording so Gaussian filtering samples real pixels across the boundary, then clips strictly
  *   to `[regionTopY, screenHeight]`.
  * - On Android 8–11 (`API < 31`), renders [content] directly with zero blur overhead.
@@ -189,7 +227,7 @@ fun BottomScrollEdgeProgressiveBlur(
         graphicsContext.createGraphicsLayer()
     }
     val blurLayers = remember(graphicsContext) {
-        List(BOTTOM_BLUR_LEVELS.size) { graphicsContext.createGraphicsLayer() }
+        List(BOTTOM_BLUR_LEVEL_FRACTIONS.size) { graphicsContext.createGraphicsLayer() }
     }
 
     DisposableEffect(graphicsContext, sourceLayer, blurLayers) {
@@ -200,8 +238,8 @@ fun BottomScrollEdgeProgressiveBlur(
     }
 
     remember(blurLayers, effectiveMaxBlurPx) {
-        BOTTOM_BLUR_LEVELS.forEachIndexed { index, spec ->
-            val sigmaPx = (effectiveMaxBlurPx * spec.radiusFraction).coerceAtLeast(0.5f)
+        BOTTOM_BLUR_LEVEL_FRACTIONS.forEachIndexed { index, radiusFraction ->
+            val sigmaPx = (effectiveMaxBlurPx * radiusFraction).coerceAtLeast(0.5f)
             blurLayers[index].renderEffect = RenderEffect.createBlurEffect(
                 sigmaPx,
                 sigmaPx,
@@ -229,9 +267,9 @@ fun BottomScrollEdgeProgressiveBlur(
                 }
 
                 val regionTopY = (size.height - clampedRegionHeightPx).coerceAtLeast(0f)
-                // Pad recording upward past Skia's Gaussian tail (~2.5x sigma) above dock centreline
-                // so the blur samples real scrolling pixels with zero horizontal seam or boundary.
-                val padPx = (activeMaxBlurPxState * 2.5f).coerceAtMost(regionTopY)
+                // Pad recording upward past Skia's full ~3.0x sigma Gaussian kernel support above
+                // the dock centreline so the blur samples real scrolling pixels with zero seam.
+                val padPx = (activeMaxBlurPxState * 3.0f).coerceAtMost(regionTopY)
                 val stripTopY = regionTopY - padPx
                 val stripHeightInt = ceil((size.height - stripTopY).coerceAtLeast(1f))
                     .toInt()
@@ -243,12 +281,11 @@ fun BottomScrollEdgeProgressiveBlur(
                 val maskSize = Size(size.width, clampedRegionHeightPx)
                 val bgColor = activeBackgroundColorState
 
-                val levelMasks = BOTTOM_BLUR_LEVELS.map { spec ->
+                val levelMasks = List(BOTTOM_BLUR_LEVEL_FRACTIONS.size) { index ->
                     buildBottomLevelAlphaMask(
+                        levelIndex = index,
                         totalRegionHeightPx = clampedRegionHeightPx,
-                        transitionHeightPx = effectiveTransitionPx,
-                        fadeStartFraction = spec.fadeStart,
-                        fadeEndFraction = spec.fadeEnd
+                        transitionHeightPx = effectiveTransitionPx
                     )
                 }
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
@@ -49,7 +50,7 @@ import com.example.data.model.HijriDate
 import com.example.data.model.IslamicDateState
 import com.example.data.model.QuranTranslation
 import com.example.data.util.PrayerDisplayUtils
-import com.example.ui.components.GlassHeader
+import com.example.ui.components.CenteredGlassActionHeader
 import com.example.ui.components.PageHeader
 import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.RegisterPredictiveBackHandler
@@ -201,7 +202,9 @@ fun ExploreScreen(
                 val density = LocalDensity.current
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+                var showAdjustSheet by remember { mutableStateOf(false) }
                 val listTopPadding = (measuredHeaderHeight ?: (statusBarTop + 56.dp)) + 8.dp
+                val headerTextColor = Color.semanticPrimaryText
 
                 Box(
                     modifier = Modifier
@@ -224,18 +227,24 @@ fun ExploreScreen(
                             is24Hour = is24Hour,
                             getMaghribMillisForDate = getMaghribMillisForDate,
                             topContentPadding = listTopPadding,
-                            hazeState = headerHazeState
+                            hazeState = headerHazeState,
+                            showAdjustSheet = showAdjustSheet,
+                            onDismissAdjustSheet = { showAdjustSheet = false }
                         )
                     }
 
-                    GlassHeader(
+                    CenteredGlassActionHeader(
                         title = "Hijri Calendar",
                         hazeState = headerHazeState,
                         onBack = { onSubRouteChange("main") },
-                        titleColor = MaterialTheme.colorScheme.onBackground,
-                        backIconTint = MaterialTheme.colorScheme.onBackground,
+                        trailingIcon = Icons.Outlined.Tune,
+                        trailingContentDescription = "Hijri date adjustment",
+                        onTrailingClick = { showAdjustSheet = true },
+                        titleColor = headerTextColor,
+                        iconTint = headerTextColor,
                         backContentDescription = stringResource(R.string.action_back),
                         backButtonTestTag = "calendar_back_button",
+                        trailingButtonTestTag = "calendar_adjust_button",
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .onSizeChanged { size ->

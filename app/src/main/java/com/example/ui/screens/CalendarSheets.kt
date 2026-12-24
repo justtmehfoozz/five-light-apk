@@ -66,9 +66,9 @@ internal fun CalendarKeySheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lightGoldAccent = Color.semanticPrimaryAccent
     val accentColor = if (isDark) HeroAccentTintDark else lightGoldAccent
-    val todayFillColor = if (isDark) Color.semanticPrimaryAccent else lightGoldAccent.copy(alpha = 0.16f)
+    val todayFillColor = if (isDark) Color.semanticPrimaryAccent else lightGoldAccent.copy(alpha = 0.14f)
     val gregorianRingColor = if (isDark) CalendarGregorianRingDark else lightGoldAccent
-    val selectionOutlineColor = if (isDark) Color.White.copy(alpha = 0.90f) else Color.semanticPrimaryText.copy(alpha = 0.85f)
+    val selectionOutlineColor = if (isDark) HeroAccentTintDark else lightGoldAccent
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -135,7 +135,7 @@ internal fun CalendarKeySheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 20.dp, height = 14.dp)
+                            .size(width = 22.dp, height = 15.dp)
                             .drawBehind {
                                 val strokePx = 1.dp.toPx()
                                 val half = strokePx / 2f
@@ -151,7 +151,7 @@ internal fun CalendarKeySheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "22",
+                            text = "24",
                             fontFamily = SpaceGrotesk,
                             fontSize = 10.sp,
                             lineHeight = 11.sp,
@@ -166,39 +166,30 @@ internal fun CalendarKeySheet(
                 )
             }
 
-            // 3. Dashed outline: Islamic event
+            // 3. Dot at top of cell: Islamic event
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .drawBehind {
-                            val strokePx = 1.25.dp.toPx()
-                            val half = strokePx / 2f
-                            val dash = 4.dp.toPx()
-                            val r = (8.dp.toPx() - half).coerceAtLeast(0f)
-                            drawRoundRect(
-                                color = accentColor,
-                                topLeft = Offset(half, half),
-                                size = Size(size.width - strokePx, size.height - strokePx),
-                                cornerRadius = CornerRadius(r, r),
-                                style = Stroke(
-                                    width = strokePx,
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f)
-                                )
-                            )
-                        }
-                )
+                    modifier = Modifier.size(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(accentColor)
+                    )
+                }
                 Text(
-                    text = "Dashed outline: an Islamic event",
+                    text = "Dot: an Islamic event",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.semanticSecondaryText
                 )
             }
 
-            // 4. White outline: selected day
+            // 4. Outline: selected day
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -220,7 +211,30 @@ internal fun CalendarKeySheet(
                         }
                 )
                 Text(
-                    text = "White outline: selected day",
+                    text = "Outline: selected day",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.semanticSecondaryText
+                )
+            }
+
+            // 5. Underline: first day of a Gregorian month
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 14.dp, height = 2.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(accentColor)
+                    )
+                }
+                Text(
+                    text = "Underline: first day of a Gregorian month",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.semanticSecondaryText
                 )

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
@@ -50,7 +49,9 @@ import com.example.data.model.NamesOfAllahData
 import com.example.data.model.QuranTranslation
 import com.example.data.util.NamesOfAllahLocalizationData
 import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.MorphLanguageMenu
 import com.example.ui.components.TopProgressiveBlurContainer
+import com.example.ui.components.fiveLightDockGlass
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -64,12 +65,10 @@ fun NamesOfAllahScreen(
     onSelectTranslation: (QuranTranslation) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showTranslationMenu by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
     val bgColor = MaterialTheme.colorScheme.background
     val textPrimary = if (isDark) Color(0xFFF2F2EE) else Color.semanticPrimaryText
     val textSecondary = if (isDark) Color(0xFFA8A8A2) else Color.semanticSecondaryText
-    val accentColor = Color.semanticPrimaryAccent
     val borderStrokeColor = if (isDark) MaterialTheme.colorScheme.outline else Color.semanticBorder
 
     val initialIndex = remember(initialNameNumber) {
@@ -142,19 +141,20 @@ fun NamesOfAllahScreen(
 
         }
 
-        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Translation.
+        // Floating symmetric three-part glass header matching Dua Library: Back | Centred Title | Spacer.
         CenteredGlassActionHeader(
             title = stringResource(R.string.explore_names_of_allah),
             hazeState = headerHazeState,
             onBack = onBack,
             trailingIcon = Icons.Outlined.Translate,
             trailingContentDescription = "Translation",
-            onTrailingClick = { showTranslationMenu = true },
+            onTrailingClick = {},
             titleColor = textPrimary,
             iconTint = textPrimary,
             backContentDescription = stringResource(R.string.action_back),
             backButtonTestTag = "names_of_allah_back_button",
             trailingButtonTestTag = "names_of_allah_translation_btn",
+            showTrailingButton = false,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .onSizeChanged { size ->
@@ -162,46 +162,32 @@ fun NamesOfAllahScreen(
                 }
         )
 
-        // Anchor the translation DropdownMenu directly to the top-right glass button bounds
-        // without blocking touches when collapsed.
-        Box(
+        MorphLanguageMenu(
+            options = QuranTranslation.entries.map { it.displayName },
+            selected = selectedTranslation.displayName,
+            onSelect = { name ->
+                QuranTranslation.entries
+                    .firstOrNull { it.displayName == name }
+                    ?.let(onSelectTranslation)
+            },
+            glass = { shape ->
+                Modifier.fiveLightDockGlass(
+                    hazeState = headerHazeState,
+                    shape = shape,
+                    isDark = isDark
+                )
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = "Translation",
+                    tint = textPrimary
+                )
+            },
             modifier = Modifier
-                .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 15.dp)
-                .size(48.dp)
-        ) {
-            DropdownMenu(
-                expanded = showTranslationMenu,
-                onDismissRequest = { showTranslationMenu = false }
-            ) {
-                QuranTranslation.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.displayName,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = if (option == selectedTranslation) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        trailingIcon = if (option == selectedTranslation) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = accentColor
-                                )
-                            }
-                        } else null,
-                        onClick = {
-                            onSelectTranslation(option)
-                            showTranslationMenu = false
-                        },
-                        modifier = Modifier.testTag("names_translation_option_${option.id}")
-                    )
-                }
-            }
-        }
+        )
     }
 }
 

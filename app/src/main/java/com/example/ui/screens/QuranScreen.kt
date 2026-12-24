@@ -71,7 +71,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -114,8 +118,6 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -156,6 +158,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -165,6 +168,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -180,12 +184,18 @@ import com.example.data.model.QuranWordInfo
 import com.example.data.model.Surah
 import com.example.data.model.Verse
 import com.example.data.util.QuranData
+import com.example.ui.components.CenteredGlassActionHeader
+import com.example.ui.components.MorphMenu
 import com.example.ui.components.PageHeader
 import com.example.ui.components.SegmentedTabs
 import com.example.ui.components.SurahOverviewContent
+import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.WordExplorerBottomSheet
+import com.example.ui.components.fiveLightDockGlass
 import com.example.ui.theme.ArabicTextStyle
 import com.example.ui.theme.SerifHeaderFont
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 @Composable
 fun QuranScreen(
@@ -255,12 +265,14 @@ fun QuranScreen(
     LaunchedEffect(isReadingViewActive) {
         if (!isReadingViewActive) {
             surahSubTab = 0
+            showOverflowMenu = false
         }
         onReadingModeChange(isReadingViewActive)
     }
 
     LaunchedEffect(selectedSurah?.number) {
         surahSubTab = 0
+        showOverflowMenu = false
     }
 
     val context = LocalContext.current
@@ -321,13 +333,15 @@ fun QuranScreen(
     val cardBg = MaterialTheme.colorScheme.surface
 
     val quranPredictiveState = rememberPredictiveBackState()
-    val isQuranBackActive = showFontSizeControls || activeLensVerse != null || quickActionSurah != null || contextMenuVerse != null || isReadingViewActive
+    val isQuranBackActive = showOverflowMenu || showFontSizeControls || activeLensVerse != null || quickActionSurah != null || contextMenuVerse != null || isReadingViewActive
 
     RegisterPredictiveBackHandler(
         enabled = isActiveTab && isQuranBackActive,
         backState = quranPredictiveState,
         onBack = {
-            if (showFontSizeControls) {
+            if (showOverflowMenu) {
+                showOverflowMenu = false
+            } else if (showFontSizeControls) {
                 showFontSizeControls = false
             } else if (activeLensVerse != null) {
                 activeLensVerse = null
@@ -349,7 +363,6 @@ fun QuranScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
             .background(bgContainer)
     ) {
         val isMotionReduced = rememberIsReducedMotion()
@@ -367,16 +380,14 @@ fun QuranScreen(
             label = "QuranScreenViewTransition"
         ) { isReaderView ->
             if (isReaderView && currentSurah != null) {
-            val initialScrollIndex = remember(currentSurah.number) {
-                val saved = onGetScrollPosition(currentSurah.number)
-                if (saved in 0 until verses.size) saved else 0
-            }
-
             val listState = rememberSaveable(
                 currentSurah.number,
                 saver = androidx.compose.foundation.lazy.LazyListState.Saver
             ) {
-                androidx.compose.foundation.lazy.LazyListState(firstVisibleItemIndex = initialScrollIndex)
+                androidx.compose.foundation.lazy.LazyListState(
+                    firstVisibleItemIndex = 0,
+                    firstVisibleItemScrollOffset = 0
+                )
             }
 
             val overviewListState = rememberSaveable(
@@ -422,27 +433,20 @@ fun QuranScreen(
             }
 
             // Navigate directly to a requested Ayah (from Continue Reading, Recent chips,
-            // Bookmarks, Lens, or Word Explorer), accounting for the Bismillah header item.
+            // Bookmarks, Lens, or Word Explorer). If targeting Ayah 1, land at index 0 so
+            // the Bismillah block remains visible above it.
             LaunchedEffect(currentSurah.number, displayVerses.isNotEmpty(), pendingTargetVerse) {
                 if (displayVerses.isNotEmpty() && pendingTargetVerse > 0) {
                     val verseIdx = displayVerses.indexOfFirst { it.verseNumber == pendingTargetVerse }
                         .takeIf { it >= 0 }
                         ?: (pendingTargetVerse - 1).coerceIn(0, displayVerses.lastIndex)
-                    val targetListIdx = if (hasBismillah) verseIdx + 1 else verseIdx
+                    val targetListIdx = when {
+                        verseIdx == 0 -> 0
+                        hasBismillah -> verseIdx + 1
+                        else -> verseIdx
+                    }
                     listState.scrollToItem(targetListIdx, scrollOffset = 0)
                     pendingTargetVerse = 0
-                }
-            }
-
-            // Restore saved scroll position ONLY AFTER loading verses if no explicit Ayah target is pending
-            LaunchedEffect(currentSurah.number, displayVerses.isNotEmpty()) {
-                if (displayVerses.isNotEmpty() && pendingTargetVerse == 0) {
-                    val savedIndex = onGetScrollPosition(currentSurah.number)
-                    val clampedVerseIdx = if (savedIndex in 0 until displayVerses.size) savedIndex else 0
-                    val targetListIdx = if (hasBismillah && clampedVerseIdx > 0) clampedVerseIdx + 1 else clampedVerseIdx
-                    if (listState.firstVisibleItemIndex != targetListIdx && listState.firstVisibleItemIndex == 0 && targetListIdx > 0) {
-                        listState.scrollToItem(targetListIdx, scrollOffset = 0)
-                    }
                 }
             }
 
@@ -580,317 +584,70 @@ fun QuranScreen(
                 }
             }
 
+            val headerHazeState = remember { HazeState() }
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+            val headerAnchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp)
+            val listTopPadding = headerAnchorHeight + 8.dp
+            val surahPillSubtitle = "\u2066${selectedSurah.versesCount} ayahs • \u2067${selectedSurah.nameArabic}\u2069\u2069"
+
             // Detailed Verse Reader View
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp)
+                    .background(bgContainer)
             ) {
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Reader Header Bar: Independent 3-zone layout (Start: Back, Center: True centered Surah identity, End: Overflow ⋮)
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                TopProgressiveBlurContainer(
+                    anchorHeight = headerAnchorHeight,
+                    backgroundColor = bgContainer,
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    // TOP-LEFT: Back button
-                    IconButton(
-                        onClick = {
-                            if (surahSubTab == 1) {
-                                surahSubTab = 0
-                            } else {
-                                isReadingViewActive = false
-                                onReadingModeChange(false)
-                            }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .testTag("quran_reader_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = textPrimary
-                        )
-                    }
-
-                    // TRUE SCREEN CENTER: Surah identity (English name + Verse count • Arabic name)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = selectedSurah.nameEnglish,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = SerifHeaderFont,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 20.sp
-                            ),
-                            color = textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "${selectedSurah.versesCount} • ${selectedSurah.nameArabic}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Normal
-                            ),
-                            color = Color.semanticMutedText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    // TOP-RIGHT: Three-dot overflow menu (Translation + Text size)
                     Box(
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    ) {
-                        IconButton(
-                            onClick = { showOverflowMenu = !showOverflowMenu },
-                            modifier = Modifier.testTag("quran_reader_overflow_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Reader options",
-                                tint = textPrimary
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                            modifier = Modifier
-                                .background(Color.semanticSurfaceElevated)
-                                .border(
-                                    width = 0.5.dp,
-                                    color = Color.semanticBorder.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.quran_translation_toggle),
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (showEnglishTranslation) MaterialTheme.colorScheme.primary else textPrimary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleEnglish()
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Translate,
-                                        contentDescription = null,
-                                        tint = if (showEnglishTranslation) MaterialTheme.colorScheme.primary else textPrimary.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            )
-
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.quran_text_size),
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = textPrimary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showFontSizeControls = !showFontSizeControls
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FormatSize,
-                                        contentDescription = null,
-                                        tint = textPrimary.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            )
-
-                            HorizontalDivider(
-                                color = Color.semanticBorder.copy(alpha = 0.25f),
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-
-                            Text(
-                                text = stringResource(R.string.quran_translation_section),
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.semanticMutedText,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.quran_translation_english),
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (selectedTranslation == QuranTranslation.ENGLISH) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selectedTranslation == QuranTranslation.ENGLISH) MaterialTheme.colorScheme.primary else textPrimary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onSelectTranslation(QuranTranslation.ENGLISH)
-                                },
-                                trailingIcon = if (selectedTranslation == QuranTranslation.ENGLISH) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null,
-                                modifier = Modifier.testTag("quran_translation_option_en")
-                            )
-
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(
-                                            text = stringResource(R.string.quran_translation_roman_urdu),
-                                            fontFamily = SpaceGrotesk,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (selectedTranslation == QuranTranslation.ROMAN_URDU) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selectedTranslation == QuranTranslation.ROMAN_URDU) MaterialTheme.colorScheme.primary else textPrimary
-                                        )
-                                        Text(
-                                            text = QuranTranslation.ROMAN_URDU.creditLabel,
-                                            fontFamily = SpaceGrotesk,
-                                            fontSize = 11.sp,
-                                            color = Color.semanticMutedText
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onSelectTranslation(QuranTranslation.ROMAN_URDU)
-                                },
-                                trailingIcon = if (selectedTranslation == QuranTranslation.ROMAN_URDU) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null,
-                                modifier = Modifier.testTag("quran_translation_option_roman_urdu")
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Subtle, clearly visible Read / Overview sub-navigation
-                SurahReaderSubNav(
-                    selectedTab = surahSubTab,
-                    onTabSelected = { index ->
-                        surahSubTab = index
-                        if (index == 1) {
-                            showFontSizeControls = false
-                        }
-                    },
-                    modifier = Modifier.testTag("surah_reader_subtabs")
-                )
-
-                // 7. Reading Progress Indicator (strictly scroll position only, theme accent, rendered in draw phase to prevent recompositions)
-                if (surahSubTab == 0) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ReadingProgressBar(listState = listState)
-                }
-
-                // Font Size Slider Overlay
-                if (showFontSizeControls) {
-                    Card(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = cardBg)
+                            .fillMaxSize()
+                            .haze(state = headerHazeState)
+                            .background(bgContainer)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Arabic Text Size: ${fontSizeSp.toInt()} sp",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = textPrimary
-                            )
-                            Slider(
-                                value = fontSizeSp,
-                                onValueChange = onFontSizeChange,
-                                valueRange = 18f..42f,
-                                modifier = Modifier.testTag("font_size_slider")
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    AnimatedContent(
-                        targetState = surahSubTab,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
-                        },
-                        label = "surah_subtab_transition",
-                        modifier = Modifier.fillMaxSize()
-                    ) { activeSubTab ->
-                    if (activeSubTab == 1) {
-                        val currentReadingVerseNumber = remember(listState.firstVisibleItemIndex, displayVerses, hasBismillah) {
-                            val visibleIdx = listState.firstVisibleItemIndex
-                            val verseIdx = if (hasBismillah) (visibleIdx - 1).coerceAtLeast(0) else visibleIdx
-                            displayVerses.getOrNull(verseIdx)?.verseNumber ?: 1
-                        }
-
-                        SurahOverviewContent(
-                            surah = selectedSurah,
-                            overview = surahOverview,
-                            currentReadingVerseNumber = currentReadingVerseNumber,
-                            listState = overviewListState,
-                            onNavigateToVerse = { verseNum ->
-                                surahSubTab = 0
-                                coroutineScope.launch {
-                                    val targetVerseIndex = if (displayVerses.isNotEmpty()) {
-                                        val match = displayVerses.indexOfFirst { it.verseNumber == verseNum }
-                                        if (match >= 0) {
-                                            if (hasBismillah) match + 1 else match
-                                        } else 0
-                                    } else 0
-                                    if (isReducedMotion) {
-                                        listState.scrollToItem(targetVerseIndex)
-                                    } else {
-                                        listState.animateScrollToItem(targetVerseIndex)
-                                    }
-                                }
+                        AnimatedContent(
+                            targetState = surahSubTab,
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
                             },
+                            label = "surah_subtab_transition",
                             modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+                        ) { activeSubTab ->
+                            if (activeSubTab == 1) {
+                                val currentReadingVerseNumber = remember(listState.firstVisibleItemIndex, displayVerses, hasBismillah) {
+                                    val visibleIdx = listState.firstVisibleItemIndex
+                                    val verseIdx = if (hasBismillah) (visibleIdx - 1).coerceAtLeast(0) else visibleIdx
+                                    displayVerses.getOrNull(verseIdx)?.verseNumber ?: 1
+                                }
+
+                                SurahOverviewContent(
+                                    surah = selectedSurah,
+                                    overview = surahOverview,
+                                    currentReadingVerseNumber = currentReadingVerseNumber,
+                                    listState = overviewListState,
+                                    topContentPadding = listTopPadding,
+                                    onNavigateToVerse = { verseNum ->
+                                        surahSubTab = 0
+                                        coroutineScope.launch {
+                                            val targetVerseIndex = if (displayVerses.isNotEmpty()) {
+                                                val match = displayVerses.indexOfFirst { it.verseNumber == verseNum }
+                                                if (match >= 0) {
+                                                    if (hasBismillah && match > 0) match + 1 else match
+                                                } else 0
+                                            } else 0
+                                            if (isReducedMotion) {
+                                                listState.scrollToItem(targetVerseIndex)
+                                            } else {
+                                                listState.animateScrollToItem(targetVerseIndex)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
                         // Verses List with Shimmer Skeletons
                         AnimatedContent(
                             targetState = displayVerses.isEmpty(),
@@ -913,7 +670,13 @@ fun QuranScreen(
 
                                 LazyColumn(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    contentPadding = PaddingValues(
+                                        start = 20.dp,
+                                        end = 20.dp,
+                                        top = listTopPadding,
+                                        bottom = 140.dp
+                                    ),
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     items(4, contentType = { "verse_skeleton" }) {
                                         VerseCardSkeleton(
@@ -935,7 +698,12 @@ fun QuranScreen(
                                         state = listState,
                                         flingBehavior = naturalFlingBehavior,
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        contentPadding = PaddingValues(top = 8.dp, bottom = 140.dp),
+                                        contentPadding = PaddingValues(
+                                            start = 20.dp,
+                                            end = 20.dp,
+                                            top = listTopPadding,
+                                            bottom = 140.dp
+                                        ),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
                                         if (selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }) {
@@ -1054,6 +822,301 @@ fun QuranScreen(
                         }
                     }
                 }
+                    }
+                }
+
+                // Font Size Slider Overlay positioned cleanly below the floating glass header
+                if (showFontSizeControls) {
+                    Card(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = listTopPadding, start = 20.dp, end = 20.dp),
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
+                        border = BorderStroke(1.dp, Color.semanticBorder)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Arabic Text Size: ${fontSizeSp.toInt()} sp",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = textPrimary
+                            )
+                            Slider(
+                                value = fontSizeSp,
+                                onValueChange = onFontSizeChange,
+                                valueRange = 18f..42f,
+                                modifier = Modifier.testTag("font_size_slider")
+                            )
+                        }
+                    }
+                }
+
+                // Symmetric floating glass header matching 99 Names of Allah (Back | Two-line Surah Pill | Spacer for MorphMenu)
+                CenteredGlassActionHeader(
+                    title = selectedSurah.nameEnglish,
+                    subtitle = surahPillSubtitle,
+                    hazeState = headerHazeState,
+                    onBack = {
+                        if (surahSubTab == 1) {
+                            surahSubTab = 0
+                        } else {
+                            isReadingViewActive = false
+                            onReadingModeChange(false)
+                        }
+                    },
+                    trailingIcon = Icons.Default.MoreVert,
+                    trailingContentDescription = "Reader options",
+                    onTrailingClick = {},
+                    titleColor = textPrimary,
+                    iconTint = textPrimary,
+                    backContentDescription = stringResource(R.string.action_back),
+                    backButtonTestTag = "quran_reader_back_btn",
+                    trailingButtonTestTag = "quran_reader_overflow_btn",
+                    showTrailingButton = false,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .onSizeChanged { size ->
+                            measuredHeaderHeight = with(currentDensity) { size.height.toDp() }
+                        }
+                )
+
+                val menuTopPadding = measuredHeaderHeight
+                    ?.let { 8.dp + ((it - statusBarTop - 8.dp - 48.dp) / 2).coerceAtLeast(0.dp) }
+                    ?: 8.dp
+                val isReaderDark = com.example.ui.theme.isAppInDarkTheme()
+
+                // Morphing overflow menu — placed as the LAST child outside the blur source layer.
+                MorphMenu(
+                    open = showOverflowMenu,
+                    onOpenChange = { showOverflowMenu = it },
+                    menuWidth = 256.dp,
+                    buttonContentDescription = "Reader options",
+                    buttonTestTag = "quran_reader_overflow_btn",
+                    glass = { shape ->
+                        Modifier.fiveLightDockGlass(
+                            hazeState = headerHazeState,
+                            shape = shape,
+                            isDark = isReaderDark
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Reader options",
+                            tint = textPrimary
+                        )
+                    },
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(top = menuTopPadding, end = 15.dp)
+                ) { close ->
+                    val onSurface = MaterialTheme.colorScheme.onSurface
+                    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    // Overview
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = showOverflowMenu) {
+                                if (surahSubTab == 1) {
+                                    surahSubTab = 0
+                                } else {
+                                    surahSubTab = 1
+                                    showFontSizeControls = false
+                                }
+                                close()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("quran_reader_overview_option"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                            contentDescription = null,
+                            tint = onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Overview",
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = if (surahSubTab == 1) FontWeight.Bold else FontWeight.Normal,
+                            color = onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (surahSubTab == 1) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Show Translation
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = showOverflowMenu) {
+                                onToggleEnglish()
+                                close()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Translate,
+                            contentDescription = null,
+                            tint = onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.quran_translation_toggle),
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = if (showEnglishTranslation) FontWeight.Bold else FontWeight.Normal,
+                            color = onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (showEnglishTranslation) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Arabic Font Size
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = showOverflowMenu) {
+                                showFontSizeControls = !showFontSizeControls
+                                close()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FormatSize,
+                            contentDescription = null,
+                            tint = onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.quran_text_size),
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = if (showFontSizeControls) FontWeight.Bold else FontWeight.Normal,
+                            color = onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (showFontSizeControls) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Active",
+                                tint = onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = onSurface.copy(alpha = 0.14f),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+
+                    Text(
+                        text = stringResource(R.string.quran_translation_section),
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+
+                    // English
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = showOverflowMenu) {
+                                onSelectTranslation(QuranTranslation.ENGLISH)
+                                close()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("quran_translation_option_en"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quran_translation_english),
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                            fontWeight = if (selectedTranslation == QuranTranslation.ENGLISH) FontWeight.Bold else FontWeight.Normal,
+                            color = onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selectedTranslation == QuranTranslation.ENGLISH) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Roman Urdu (with translator credit)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = showOverflowMenu) {
+                                onSelectTranslation(QuranTranslation.ROMAN_URDU)
+                                close()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("quran_translation_option_roman_urdu"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.quran_translation_roman_urdu),
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 14.sp,
+                                fontWeight = if (selectedTranslation == QuranTranslation.ROMAN_URDU) FontWeight.Bold else FontWeight.Normal,
+                                color = onSurface
+                            )
+                            Text(
+                                text = QuranTranslation.ROMAN_URDU.creditLabel,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 11.sp,
+                                color = onSurfaceVariant
+                            )
+                        }
+                        if (selectedTranslation == QuranTranslation.ROMAN_URDU) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -1061,6 +1124,7 @@ fun QuranScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
                     .padding(horizontal = 20.dp)
             ) {
                 PageHeader(
@@ -1255,10 +1319,8 @@ fun QuranScreen(
                             val onDownload = remember(surah.number) { { onDownloadSurah(surah.number) } }
                             val onSurahClick = remember(surah) {
                                 {
-                                    val savedIdx = onGetScrollPosition(surah.number)
-                                    val verseForHistory = (savedIdx + 1).coerceIn(1, surah.versesCount)
-                                    onRecordRecentlyAccessed(surah.number, verseForHistory)
-                                    pendingTargetVerse = verseForHistory
+                                    onRecordRecentlyAccessed(surah.number, 1)
+                                    pendingTargetVerse = 0
                                     onSelectSurah(surah)
                                     isReadingViewActive = true
                                 }
@@ -1386,6 +1448,7 @@ fun QuranScreen(
                     val savedIdx = onGetScrollPosition(surah.number)
                     val verseForHistory = (savedIdx + 1).coerceIn(1, surah.versesCount)
                     onRecordRecentlyAccessed(surah.number, verseForHistory)
+                    pendingTargetVerse = if (savedIdx > 0) verseForHistory else 0
                     onSelectSurah(surah)
                     isReadingViewActive = true
                 },
@@ -1950,154 +2013,6 @@ fun SurahQuickActionSheet(
     }
 }
 
-/**
- * Subtle, clearly visible sub-navigation between the "Read" verses view
- * and the "Overview" structure/map view. Fits naturally below the Surah header.
- */
-@Composable
-internal fun SurahReaderSubNav(
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val textPrimary = Color.semanticPrimaryText
-    val textMuted = Color.semanticMutedText
-    val accentCol = Color.semanticPrimaryAccent
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // "Read" tab
-            val isReadSelected = selectedTab == 0
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onTabSelected(0) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .semantics {
-                        role = Role.Tab
-                        selected = isReadSelected
-                        stateDescription = if (isReadSelected) "Read, selected" else "Read, not selected"
-                    }
-                    .testTag("surah_subtab_read")
-            ) {
-                Text(
-                    text = "Read",
-                    fontFamily = SpaceGrotesk,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isReadSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        fontSize = 13.5.sp,
-                        letterSpacing = 0.3.sp
-                    ),
-                    color = if (isReadSelected) textPrimary else textMuted
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .width(26.dp)
-                        .height(2.dp)
-                        .background(
-                            color = if (isReadSelected) accentCol else Color.Transparent,
-                            shape = RoundedCornerShape(1.dp)
-                        )
-                )
-            }
-
-            // "Overview" tab
-            val isOverviewSelected = selectedTab == 1
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onTabSelected(1) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .semantics {
-                        role = Role.Tab
-                        selected = isOverviewSelected
-                        stateDescription = if (isOverviewSelected) "Overview, selected" else "Overview, not selected"
-                    }
-                    .testTag("surah_subtab_overview")
-            ) {
-                Text(
-                    text = "Overview",
-                    fontFamily = SpaceGrotesk,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isOverviewSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        fontSize = 13.5.sp,
-                        letterSpacing = 0.3.sp
-                    ),
-                    color = if (isOverviewSelected) textPrimary else textMuted
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .width(32.dp)
-                        .height(2.dp)
-                        .background(
-                            color = if (isOverviewSelected) accentCol else Color.Transparent,
-                            shape = RoundedCornerShape(1.dp)
-                        )
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReadingProgressBar(
-    listState: LazyListState,
-    modifier: Modifier = Modifier
-) {
-    val accent = Color.semanticPrimaryAccent
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp)
-            .height(2.dp)
-            .clip(RoundedCornerShape(1.dp))
-            .background(Color.semanticBorder.copy(alpha = 0.3f))
-            .drawWithContent {
-                val layoutInfo = listState.layoutInfo
-                val totalItems = layoutInfo.totalItemsCount
-                val progress = if (totalItems <= 1) {
-                    0f
-                } else {
-                    val visibleItems = layoutInfo.visibleItemsInfo
-                    if (visibleItems.isEmpty()) {
-                        0f
-                    } else {
-                        val firstVisible = visibleItems.first()
-                        val firstIndex = firstVisible.index
-                        val itemSize = firstVisible.size
-                        val offset = if (itemSize > 0) listState.firstVisibleItemScrollOffset.toFloat() / itemSize else 0f
-                        val exactIndex = firstIndex + offset
-                        val maxIndex = (totalItems - 1).coerceAtLeast(1).toFloat()
-                        (exactIndex / maxIndex).coerceIn(0f, 1f)
-                    }
-                }
-                if (progress > 0f) {
-                    drawRoundRect(
-                        color = accent,
-                        size = Size(width = size.width * progress, height = size.height),
-                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                    )
-                }
-            }
-    )
-}
 
 private fun Int.toArabicIndicDigits(): String {
     val arabicIndicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
