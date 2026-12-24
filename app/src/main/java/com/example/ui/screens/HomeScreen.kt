@@ -990,8 +990,15 @@ fun HomeScreen(
         }
 
     if (showPrayerJourneySheet) {
+        val inferred24Hour = remember(prayerTimes) {
+            prayerTimes.firstOrNull()?.timeFormatted?.let {
+                !it.contains("AM", ignoreCase = true) && !it.contains("PM", ignoreCase = true)
+            } ?: false
+        }
         com.example.ui.components.PrayerJourneySheet(
             nodes = prayerJourneyNodes,
+            fardPrayers = prayerTimes,
+            is24Hour = inferred24Hour,
             onTogglePrayer = onTogglePrayer,
             onSetPrayerStatus = onSetPrayerStatus,
             onSetPrayerStatusWithDate = onSetPrayerStatusWithDate,

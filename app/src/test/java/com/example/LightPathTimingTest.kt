@@ -81,6 +81,9 @@ class LightPathTimingTest {
         assertEquals(expectedEnd, window.endMillis)
         assertEquals("01:00", window.startFormatted)
         assertEquals("05:00", window.endFormatted)
+        // Halfway between 17:00 and next 05:00 = 17:00 + 6h = 23:00
+        assertEquals(atUtc(2026, Calendar.DECEMBER, 24, 23, 0), window.islamicMidnightMillis)
+        assertEquals("23:00", window.islamicMidnightFormatted)
         assertFalse(window.isCurrent)
     }
 
@@ -94,6 +97,9 @@ class LightPathTimingTest {
         // Yesterday Maghrib 17:00 -> Today Fajr 05:00 = 12h. Last third = 01:00..05:00.
         assertEquals(atUtc(2026, Calendar.DECEMBER, 24, 1, 0), window.startMillis)
         assertEquals(atUtc(2026, Calendar.DECEMBER, 24, 5, 0), window.endMillis)
+        // Halfway between yesterday 17:00 and today 05:00 = yesterday 23:00.
+        assertEquals(atUtc(2026, Calendar.DECEMBER, 23, 23, 0), window.islamicMidnightMillis)
+        assertEquals("23:00", window.islamicMidnightFormatted)
         assertTrue(window.isCurrent)
     }
 

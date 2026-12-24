@@ -268,12 +268,14 @@ object PrayerCalc {
         }
 
         val nightDuration = (nightFajrMillis - nightMaghribMillis).coerceAtLeast(1000L)
+        val islamicMidnightMillis = nightMaghribMillis + (nightDuration / 2L)
         val tahajjudStartMillis = nightFajrMillis - (nightDuration / 3L)
         val tahajjudEndMillis = nightFajrMillis
 
         val startStr = formatTime(tahajjudStartMillis, is24Hour, activeTimeZone)
         val fajrStr = formatTime(nightFajrMillis, is24Hour, activeTimeZone)
         val ishaStr = formatTime(nightIshaMillis, is24Hour, activeTimeZone)
+        val islamicMidnightStr = formatTime(islamicMidnightMillis, is24Hour, activeTimeZone)
         val windowStr = "$startStr – $fajrStr"
         val isCurrent = nowMillis >= tahajjudStartMillis && nowMillis < nightFajrMillis
 
@@ -287,7 +289,9 @@ object PrayerCalc {
             ishaMillis = nightIshaMillis,
             fajrMillis = nightFajrMillis,
             ishaFormatted = ishaStr,
-            maghribMillis = nightMaghribMillis
+            maghribMillis = nightMaghribMillis,
+            islamicMidnightMillis = islamicMidnightMillis,
+            islamicMidnightFormatted = islamicMidnightStr
         )
     }
 }
@@ -302,6 +306,8 @@ data class TahajjudWindow(
     val ishaMillis: Long = 0L,
     val fajrMillis: Long = endMillis,
     val ishaFormatted: String = "",
-    val maghribMillis: Long = 0L
+    val maghribMillis: Long = 0L,
+    val islamicMidnightMillis: Long = 0L,
+    val islamicMidnightFormatted: String = ""
 )
 

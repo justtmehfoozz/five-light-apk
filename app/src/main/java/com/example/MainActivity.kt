@@ -1031,8 +1031,12 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         val journeyNodes by viewModel.prayerJourneyNodes.collectAsStateWithLifecycle()
                         val journeyTodayLog by viewModel.todayPrayerLog.collectAsStateWithLifecycle()
                         val journeyTodayDate by viewModel.currentDateString.collectAsStateWithLifecycle()
+                        val journeyPrayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
+                        val journeyTimeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
                         com.example.ui.components.PrayerJourneySheet(
                             nodes = journeyNodes,
+                            fardPrayers = journeyPrayerTimes,
+                            is24Hour = journeyTimeFormat.is24Hour,
                             onTogglePrayer = { pName -> viewModel.togglePrayerCompleted(pName) },
                             onSetPrayerStatus = { pName, status ->
                                 viewModel.setPrayerStatus(prayerName = pName, status = status)

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -84,9 +88,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.db.PrayerLogEntity
 import com.example.data.model.AdhkarSession
 import com.example.data.model.JourneyNodeType
+import com.example.data.model.PrayerItem
 import com.example.data.model.PrayerJourneyNode
 import com.example.data.model.PrayerName
 import com.example.data.model.PrayerStatus
+import com.example.data.util.PrayerCalc
 import com.example.ui.theme.AmiriFont
 import com.example.ui.theme.SerifHeaderFont
 import com.example.ui.theme.SpaceGrotesk
@@ -111,6 +117,8 @@ private object LightPathPalette {
 @Composable
 fun PrayerJourneySheet(
     nodes: List<PrayerJourneyNode>,
+    fardPrayers: List<PrayerItem> = emptyList(),
+    is24Hour: Boolean = false,
     onTogglePrayer: (PrayerName) -> Unit = {},
     onSetPrayerStatus: (PrayerName, PrayerStatus) -> Unit = { _, _ -> },
     onSetPrayerStatusWithDate: ((PrayerName, String, PrayerStatus) -> Unit)? = null,
@@ -125,6 +133,11 @@ fun PrayerJourneySheet(
     val bgColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var measuredHeaderHeight by remember { mutableStateOf<Dp?>(null) }
+    val headerAnchorHeight = measuredHeaderHeight ?: (statusBarTop + 56.dp)
+    val listTopPadding = headerAnchorHeight + 10.dp
 
     val primaryText = if (isDark) LightPathPalette.DarkPrimaryText else LightPathPalette.LightPrimaryText
     val secondaryText = if (isDark) LightPathPalette.DarkSecondaryText else LightPathPalette.LightSecondaryText
@@ -247,43 +260,39 @@ fun PrayerJourneySheet(
             )
             .testTag("prayer_journey_screen")
     ) {
+        // Match Dua Library's exact TopProgressiveBlurContainer + opaque LazyColumn setup.
         TopProgressiveBlurContainer(
-            anchorHeight = 96.dp,
-            transitionHeight = 28.dp,
-            backgroundColor = bgColor
+            anchorHeight = headerAnchorHeight,
+            backgroundColor = bgColor,
+            modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .haze(state = hazeState),
+                    .haze(state = hazeState)
+                    .background(bgColor),
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 0.dp,
+                    top = listTopPadding,
                     bottom = 36.dp
                 )
             ) {
-                item(key = "header_spacer") {
-                    Spacer(
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .height(74.dp)
-                    )
-                }
-
                 // "Now" card on top
                 if (currentNode != null) {
                     item(key = "now_card") {
                         LightPathNowCard(
                             currentNode = currentNode,
                             nextNode = nextDistinctNode,
+                            fardPrayers = fardPrayers,
+                            is24Hour = is24Hour,
                             nowMillis = nowMillis,
                             isDark = isDark,
                             primaryText = primaryText,
                             secondaryText = secondaryText,
                             accent = accent,
-                            modifier = Modifier.padding(bottom = 22.dp)
+                            modifier = Modifier.padding(bottom = 20.dp)
                         )
                     }
                 }
@@ -370,7 +379,11 @@ fun PrayerJourneySheet(
             isDark = isDark,
             primaryText = primaryText,
             onDismiss = onDismiss,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { size ->
+                    measuredHeaderHeight = with(density) { size.height.toDp() }
+                }
         )
     }
 }
@@ -457,10 +470,24 @@ private fun LightPathHeader(
     }
 }
 
+private fun formatRemainingText(remainingMs: Long): String {
+    val totalMinutes = (remainingMs / 60_000L).coerceAtLeast(0L)
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    return when {
+        totalMinutes == 0L -> "< 1m remaining"
+        hours > 0L && mins > 0L -> "${hours}h ${mins}m remaining"
+        hours > 0L -> "${hours}h remaining"
+        else -> "${mins}m remaining"
+    }
+}
+
 @Composable
 private fun LightPathNowCard(
     currentNode: PrayerJourneyNode,
     nextNode: PrayerJourneyNode?,
+    fardPrayers: List<PrayerItem>,
+    is24Hour: Boolean,
     nowMillis: Long,
     isDark: Boolean,
     primaryText: Color,
@@ -468,29 +495,36 @@ private fun LightPathNowCard(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val targetMillis = nextNode?.timeMillis ?: currentNode.endTimeMillis.takeIf { it > nowMillis }
-    val remainingText = remember(nowMillis, targetMillis, nextNode?.id) {
-        if (targetMillis == null || targetMillis <= nowMillis) {
+    val isIshaNow = currentNode.prayerName == PrayerName.ISHA
+    val nightWindow = remember(isIshaNow, fardPrayers, is24Hour, nowMillis) {
+        if (isIshaNow && fardPrayers.isNotEmpty()) {
+            PrayerCalc.calculateTahajjudWindow(fardPrayers, is24Hour, nowMillis)
+        } else {
+            null
+        }
+    }
+    val hasIslamicMidnight = isIshaNow && nightWindow != null && nightWindow.islamicMidnightMillis > 0L
+    val isPastIslamicMidnight = hasIslamicMidnight && nowMillis >= nightWindow!!.islamicMidnightMillis
+
+    val targetMillis = if (hasIslamicMidnight && !isPastIslamicMidnight) {
+        nightWindow!!.islamicMidnightMillis
+    } else {
+        nextNode?.timeMillis ?: currentNode.endTimeMillis.takeIf { it > nowMillis }
+    }
+    val remainingText = remember(nowMillis, targetMillis, hasIslamicMidnight, isPastIslamicMidnight) {
+        if (isPastIslamicMidnight || targetMillis == null || targetMillis <= nowMillis) {
             null
         } else {
-            val totalMinutes = ((targetMillis - nowMillis) / 60_000L).coerceAtLeast(0L)
-            val hours = totalMinutes / 60L
-            val mins = totalMinutes % 60L
-            when {
-                totalMinutes == 0L -> "< 1m remaining"
-                hours > 0L && mins > 0L -> "${hours}h ${mins}m remaining"
-                hours > 0L -> "${hours}h remaining"
-                else -> "${mins}m remaining"
-            }
+            formatRemainingText(targetMillis - nowMillis)
         }
     }
 
     val cardBg = if (isDark) {
         Color.White.copy(alpha = 0.06f)
     } else {
-        Color.White.copy(alpha = 0.94f)
+        Color.White.copy(alpha = 0.96f)
     }
-    val cardBorder = accent.copy(alpha = if (isDark) 0.42f else 0.30f)
+    val cardBorder = accent.copy(alpha = if (isDark) 0.42f else 0.34f)
 
     Surface(
         modifier = modifier
@@ -536,7 +570,17 @@ private fun LightPathNowCard(
                             color = secondaryText
                         )
                     }
-                    if (remainingText != null) {
+                    if (hasIslamicMidnight && isPastIslamicMidnight) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Isha can still be prayed if missed; do not delay without reason",
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = primaryText.copy(alpha = if (isDark) 0.90f else 0.88f)
+                        )
+                    } else if (remainingText != null) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = remainingText,
@@ -545,6 +589,15 @@ private fun LightPathNowCard(
                             fontWeight = FontWeight.Medium,
                             color = secondaryText
                         )
+                        if (hasIslamicMidnight) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Preferred time ends ${nightWindow!!.islamicMidnightFormatted}",
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 12.sp,
+                                color = secondaryText
+                            )
+                        }
                     }
                 }
 
@@ -617,12 +670,12 @@ private fun LightPathTimelineItem(
 ) {
     val isFard = node.type == JourneyNodeType.FARD
     val isAdhkar = node.type == JourneyNodeType.ADHKAR
-    val dotAnchorDp: Dp = when {
-        isFard && node.isPassed -> 26.dp
-        isFard -> 30.dp
-        else -> 22.dp
+    val dotAnchorDp: Dp = 24.dp
+    val bottomGapDp: Dp = when {
+        isFard && !node.isPassed -> 8.dp
+        node.isPassed && !isExpanded && !node.isActiveWindow -> 2.dp
+        else -> 6.dp
     }
-    val bottomGapDp: Dp = if (isFard) 12.dp else 8.dp
     val bgColor = MaterialTheme.colorScheme.background
     val density = LocalDensity.current
 
@@ -840,110 +893,129 @@ private fun FardJourneyCard(
     onToggleExpand: () -> Unit,
     onSetStatus: (PrayerStatus) -> Unit
 ) {
+    val isPassedCompact = node.isPassed && !isExpanded
     val cardBg = when {
         node.isCurrentNow -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.98f)
-        node.isPassed -> if (isDark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.62f)
-        else -> if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.85f)
+        isPassedCompact -> Color.Transparent
+        else -> if (isDark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.88f)
+    }
+    val cardBorderWidth = when {
+        node.isCurrentNow -> 1.25.dp
+        isPassedCompact -> 0.5.dp
+        else -> 1.dp
     }
     val cardBorder = when {
         node.isCurrentNow -> accent.copy(alpha = if (isDark) 0.72f else 0.58f)
-        isExpanded -> accent.copy(alpha = if (isDark) 0.45f else 0.35f)
-        node.isPassed -> if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
-        else -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+        isExpanded -> accent.copy(alpha = if (isDark) 0.45f else 0.38f)
+        isPassedCompact -> if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.15f)
+        else -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
     }
 
-    // Keep text contrast >= 4.5:1 even for passed items
-    val titleColor = if (node.isPassed) primaryText.copy(alpha = if (isDark) 0.86f else 0.82f) else primaryText
-    val verticalPad = if (node.isPassed && !isExpanded) 12.dp else 16.dp
+    // Maintain >= 4.5:1 text contrast on both dark and light backgrounds, including unfilled passed cards.
+    val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
+    val arabicColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.84f else 0.82f) else primaryText
+    val verticalPad = if (isPassedCompact) 8.dp else 11.dp
+    val cornerRadius = if (isPassedCompact) 14.dp else 16.dp
+    val statusDescription = when {
+        node.isCompleted -> "Prayed"
+        node.isMissed -> "Missed"
+        else -> "Not marked"
+    }
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (isReducedMotion) Modifier
-                else Modifier.animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
-            )
-            .clip(RoundedCornerShape(18.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(cornerRadius))
             .clickable(role = Role.Button, onClick = onToggleExpand)
+            .semantics {
+                contentDescription = "${node.title}, ${node.timeFormatted}, $statusDescription"
+            }
             .testTag("journey_node_${node.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(if (node.isCurrentNow) 1.25.dp else 1.dp, cardBorder)
+        contentAlignment = Alignment.Center
     ) {
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = verticalPad)
+                .then(
+                    if (isReducedMotion) Modifier
+                    else Modifier.animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
+                ),
+            shape = RoundedCornerShape(cornerRadius),
+            color = cardBg,
+            border = BorderStroke(cardBorderWidth, cardBorder)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = verticalPad)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = node.title,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = if (node.isPassed) 16.sp else 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = titleColor
-                        )
-                        if (node.isCompleted) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Prayed",
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left: name and Arabic side by side
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = node.title,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = if (isPassedCompact) 15.sp else 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!node.arabicTitle.isNullOrBlank()) {
+                                Text(
+                                    text = node.arabicTitle,
+                                    fontFamily = AmiriFont,
+                                    fontSize = if (isPassedCompact) 15.sp else 17.sp,
+                                    color = arabicColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (node.subtitle.isNotBlank()) {
+                            Text(
+                                text = node.subtitle,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 11.sp,
+                                color = secondaryText
                             )
                         }
                     }
 
-                    if (node.subtitle.isNotBlank() || node.isCompleted || node.isMissed) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val statusLabel = when {
-                            node.isCompleted -> "Prayed"
-                            node.isMissed -> "Missed"
-                            else -> null
-                        }
-                        val metaText = listOfNotNull(
-                            node.subtitle.takeIf { it.isNotBlank() },
-                            statusLabel
-                        ).joinToString(" · ")
+                    // Right: time + status circle (empty / check / cross)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(start = 10.dp)
+                    ) {
                         Text(
-                            text = metaText,
+                            text = node.timeFormatted,
                             fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            fontWeight = if (node.isMissed || node.isCompleted) FontWeight.Medium else FontWeight.Normal,
-                            color = if (node.isMissed) missedColor else secondaryText
+                            fontSize = if (isPassedCompact) 12.5.sp else 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = titleColor,
+                            maxLines = 1
+                        )
+                        PrayerStatusCircle(
+                            isCompleted = node.isCompleted,
+                            isMissed = node.isMissed,
+                            isFuture = node.isFuture,
+                            isCompact = isPassedCompact,
+                            isDark = isDark,
+                            accent = accent,
+                            missedColor = missedColor,
+                            secondaryText = secondaryText
                         )
                     }
                 }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    modifier = Modifier.padding(start = 12.dp)
-                ) {
-                    Text(
-                        text = node.timeFormatted,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = if (node.isPassed) 13.sp else 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = titleColor
-                    )
-                    if (!node.arabicTitle.isNullOrBlank()) {
-                        Text(
-                            text = node.arabicTitle,
-                            fontFamily = AmiriFont,
-                            fontSize = if (node.isPassed) 16.sp else 18.sp,
-                            color = titleColor
-                        )
-                    }
-                }
-            }
 
             AnimatedVisibility(
                 visible = isExpanded,
@@ -1042,6 +1114,72 @@ private fun FardJourneyCard(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun PrayerStatusCircle(
+    isCompleted: Boolean,
+    isMissed: Boolean,
+    isFuture: Boolean,
+    isCompact: Boolean,
+    isDark: Boolean,
+    accent: Color,
+    missedColor: Color,
+    secondaryText: Color
+) {
+    val circleSize = if (isCompact) 20.dp else 22.dp
+    val iconSize = if (isCompact) 12.dp else 13.dp
+    val onAccent = if (isDark) Color(0xFF141416) else Color.White
+
+    when {
+        isCompleted -> {
+            Surface(
+                modifier = Modifier.size(circleSize),
+                shape = CircleShape,
+                color = accent,
+                border = BorderStroke(1.dp, accent)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = onAccent,
+                        modifier = Modifier.size(iconSize)
+                    )
+                }
+            }
+        }
+        isMissed -> {
+            Surface(
+                modifier = Modifier.size(circleSize),
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.3.dp, missedColor)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = missedColor,
+                        modifier = Modifier.size(iconSize)
+                    )
+                }
+            }
+        }
+        else -> {
+            val borderAlpha = when {
+                isFuture -> if (isDark) 0.36f else 0.32f
+                else -> if (isDark) 0.56f else 0.50f
+            }
+            Surface(
+                modifier = Modifier.size(circleSize),
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.2.dp, secondaryText.copy(alpha = borderAlpha))
+            ) {}
+        }
+    }
 }
 
 @Composable
@@ -1092,83 +1230,97 @@ private fun NaflJourneyRow(
     accent: Color,
     onToggleExpand: () -> Unit
 ) {
+    val isPassedCompact = node.isPassed && !isExpanded && !node.isActiveWindow
     val rowBg = when {
-        node.isCurrentNow -> if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.94f)
-        node.isPassed -> if (isDark) Color.White.copy(alpha = 0.02f) else Color.White.copy(alpha = 0.50f)
-        else -> if (isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.72f)
+        node.isCurrentNow -> if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.96f)
+        isPassedCompact -> Color.Transparent
+        else -> if (isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.78f)
+    }
+    val rowBorderWidth = when {
+        node.isCurrentNow -> 1.15.dp
+        isPassedCompact -> 0.5.dp
+        else -> 1.dp
     }
     val rowBorder = when {
         node.isCurrentNow -> accent.copy(alpha = if (isDark) 0.65f else 0.50f)
         isExpanded -> accent.copy(alpha = 0.38f)
-        else -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+        isPassedCompact -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.13f)
+        else -> if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.09f)
     }
-    val titleColor = if (node.isPassed) primaryText.copy(alpha = if (isDark) 0.84f else 0.80f) else primaryText
+    val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
+    val cornerRadius = if (isPassedCompact) 12.dp else 14.dp
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (isReducedMotion) Modifier
-                else Modifier.animateContentSize(animationSpec = tween(200, easing = FastOutSlowInEasing))
-            )
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(cornerRadius))
             .clickable(role = Role.Button, onClick = onToggleExpand)
             .testTag("journey_node_${node.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = rowBg,
-        border = BorderStroke(1.dp, rowBorder)
+        contentAlignment = Alignment.Center
     ) {
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = if (node.isPassed && !isExpanded) 10.dp else 12.dp)
+                .then(
+                    if (isReducedMotion) Modifier
+                    else Modifier.animateContentSize(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                ),
+            shape = RoundedCornerShape(cornerRadius),
+            color = rowBg,
+            border = BorderStroke(rowBorderWidth, rowBorder)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = if (isPassedCompact) 7.dp else 10.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = node.title,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = titleColor
-                    )
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = if (isExpanded) "Collapse" else "Expand",
-                        tint = secondaryText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (!node.arabicTitle.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text(
-                            text = node.arabicTitle,
-                            fontFamily = AmiriFont,
-                            fontSize = 15.sp,
+                            text = node.title,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = if (isPassedCompact) 13.sp else 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = titleColor
+                        )
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                            tint = secondaryText,
+                            modifier = Modifier.size(if (isPassedCompact) 15.dp else 16.dp)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!node.arabicTitle.isNullOrBlank()) {
+                            Text(
+                                text = node.arabicTitle,
+                                fontFamily = AmiriFont,
+                                fontSize = if (isPassedCompact) 13.5.sp else 15.sp,
+                                color = titleColor
+                            )
+                        }
+                        Text(
+                            text = node.timeFormatted,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = if (isPassedCompact) 12.sp else 13.sp,
+                            fontWeight = FontWeight.Medium,
                             color = titleColor
                         )
                     }
-                    Text(
-                        text = node.timeFormatted,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = titleColor
-                    )
                 }
-            }
 
             AnimatedVisibility(
                 visible = isExpanded,
@@ -1208,6 +1360,7 @@ private fun NaflJourneyRow(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1220,72 +1373,84 @@ private fun AdhkarJourneyRow(
     onClick: () -> Unit
 ) {
     val isActiveOrNow = node.isCurrentNow || node.isActiveWindow
+    val isPassedCompact = node.isPassed && !isActiveOrNow
     val rowBg = when {
-        isActiveOrNow -> if (isDark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.90f)
-        node.isPassed -> if (isDark) Color.White.copy(alpha = 0.02f) else Color.White.copy(alpha = 0.50f)
-        else -> if (isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.72f)
+        isActiveOrNow -> if (isDark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.92f)
+        isPassedCompact -> Color.Transparent
+        else -> if (isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.78f)
+    }
+    val rowBorderWidth = when {
+        isPassedCompact -> 0.5.dp
+        else -> 1.dp
     }
     val rowBorder = when {
-        isActiveOrNow -> accent.copy(alpha = if (isDark) 0.45f else 0.34f)
-        else -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+        isActiveOrNow -> accent.copy(alpha = if (isDark) 0.45f else 0.36f)
+        isPassedCompact -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.13f)
+        else -> if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.09f)
     }
-    val titleColor = if (node.isPassed) primaryText.copy(alpha = if (isDark) 0.84f else 0.80f) else primaryText
+    val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
+    val cornerRadius = if (isPassedCompact) 12.dp else 14.dp
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = "Open ${node.title} reader"
             }
             .testTag("journey_node_${node.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = rowBg,
-        border = BorderStroke(1.dp, rowBorder)
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = if (node.isPassed) 10.dp else 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(cornerRadius),
+            color = rowBg,
+            border = BorderStroke(rowBorderWidth, rowBorder)
         ) {
-            Text(
-                text = node.title,
-                fontFamily = SpaceGrotesk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = titleColor,
-                modifier = Modifier.weight(1f)
-            )
-
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = if (isPassedCompact) 7.dp else 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!node.arabicTitle.isNullOrBlank()) {
+                Text(
+                    text = node.title,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = if (isPassedCompact) 13.sp else 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = titleColor,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!node.arabicTitle.isNullOrBlank()) {
+                        Text(
+                            text = node.arabicTitle,
+                            fontFamily = AmiriFont,
+                            fontSize = if (isPassedCompact) 13.5.sp else 15.sp,
+                            color = titleColor
+                        )
+                    }
                     Text(
-                        text = node.arabicTitle,
-                        fontFamily = AmiriFont,
-                        fontSize = 15.sp,
+                        text = node.timeFormatted,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = if (isPassedCompact) 12.sp else 13.sp,
+                        fontWeight = FontWeight.Medium,
                         color = titleColor
                     )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = secondaryText,
+                        modifier = Modifier.size(if (isPassedCompact) 16.dp else 18.dp)
+                    )
                 }
-                Text(
-                    text = node.timeFormatted,
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = titleColor
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = secondaryText,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
