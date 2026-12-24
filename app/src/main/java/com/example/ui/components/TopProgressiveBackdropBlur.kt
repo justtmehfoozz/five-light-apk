@@ -27,134 +27,93 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
+import kotlin.math.pow
 
 /**
  * Defaults for FiveLight's standalone top progressive backdrop blur.
  *
  * Completely independent of Haze's `BLUR_SKSL` shader and `BottomScrollEdgeProgressiveBlur`.
- * Builds a continuous multi-level hardware Gaussian pyramid directly via Compose `GraphicsLayer`
- * and Skia's native `RenderEffect.createBlurEffect`, eliminating integer loop banding, `sigma`
- * cutoff lines, and layer-offset misalignment.
+ * Captures the live scrolling content once, blurs a single padded top strip using Skia's native
+ * `RenderEffect.createBlurEffect` with the existing maximum sigma, and composites it over the
+ * sharp source through one continuous vertical alpha mask clipped strictly to the 25dp transition.
  */
 object TopProgressiveBackdropBlurDefaults {
-    /** Default transition length below fixed headers. */
-    val TransitionHeight: Dp = 30.dp
+    /** Exact transition length below fixed headers. */
+    val TransitionHeight: Dp = 25.dp
 
     /**
      * Maximum Skia Gaussian sigma passed to `RenderEffect.createBlurEffect` (~20dp CSS/iOS blur).
-     * Previously 18dp sigma behaved like a ~36dp blur and saturated the transition far too early.
+     * Preserved unchanged.
      */
     val MaxBlurRadius: Dp = 10.dp
 
-    /** Shorter transition for Home because there is no fixed header below the status bar. */
+    /** Separate status-bar transition used by Home (no fixed header below the status bar). */
     val HomeStatusBarTransitionHeight: Dp = 72.dp
     val HomeStatusBarMaxBlurRadius: Dp = 8.dp
 }
 
 /**
- * Five native Skia Gaussian sigma fractions cross-faded back-to-front as an exact
- * partition-of-unity pyramid across the full transition height (e.g. 30dp):
- * - Level 1 (0.08x = 0.8dp sigma): whisper-soft onset leaving pure sharp pixels at the far edge
- * - Level 2 (0.20x = 2.0dp sigma): subtle atmospheric softening
- * - Level 3 (0.40x = 4.0dp sigma): balanced mid-transition blur
- * - Level 4 (0.68x = 6.8dp sigma): smooth build toward full softness
- * - Level 5 (1.00x = 10.0dp sigma): full existing intended sigma right at the fixed header
+ * Gradual ease-in blur contribution curve where `s = 0f` is the far sharp edge (25dp below the
+ * header) and `s = 1f` is the header bottom (`0dp`):
  *
- * Unlike independent overlapping `smootherstep` ramps (whose multiplicative `SrcOver` blending
- * compressed the effective sigma drop into the upper ~12dp with a peak slope of 0.87 dp/dp and a
- * visible frosted band near the top), solving exact partition-of-unity alphas between adjacent
- * sigma levels guarantees that effective blur follows [topScrollEdgeProgress] strictly
- * monotonically with peak slope 0.49 dp/dp and no intermediate shelf or discontinuity.
+ * `intensity = smoothstep(0, 1, s^1.8)`
+ *
+ * Values across the 25dp transition:
+ * - `25.0dp` (`s = 0.0`): `0.000` (completely sharp, zero slope)
+ * - `22.5dp` (`s = 0.1`): `0.001` (imperceptible onset)
+ * - `20.0dp` (`s = 0.2`): `0.009` (whisper-soft, text remains clear)
+ * - `17.5dp` (`s = 0.3`): `0.036` (very subtle early softening)
+ * - `15.0dp` (`s = 0.4`): `0.097` (gentle rise)
+ * - `12.5dp` (`s = 0.5`): `0.200` (subtle midpoint)
+ * - `10.0dp` (`s = 0.6`): `0.350` (progressive development)
+ * - ` 7.5dp` (`s = 0.7`): `0.539` (medium blur develops late)
+ * - ` 5.0dp` (`s = 0.8`): `0.744` (smooth late build)
+ * - ` 2.5dp` (`s = 0.9`): `0.921` (eases into header)
+ * - ` 0.0dp` (`s = 1.0`): `1.000` (full 10dp sigma at header bottom, zero slope)
  */
-private val TOP_BLUR_LEVEL_FRACTIONS = floatArrayOf(0.08f, 0.20f, 0.40f, 0.68f, 1.00f)
-
-/**
- * Asymmetric C1 scroll-edge blur progression where `s = 0f` is the far sharp edge (e.g. 30dp below
- * the header) and `s = 1f` is the header bottom (`0dp`):
- * - Gradual whisper onset near `s = 0` (`30dp`), zero derivative at the sharp boundary.
- * - Unhurried, continuous expansion through the midpoint (~4.4dp effective sigma at 15dp).
- * - Smooth arrival at full `10.0dp` sigma at `s = 1` (`0dp`) without a hard cliff or band.
- */
-private fun topScrollEdgeProgress(s: Float): Float {
+private fun topScrollEdgeIntensity(s: Float): Float {
     val t = s.coerceIn(0f, 1f)
-    val smooth = t * t * (3f - 2f * t)
-    return (smooth * (0.75f + 0.25f * t)).coerceIn(0f, 1f)
+    val powered = t.toDouble().pow(1.8).toFloat().coerceIn(0f, 1f)
+    return (powered * powered * (3f - 2f * powered)).coerceIn(0f, 1f)
 }
 
 /**
- * Inverts the strictly monotonic [topScrollEdgeProgress] via binary search to locate the exact
- * normalized distance below the header where a given sigma fraction begins or finishes fading.
+ * Builds one continuous vertical `DstIn` alpha mask mapped explicitly to `[0f, totalHeightPx]`:
+ * - `[0f, anchorHeightPx]` (behind the fixed header): opaque (`alpha = 1f`) so the header backdrop
+ *   receives full blur contribution.
+ * - `[anchorHeightPx, totalHeightPx]` (exact `25dp` transition region): 32 high-resolution stops
+ *   sampled smoothly from [topScrollEdgeIntensity] (`1f` at header down to `0f` at far edge).
+ *
+ * Replacing five piecewise-masked blur layers with one continuous mask eliminates the C0-only
+ * derivative kinks / Mach bands where adjacent blur levels previously handed off.
  */
-private fun findNormalizedYForProgress(targetProgress: Float): Float {
-    val target = targetProgress.coerceIn(0f, 1f)
-    if (target <= 0f) return 1f
-    if (target >= 1f) return 0f
-
-    var lo = 0f
-    var hi = 1f
-    repeat(24) {
-        val mid = (lo + hi) * 0.5f
-        if (topScrollEdgeProgress(mid) < target) {
-            lo = mid
-        } else {
-            hi = mid
-        }
-    }
-    return (1f - (lo + hi) * 0.5f).coerceIn(0f, 1f)
-}
-
-/**
- * Builds an exact partition-of-unity vertical alpha mask mapped explicitly to `[0f, totalHeightPx]`
- * for level [levelIndex] in [TOP_BLUR_LEVEL_FRACTIONS]:
- * - Above `startY` (closer to the header): fully opaque (`alpha = 1f`), guaranteeing no sharp
- *   sub-pixel bleed beneath higher blur levels.
- * - Between `startY` and `endY`: 24 high-resolution samples solving exact back-to-front `SrcOver`
- *   cross-fade weights from `1f` down to `0f` against the adjacent lower sigma level (or sharp
- *   content for level 0).
- * - Below `endY`: completely transparent (`alpha = 0f`), leaving underlying pixels untouched.
- */
-private fun buildTopLevelAlphaMask(
-    levelIndex: Int,
+private fun buildTopContinuousAlphaMask(
     anchorHeightPx: Float,
     transitionHeightPx: Float,
     totalHeightPx: Float,
-    steps: Int = 24
+    steps: Int = 32
 ): Brush {
     val safeTotal = totalHeightPx.coerceAtLeast(1f)
-    val prevFraction = if (levelIndex == 0) 0f else TOP_BLUR_LEVEL_FRACTIONS[levelIndex - 1]
-    val currFraction = TOP_BLUR_LEVEL_FRACTIONS[levelIndex]
-    val fractionSpan = (currFraction - prevFraction).coerceAtLeast(0.0001f)
+    val clampedAnchor = anchorHeightPx.coerceIn(0f, safeTotal)
+    val anchorStop = (clampedAnchor / safeTotal).coerceIn(0f, 1f)
 
-    val fadeStartFraction = findNormalizedYForProgress(currFraction)
-    val fadeEndFraction = findNormalizedYForProgress(prevFraction)
-
-    val startY = (anchorHeightPx + transitionHeightPx * fadeStartFraction).coerceIn(0f, safeTotal)
-    val endY = (anchorHeightPx + transitionHeightPx * fadeEndFraction).coerceIn(startY, safeTotal)
-
-    val startStop = (startY / safeTotal).coerceIn(0f, 1f)
-    val endStop = (endY / safeTotal).coerceIn(startStop, 1f)
-
-    val stops = ArrayList<Pair<Float, Color>>(steps + 3)
-    if (startStop > 0f) {
+    val stops = ArrayList<Pair<Float, Color>>(steps + 2)
+    if (anchorStop > 0f) {
         stops.add(0f to Color.White)
     }
 
-    if (endStop > startStop && transitionHeightPx > 0.001f) {
+    if (transitionHeightPx > 0.001f && anchorStop < 1f) {
         for (i in 0..steps) {
-            val u = i.toFloat() / steps.toFloat()
-            val y = startY + (endY - startY) * u
+            val u = i.toFloat() / steps.toFloat() // 0 = header edge, 1 = far sharp edge
+            val y = clampedAnchor + (safeTotal - clampedAnchor) * u
             val pos = (y / safeTotal).coerceIn(0f, 1f)
-            val s = 1f - ((y - anchorHeightPx) / transitionHeightPx).coerceIn(0f, 1f)
-            val p = topScrollEdgeProgress(s)
-            val alpha = ((p - prevFraction) / fractionSpan).coerceIn(0f, 1f)
+            val s = 1f - u // 1 = header edge, 0 = far sharp edge
+            val alpha = topScrollEdgeIntensity(s)
             stops.add(pos to Color.White.copy(alpha = alpha))
         }
     } else {
-        stops.add(startStop to Color.Transparent)
-    }
-
-    if (endStop < 1f) {
-        stops.add(1f to Color.Transparent)
+        stops.add(anchorStop to Color.White)
+        stops.add(1f to Color.White.copy(alpha = 0f))
     }
 
     return Brush.verticalGradient(
@@ -165,7 +124,7 @@ private fun buildTopLevelAlphaMask(
 }
 
 /**
- * Wraps a screen's scrolling content and renders a true, smooth, same-frame progressive Gaussian
+ * Wraps a screen's scrolling content and renders a continuous, single-pass progressive Gaussian
  * backdrop blur anchored at the top edge beneath the fixed header.
  *
  * Place the fixed floating header (which can continue using Haze glass independently) as a
@@ -199,39 +158,35 @@ fun TopProgressiveBlurContainer(
     val totalHeight = safeAnchorHeight + safeTransitionHeight
 
     val anchorHeightPx = with(density) { safeAnchorHeight.toPx() }
-    val transitionHeightPx = with(density) { safeTransitionHeight.toPx() }
     val totalHeightPx = with(density) { totalHeight.toPx() }
     val maxBlurRadiusPx = with(density) { safeMaxBlurRadius.toPx() }
 
     val sourceLayer = remember(graphicsContext) {
         graphicsContext.createGraphicsLayer()
     }
-    val blurLayers = remember(graphicsContext) {
-        List(TOP_BLUR_LEVEL_FRACTIONS.size) { graphicsContext.createGraphicsLayer() }
+    val blurLayer = remember(graphicsContext) {
+        graphicsContext.createGraphicsLayer()
     }
 
-    DisposableEffect(graphicsContext, sourceLayer, blurLayers) {
+    DisposableEffect(graphicsContext, sourceLayer, blurLayer) {
         onDispose {
             graphicsContext.releaseGraphicsLayer(sourceLayer)
-            blurLayers.forEach { graphicsContext.releaseGraphicsLayer(it) }
+            graphicsContext.releaseGraphicsLayer(blurLayer)
         }
     }
 
-    // Configure each native Skia Gaussian blur RenderEffect only when density or radius changes.
-    remember(blurLayers, maxBlurRadiusPx) {
-        TOP_BLUR_LEVEL_FRACTIONS.forEachIndexed { index, radiusFraction ->
-            val radiusPx = (maxBlurRadiusPx * radiusFraction).coerceAtLeast(0.5f)
-            blurLayers[index].renderEffect = RenderEffect.createBlurEffect(
-                radiusPx,
-                radiusPx,
-                Shader.TileMode.CLAMP
-            ).asComposeRenderEffect()
-        }
+    // Configure the single native Skia Gaussian blur RenderEffect using the preserved max sigma.
+    remember(blurLayer, maxBlurRadiusPx) {
+        val sigmaPx = maxBlurRadiusPx.coerceAtLeast(0.5f)
+        blurLayer.renderEffect = RenderEffect.createBlurEffect(
+            sigmaPx,
+            sigmaPx,
+            Shader.TileMode.CLAMP
+        ).asComposeRenderEffect()
         true
     }
 
-    val globalPaint = remember { Paint() }
-    val levelPaint = remember { Paint() }
+    val layerPaint = remember { Paint() }
 
     Box(
         modifier = modifier
@@ -242,24 +197,24 @@ fun TopProgressiveBlurContainer(
                 val clampedTotalHeightPx = totalHeightPx.coerceAtMost(size.height)
                 val effectiveAnchorPx = anchorHeightPx.coerceAtMost(clampedTotalHeightPx)
                 val effectiveTransitionPx = (clampedTotalHeightPx - effectiveAnchorPx).coerceAtLeast(0f)
-                // Pad recording past Skia's full ~3.0x sigma Gaussian kernel support so the
-                // blur never clamps or creates a faint edge band near the end of the transition.
+
+                // Internal blur sampling region is padded past Skia's ~3.0x sigma Gaussian kernel
+                // support so real scrolling pixels are sampled cleanly beyond the visible boundary.
+                // Only the final composited output is clipped to clampedTotalHeightPx (anchor + 25dp).
                 val padPx = maxBlurRadiusPx * 3.0f
                 val stripHeightInt = ceil((clampedTotalHeightPx + padPx).coerceAtMost(size.height))
                     .toInt()
                     .coerceAtLeast(1)
+
                 val fullSize = IntSize(widthInt.coerceAtLeast(1), heightInt.coerceAtLeast(1))
                 val stripSize = IntSize(widthInt.coerceAtLeast(1), stripHeightInt)
                 val clipBounds = Rect(0f, 0f, size.width, clampedTotalHeightPx)
                 val maskSize = Size(size.width, clampedTotalHeightPx)
-                val levelMasks = List(TOP_BLUR_LEVEL_FRACTIONS.size) { index ->
-                    buildTopLevelAlphaMask(
-                        levelIndex = index,
-                        anchorHeightPx = effectiveAnchorPx,
-                        transitionHeightPx = effectiveTransitionPx,
-                        totalHeightPx = clampedTotalHeightPx
-                    )
-                }
+                val alphaMask = buildTopContinuousAlphaMask(
+                    anchorHeightPx = effectiveAnchorPx,
+                    transitionHeightPx = effectiveTransitionPx,
+                    totalHeightPx = clampedTotalHeightPx
+                )
 
                 onDrawWithContent {
                     val resolvedAlpha = alphaProvider?.invoke()?.coerceIn(0f, 1f) ?: 1f
@@ -269,52 +224,34 @@ fun TopProgressiveBlurContainer(
                         return@onDrawWithContent
                     }
 
-                    // 1. Record the live scrolling frame once via CacheDrawScope.record
-                    //    (whose ContentDrawScope receiver records directly into sourceLayer
-                    //    and also updates HazeState for the glass header).
+                    // 1. Capture the live scrolling content once (also updates HazeState for the header).
                     sourceLayer.record(size = fullSize) {
                         this@onDrawWithContent.drawContent()
                     }
 
-                    // 2. Render the crisp scrolling content directly to the screen.
+                    // 2. Render the crisp scrolling source directly to screen.
                     drawLayer(sourceLayer)
 
-                    // 3. Record a padded top strip into each hardware Gaussian blur level so Skia
-                    //    samples real scrolling pixels immediately below the transition boundary.
-                    for (i in blurLayers.indices) {
-                        blurLayers[i].record(size = stripSize) {
-                            drawRect(color = backgroundColor)
-                            drawLayer(sourceLayer)
-                        }
+                    // 3. Record a padded strip into the single native Skia blur GraphicsLayer so
+                    //    Gaussian filtering never runs out of real neighbouring pixels at 25dp.
+                    blurLayer.record(size = stripSize) {
+                        drawRect(color = backgroundColor)
+                        drawLayer(sourceLayer)
                     }
 
-                    // 4. Composite the overlapping blurred levels back-to-front using C2 DstIn masks,
-                    //    clipped strictly to [0, clampedTotalHeightPx].
-                    val useGlobalSaveLayer = resolvedAlpha < 0.999f
-
-                    if (useGlobalSaveLayer) {
-                        globalPaint.alpha = resolvedAlpha
-                        drawContext.canvas.saveLayer(clipBounds, globalPaint)
-                    } else {
-                        drawContext.canvas.save()
-                    }
-
+                    // 4. Composite the blurred layer over the sharp source through one continuous
+                    //    vertical DstIn mask, clipped strictly to [0, anchorHeight + 25dp].
+                    layerPaint.alpha = resolvedAlpha
+                    drawContext.canvas.saveLayer(clipBounds, layerPaint)
                     try {
                         drawContext.canvas.clipRect(clipBounds)
-                        for (i in blurLayers.indices) {
-                            drawContext.canvas.saveLayer(clipBounds, levelPaint)
-                            try {
-                                drawLayer(blurLayers[i])
-                                drawRect(
-                                    brush = levelMasks[i],
-                                    topLeft = Offset.Zero,
-                                    size = maskSize,
-                                    blendMode = BlendMode.DstIn
-                                )
-                            } finally {
-                                drawContext.canvas.restore()
-                            }
-                        }
+                        drawLayer(blurLayer)
+                        drawRect(
+                            brush = alphaMask,
+                            topLeft = Offset.Zero,
+                            size = maskSize,
+                            blendMode = BlendMode.DstIn
+                        )
                     } finally {
                         drawContext.canvas.restore()
                     }

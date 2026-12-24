@@ -51,7 +51,7 @@ fun FiveLightEdgeVignette(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val calculatedTopHeight = topHeight ?: 30.dp
+    val calculatedTopHeight = topHeight ?: 25.dp
     val calculatedBottomHeight = bottomHeight ?: 100.dp
 
     // Subtle edge opacity tuned for dark and light modes
