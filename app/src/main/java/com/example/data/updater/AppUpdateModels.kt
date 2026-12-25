@@ -42,6 +42,7 @@ sealed interface UpdateState {
     data class Error(
         val message: String,
         val isNetworkError: Boolean = false,
-        val canRetry: Boolean = true
+        val canRetry: Boolean = true,
+        val failedReleaseInfo: ReleaseInfo? = null
     ) : UpdateState
 }

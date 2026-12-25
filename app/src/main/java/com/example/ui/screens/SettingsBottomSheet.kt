@@ -18,6 +18,7 @@ import com.example.ui.theme.semanticBackground
 import com.example.ui.theme.semanticWarning
 
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -183,6 +184,7 @@ fun SettingsBottomSheet(
     onOpenLoginSheet: () -> Unit = {},
     onSignOut: () -> Unit = {},
     isUpdateAvailable: Boolean = false,
+    onOpenUpdatePopup: () -> Unit = {},
     initialSubScreen: PreferencesSubScreen = PreferencesSubScreen.MAIN,
     onDismiss: () -> Unit,
     onSettingsChanged: () -> Unit = {}
@@ -190,6 +192,7 @@ fun SettingsBottomSheet(
     var activeSubScreen by remember(initialSubScreen) { mutableStateOf(initialSubScreen) }
     val context = LocalContext.current
     val updateManager = remember(context) { com.example.data.updater.AppUpdateManager.getInstance(context) }
+    val isSnoozedBadgeVisible by updateManager.updatePreferences.isSnoozedBadgeVisible.collectAsStateWithLifecycle()
     val tasbeehAudioPlayer = remember(context) { com.example.data.audio.TasbeehAudioPlayer.getInstance(context) }
 
     val haptic = LocalHapticFeedback.current
@@ -280,7 +283,7 @@ fun SettingsBottomSheet(
                             currentUser = currentUser,
                             onOpenLoginSheet = onOpenLoginSheet,
                             onSignOut = onSignOut,
-                            isUpdateAvailable = isUpdateAvailable,
+                            isUpdateAvailable = isUpdateAvailable || isSnoozedBadgeVisible,
                             onNavigateTo = { activeSubScreen = it },
                             onDismiss = onDismiss
                         )
@@ -869,7 +872,8 @@ fun SettingsBottomSheet(
                     PreferencesSubScreen.APP_UPDATES -> {
                         AppUpdatesSubScreen(
                             updateManager = updateManager,
-                            onBack = { activeSubScreen = PreferencesSubScreen.MAIN }
+                            onBack = { activeSubScreen = PreferencesSubScreen.MAIN },
+                            onOpenUpdatePopup = onOpenUpdatePopup
                         )
                     }
 
@@ -1236,6 +1240,7 @@ fun MainPreferencesView(
                         value = "v${com.example.BuildConfig.VERSION_NAME} (Build ${com.example.BuildConfig.VERSION_CODE})",
                         onClick = { onNavigateTo(PreferencesSubScreen.APP_UPDATES) },
                         hasBadge = isUpdateAvailable,
+                        badgeColor = if (isAppInDarkTheme()) Color(0xFFA29BB8) else Color(0xFF494556),
                         testTag = "pref_row_app_updates"
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1359,6 +1364,7 @@ fun GroupedMenuRow(
     value: String,
     onClick: () -> Unit,
     hasBadge: Boolean = false,
+    badgeColor: Color = Color.semanticError,
     testTag: String = ""
 ) {
     Row(
@@ -1384,7 +1390,7 @@ fun GroupedMenuRow(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(Color.semanticError)
+                            .background(badgeColor)
                             .testTag("menu_row_badge")
                     )
                 }

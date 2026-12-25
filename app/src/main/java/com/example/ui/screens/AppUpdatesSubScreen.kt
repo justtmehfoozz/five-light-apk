@@ -75,11 +75,13 @@ import java.util.Locale
 @Composable
 fun AppUpdatesSubScreen(
     updateManager: AppUpdateManager,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenUpdatePopup: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val updateState by updateManager.updateState.collectAsState()
+    val canInstallPackages by updateManager.canInstallPackagesState.collectAsState()
     var permissionDeniedNotice by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -110,33 +112,33 @@ fun AppUpdatesSubScreen(
             // Dynamic Status & Action Card
             UpdateStatusCard(
                 updateState = updateState,
+                canInstallPackages = canInstallPackages,
                 onCheckUpdates = {
                     permissionDeniedNotice = false
                     scope.launch { updateManager.checkForUpdates(force = true) }
                 },
                 onDownloadUpdate = { releaseInfo ->
                     permissionDeniedNotice = false
-                    scope.launch { updateManager.downloadUpdate(releaseInfo) }
+                    updateManager.startDownloadInBackground(releaseInfo)
                 },
                 onCancelDownload = {
                     updateManager.cancelDownload()
                 },
                 onInstallUpdate = { apkPath ->
-                    if (!updateManager.canInstallPackages()) {
-                        permissionDeniedNotice = true
+                    val launched = updateManager.requestInstallWithPermissionCheck(apkPath)
+                    permissionDeniedNotice = !launched && !updateManager.canInstallPackages()
+                },
+                onGrantPermission = {
+                    val readyPath = (updateState as? UpdateState.ReadyToInstall)?.apkFilePath
+                    if (!readyPath.isNullOrBlank()) {
+                        updateManager.requestInstallWithPermissionCheck(readyPath)
+                    } else {
                         try {
                             context.startActivity(updateManager.getInstallPermissionIntent())
                         } catch (_: Exception) {}
-                    } else {
-                        permissionDeniedNotice = false
-                        updateManager.installUpdate(apkPath)
                     }
                 },
-                onGrantPermission = {
-                    try {
-                        context.startActivity(updateManager.getInstallPermissionIntent())
-                    } catch (_: Exception) {}
-                },
+                onOpenUpdatePopup = onOpenUpdatePopup,
                 permissionDeniedNotice = permissionDeniedNotice,
                 onReset = {
                     updateManager.resetState()
@@ -225,11 +227,13 @@ private fun CurrentVersionCard(
 @Composable
 private fun UpdateStatusCard(
     updateState: UpdateState,
+    canInstallPackages: Boolean,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (ReleaseInfo) -> Unit,
     onCancelDownload: () -> Unit,
     onInstallUpdate: (String) -> Unit,
     onGrantPermission: () -> Unit,
+    onOpenUpdatePopup: (() -> Unit)?,
     permissionDeniedNotice: Boolean,
     onReset: () -> Unit
 ) {
@@ -462,6 +466,22 @@ private fun UpdateStatusCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
+                    if (onOpenUpdatePopup != null) {
+                        OutlinedButton(
+                            onClick = onOpenUpdatePopup,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("open_update_popup_btn"),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color.semanticBorder)
+                        ) {
+                            Text(
+                                text = "View What's New",
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
 
                 is UpdateState.Downloading -> {
@@ -615,7 +635,11 @@ private fun UpdateStatusCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.updater_install),
+                            text = if (canInstallPackages) {
+                                stringResource(R.string.updater_install)
+                            } else {
+                                "Allow Install →"
+                            },
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -658,7 +682,14 @@ private fun UpdateStatusCard(
 
                     if (updateState.canRetry) {
                         Button(
-                            onClick = onCheckUpdates,
+                            onClick = {
+                                val failedRelease = updateState.failedReleaseInfo
+                                if (failedRelease != null) {
+                                    onDownloadUpdate(failedRelease)
+                                } else {
+                                    onCheckUpdates()
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("retry_update_btn"),
@@ -667,7 +698,10 @@ private fun UpdateStatusCard(
                                 containerColor = MaterialTheme.colorScheme.primary
                             )
                         ) {
-                            Text("Retry", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (updateState.failedReleaseInfo != null) "Retry Download" else "Retry",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

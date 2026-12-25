@@ -251,6 +251,16 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 val hasSeenFiveLightPrelude by viewModel.hasSeenFiveLightPrelude.collectAsStateWithLifecycle()
                 val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
                 val isAppUpdateAvailable by viewModel.isAppUpdateAvailable.collectAsStateWithLifecycle()
+                val updateState by viewModel.appUpdateManager.updateState.collectAsStateWithLifecycle()
+                val showUpdatePopup by viewModel.appUpdateManager.showUpdatePopup.collectAsStateWithLifecycle()
+                val canInstallPackages by viewModel.appUpdateManager.canInstallPackagesState.collectAsStateWithLifecycle()
+                val isPlayingAudioGlobal by viewModel.isPlayingAudio.collectAsStateWithLifecycle()
+                val guestPermsPrefs = remember(activityContext) {
+                    activityContext.getSharedPreferences("fivelight_guest_perms", Context.MODE_PRIVATE)
+                }
+                var isGuestPermissionDone by remember(currentUser) {
+                    mutableStateOf(currentUser != null || guestPermsPrefs.getBoolean("guest_perms_completed", false))
+                }
                 val setupCompletedEvent by viewModel.setupCompletedEvent.collectAsStateWithLifecycle()
                 val isSetupRequired = remember(currentUser, setupCompletedEvent) {
                     val uid = currentUser?.uid.orEmpty().ifBlank { "anonymous_user" }
@@ -381,9 +391,72 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
+                    LaunchedEffect(isSplashFinished, hasSeenFiveLightPrelude, hasSeenAccountPrompt, isSetupRequired) {
+                        if (isSplashFinished && hasSeenFiveLightPrelude && hasSeenAccountPrompt && !isSetupRequired) {
+                            viewModel.appUpdateManager.checkForUpdatesIfDue()
+                        }
+                    }
+
+                    var autoShownUpdateVersionThisSession by remember { mutableStateOf<String?>(null) }
+
+                    LaunchedEffect(
+                        isSplashFinished,
+                        hasSeenFiveLightPrelude,
+                        hasSeenAccountPrompt,
+                        isSetupRequired,
+                        authRouteState,
+                        showLoginBottomSheet,
+                        isGuestPermissionDone,
+                        pagerState.currentPage,
+                        isAdhkarReaderActive,
+                        isQuranReadingModeActive,
+                        isPlayingAudioGlobal,
+                        showExpandedPlayerSheet,
+                        showPrayerJourneyOverlay,
+                        showSettingsSheet,
+                        showSearchOverlay,
+                        activeDailyPopup,
+                        showPrayerMode.value,
+                        exploreSubRoute,
+                        updateState
+                    ) {
+                        val canAutoShowPopup =
+                            isSplashFinished &&
+                            hasSeenFiveLightPrelude &&
+                            hasSeenAccountPrompt &&
+                            !isSetupRequired &&
+                            authRouteState == "NONE" &&
+                            !showLoginBottomSheet &&
+                            isGuestPermissionDone &&
+                            pagerState.currentPage == 0 &&
+                            !isAdhkarReaderActive &&
+                            !isQuranReadingModeActive &&
+                            !isPlayingAudioGlobal &&
+                            !showExpandedPlayerSheet &&
+                            !showPrayerJourneyOverlay &&
+                            !showSettingsSheet &&
+                            !showSearchOverlay &&
+                            activeDailyPopup == null &&
+                            showPrayerMode.value == null &&
+                            exploreSubRoute == "main" &&
+                            !showUpdatePopup
+
+                        val available = updateState as? com.example.data.updater.UpdateState.UpdateAvailable
+                        if (canAutoShowPopup && available != null && autoShownUpdateVersionThisSession != available.releaseInfo.versionName) {
+                            kotlinx.coroutines.delay(900L)
+                            if (viewModel.appUpdateManager.updatePreferences.shouldShowPopupFor(available.releaseInfo.versionName)) {
+                                autoShownUpdateVersionThisSession = available.releaseInfo.versionName
+                                viewModel.appUpdateManager.openUpdatePopup()
+                            }
+                        }
+                    }
+
                     if (hasSeenAccountPrompt && !isSetupRequired) {
                         if (currentUser == null) {
-                            GuestPermissionOrchestrator(viewModel = viewModel)
+                            GuestPermissionOrchestrator(
+                                viewModel = viewModel,
+                                onCompletionChange = { done -> isGuestPermissionDone = done }
+                            )
                         }
                         val appContentAlpha = if (isSplashFinished) 1f else splashExitProgress
                         val appContentScale = if (isSplashFinished) 1f else (0.98f + 0.02f * splashExitProgress)
@@ -1166,6 +1239,10 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             },
                             onSignOut = { viewModel.signOut() },
                             isUpdateAvailable = isAppUpdateAvailable,
+                            onOpenUpdatePopup = {
+                                showSettingsSheet = false
+                                viewModel.appUpdateManager.openUpdatePopup()
+                            },
                             initialSubScreen = initialSettingsSubScreen,
                             onDismiss = {
                                 showSettingsSheet = false
@@ -1326,6 +1403,40 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         )
                     }
 
+                    if (showUpdatePopup) {
+                        com.example.ui.components.UpdateAvailableModal(
+                            updateState = updateState,
+                            currentVersionName = viewModel.appUpdateManager.currentVersionName,
+                            currentVersionCode = viewModel.appUpdateManager.currentVersionCode,
+                            canInstallPackages = canInstallPackages,
+                            hazeState = hazeState,
+                            onUpdateNow = { release ->
+                                viewModel.appUpdateManager.startDownloadInBackground(release)
+                            },
+                            onHide = {
+                                viewModel.appUpdateManager.hideUpdatePopup()
+                            },
+                            onRemindMeLater = { release ->
+                                viewModel.appUpdateManager.remindMeLater(release)
+                            },
+                            onInstall = { apkPath ->
+                                viewModel.appUpdateManager.requestInstallWithPermissionCheck(apkPath)
+                            },
+                            onRetryDownload = { release ->
+                                if (release != null) {
+                                    viewModel.appUpdateManager.startDownloadInBackground(release)
+                                } else {
+                                    coroutineScope.launch {
+                                        viewModel.appUpdateManager.checkForUpdates(force = true)
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(30f)
+                        )
+                    }
+
                     if (!isSplashFinished) {
                         SplashScreen(
                             isAppReady = isAppReady,
@@ -1355,10 +1466,15 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
 @Composable
 private fun GuestPermissionOrchestrator(
     viewModel: AppViewModel,
-    context: Context = LocalContext.current
+    context: Context = LocalContext.current,
+    onCompletionChange: (Boolean) -> Unit = {}
 ) {
     val prefs = remember(context) { context.getSharedPreferences("fivelight_guest_perms", Context.MODE_PRIVATE) }
     var hasCompletedGuestFlow by remember { mutableStateOf(prefs.getBoolean("guest_perms_completed", false)) }
+
+    LaunchedEffect(hasCompletedGuestFlow) {
+        onCompletionChange(hasCompletedGuestFlow)
+    }
 
     if (hasCompletedGuestFlow) {
         return

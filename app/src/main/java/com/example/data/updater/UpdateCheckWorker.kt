@@ -109,6 +109,10 @@ class UpdateCheckWorker(
 
         try {
             val updateManager = AppUpdateManager.getInstance(applicationContext)
+            if (!force && !updateManager.updatePreferences.shouldAutoCheck()) {
+                Log.d(TAG, "Skipping background update check; checked within last 24 hours.")
+                return@withContext Result.success()
+            }
             val state = updateManager.checkForUpdates(force = force)
 
             when (state) {

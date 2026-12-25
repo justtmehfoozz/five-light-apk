@@ -10,10 +10,14 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,13 +46,111 @@ class AppUpdateManager(private val context: Context) {
             .build()
     }
 
+    private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    private val _showUpdatePopup = MutableStateFlow(false)
+    val showUpdatePopup: StateFlow<Boolean> = _showUpdatePopup.asStateFlow()
+
+    private val _canInstallPackagesState = MutableStateFlow(false)
+    val canInstallPackagesState: StateFlow<Boolean> = _canInstallPackagesState.asStateFlow()
+
+    @Volatile
+    private var pendingAutoInstallApkPath: String? = null
 
     private var activeDownloadCall: okhttp3.Call? = null
 
     val currentVersionName: String = BuildConfig.VERSION_NAME
     val currentVersionCode: Long = getInstalledVersionCode()
+
+    init {
+        updatePreferences.clearIfInstalledUpToDate(currentVersionCode)
+        _canInstallPackagesState.value = canInstallPackages()
+    }
+
+    fun openUpdatePopup() {
+        _canInstallPackagesState.value = canInstallPackages()
+        _showUpdatePopup.value = true
+    }
+
+    fun hideUpdatePopup() {
+        _showUpdatePopup.value = false
+    }
+
+    fun remindMeLater(releaseInfo: ReleaseInfo) {
+        updatePreferences.recordDismissal(releaseInfo.versionName)
+        _showUpdatePopup.value = false
+    }
+
+    /**
+     * Refreshes unknown-sources permission state and automatically resumes launching the
+     * package installer when the user returns to FiveLight after enabling the permission.
+     */
+    fun onAppResumed() {
+        val granted = canInstallPackages()
+        _canInstallPackagesState.value = granted
+        val pendingPath = pendingAutoInstallApkPath
+        if (granted && !pendingPath.isNullOrBlank()) {
+            pendingAutoInstallApkPath = null
+            installUpdate(pendingPath)
+        }
+    }
+
+    /**
+     * Checks permission before launching the Android package installer.
+     * If permission is off, opens system settings and remembers the APK to auto-launch on return.
+     */
+    fun requestInstallWithPermissionCheck(apkPath: String): Boolean {
+        val granted = canInstallPackages()
+        _canInstallPackagesState.value = granted
+        return if (!granted) {
+            pendingAutoInstallApkPath = apkPath
+            try {
+                appContext.startActivity(getInstallPermissionIntent())
+            } catch (_: Exception) {}
+            false
+        } else {
+            pendingAutoInstallApkPath = null
+            installUpdate(apkPath)
+        }
+    }
+
+    /**
+     * Starts an APK download on the application-scoped coroutine so hiding or closing
+     * the popup or Preferences screen never cancels the active download.
+     */
+    fun startDownloadInBackground(releaseInfo: ReleaseInfo) {
+        if (_updateState.value is UpdateState.Downloading && downloadJob?.isActive == true) {
+            return
+        }
+        downloadJob = managerScope.launch {
+            downloadUpdate(releaseInfo)
+        }
+    }
+
+    /**
+     * Performs a silent GitHub Releases check on app launch at most once every 24 hours.
+     * Never surfaces an error state, toast, or popup if offline or timed out.
+     */
+    suspend fun checkForUpdatesIfDue() = withContext(Dispatchers.IO) {
+        if (!updatePreferences.shouldAutoCheck()) {
+            return@withContext
+        }
+        val current = _updateState.value
+        if (current is UpdateState.Checking || current is UpdateState.Downloading || current is UpdateState.ReadyToInstall) {
+            return@withContext
+        }
+        val result = checkForUpdates(force = false, silentOnError = true)
+        if (result is UpdateState.Error) {
+            // Keep completely silent during auto-check
+            if (_updateState.value is UpdateState.Error) {
+                _updateState.value = UpdateState.Idle
+            }
+        }
+    }
 
     private fun getInstalledVersionCode(): Long {
         return try {
@@ -241,11 +343,12 @@ class AppUpdateManager(private val context: Context) {
      * Checks the official FiveLight GitHub repository for the latest release.
      * Prevents concurrent or duplicate requests and respects rate-limit cooldowns.
      */
-    suspend fun checkForUpdates(force: Boolean = false): UpdateState = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdates(force: Boolean = false, silentOnError: Boolean = false): UpdateState = withContext(Dispatchers.IO) {
         val currentState = _updateState.value
         if (!force && (currentState is UpdateState.Checking || currentState is UpdateState.Downloading)) {
             return@withContext currentState
         }
+        updatePreferences.markAutoCheckAttempted()
 
         val nowEpochSeconds = System.currentTimeMillis() / 1000
         if (!force && rateLimitResetEpochSeconds > nowEpochSeconds) {
@@ -272,11 +375,15 @@ class AppUpdateManager(private val context: Context) {
             val minutesRemaining = (secondsRemaining + 59) / 60
             val rateLimitMsg = "GitHub API hourly request limit reached. Please try again in $minutesRemaining ${if (minutesRemaining == 1L) "minute" else "minutes"}."
             val state = UpdateState.Error(message = rateLimitMsg, isNetworkError = true, canRetry = true)
-            _updateState.value = state
+            if (!silentOnError) {
+                _updateState.value = state
+            }
             return@withContext state
         }
 
-        _updateState.value = UpdateState.Checking
+        if (!silentOnError) {
+            _updateState.value = UpdateState.Checking
+        }
 
         val request = Request.Builder()
             .url(GITHUB_API_URL)
@@ -415,7 +522,9 @@ class AppUpdateManager(private val context: Context) {
             }
         }
 
-        _updateState.value = finalState
+        if (!(silentOnError && finalState is UpdateState.Error)) {
+            _updateState.value = finalState
+        }
 
         // Update persistent state and notify if new update
         if (finalState is UpdateState.UpdateAvailable) {
@@ -578,7 +687,12 @@ class AppUpdateManager(private val context: Context) {
                     in 500..599 -> "GitHub servers are temporarily unavailable. Please try again later."
                     else -> "Download failed (HTTP ${response.code})."
                 }
-                val errorState = UpdateState.Error(errMsg, isNetworkError = true, canRetry = true)
+                val errorState = UpdateState.Error(
+                    message = errMsg,
+                    isNetworkError = true,
+                    canRetry = true,
+                    failedReleaseInfo = releaseInfo
+                )
                 _updateState.value = errorState
                 return@withContext errorState
             }
@@ -586,7 +700,12 @@ class AppUpdateManager(private val context: Context) {
             val body = response.body
             if (body == null) {
                 targetApk.delete()
-                val errorState = UpdateState.Error("Download response was empty", isNetworkError = true)
+                val errorState = UpdateState.Error(
+                    message = "Download response was empty",
+                    isNetworkError = true,
+                    canRetry = true,
+                    failedReleaseInfo = releaseInfo
+                )
                 _updateState.value = errorState
                 return@withContext errorState
             }
@@ -640,7 +759,8 @@ class AppUpdateManager(private val context: Context) {
                 targetApk.delete()
                 val errorState = UpdateState.Error(
                     message = validationResult.exceptionOrNull()?.message ?: "Downloaded APK is invalid",
-                    canRetry = true
+                    canRetry = true,
+                    failedReleaseInfo = releaseInfo
                 )
                 _updateState.value = errorState
                 errorState
@@ -650,7 +770,9 @@ class AppUpdateManager(private val context: Context) {
             if (e is CancellationException) throw e
             val errorState = UpdateState.Error(
                 message = "Download interrupted: ${e.localizedMessage ?: "Network error"}",
-                isNetworkError = true
+                isNetworkError = true,
+                canRetry = true,
+                failedReleaseInfo = releaseInfo
             )
             _updateState.value = errorState
             errorState
@@ -660,6 +782,9 @@ class AppUpdateManager(private val context: Context) {
     }
 
     fun cancelDownload() {
+        pendingAutoInstallApkPath = null
+        downloadJob?.cancel()
+        downloadJob = null
         activeDownloadCall?.cancel()
         activeDownloadCall = null
         _updateState.value = UpdateState.Idle

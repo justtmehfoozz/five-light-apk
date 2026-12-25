@@ -927,6 +927,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         refreshPrayerTimes()
         repository.ensureAdhkarFajrReset()
         islamicDateRepository.onAppResume()
+        appUpdateManager.onAppResumed()
         com.example.data.updater.UpdateCheckWorker.enqueueOneTime(getApplication(), force = false)
     }
 
