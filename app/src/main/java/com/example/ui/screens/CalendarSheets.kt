@@ -364,7 +364,7 @@ internal fun CalendarDayDetailSheet(
                         text = relativeLabel,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.semanticPrimaryAccent,
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -407,7 +407,7 @@ internal fun CalendarDayDetailSheet(
                     text = if (events.size == 1) "Islamic Observance" else "Islamic Observances",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.semanticPrimaryAccent
+                    color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                 )
                 events.forEach { event ->
                     Surface(
@@ -437,7 +437,7 @@ internal fun CalendarDayDetailSheet(
                                 ArabicText(
                                     text = event.arabicTitle,
                                     fontSize = 16.sp,
-                                    color = Color.semanticPrimaryAccent
+                                    color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                 )
                             }
                             Text(

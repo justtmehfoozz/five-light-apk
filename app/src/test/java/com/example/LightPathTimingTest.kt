@@ -201,7 +201,7 @@ class LightPathTimingTest {
         )
 
         val dhuhr = nodes.first { it.id == "dhuhr" }
-        assertEquals("Jumma", dhuhr.title)
+        assertEquals("Jumu'ah", dhuhr.title)
         assertEquals("الجمعة", dhuhr.arabicTitle)
 
         val byId = nodes.associateBy { it.id }

@@ -70,7 +70,7 @@ fun QuranLensSheet(
                     Icon(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "Quran Lens",
@@ -99,7 +99,7 @@ fun QuranLensSheet(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    CircularProgressIndicator(color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary)
                 }
             } else {
                 // Word / Phrase Display Card
@@ -119,7 +119,7 @@ fun QuranLensSheet(
                             text = lensInfo.arabicWordOrPhrase,
                             fontFamily = AmiriFont,
                             fontSize = 32.sp,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center
                         )
 
@@ -244,7 +244,7 @@ fun OccurrenceCard(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -258,12 +258,12 @@ fun OccurrenceCard(
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(12.dp)
                     )
                 }

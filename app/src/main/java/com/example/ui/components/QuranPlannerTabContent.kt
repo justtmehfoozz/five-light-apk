@@ -70,7 +70,7 @@ fun QuranPlannerTabContent(
                         fontFamily = SpaceGrotesk,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }

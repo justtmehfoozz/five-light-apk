@@ -742,7 +742,7 @@ fun FeaturedRotatingCard(
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.semanticPrimaryAccent
+                                color = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                             )
                         }
                     }
@@ -806,8 +806,8 @@ fun FeaturedRotatingCard(
                                         .size(if (isSelected) 6.dp else 4.5.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isSelected) Color.semanticPrimaryAccent
-                                            else Color.semanticBorder
+                                            if (isSelected) (if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent)
+                                            else (if (isDark) Color(0xFFB0B0AA).copy(alpha = 0.35f) else Color.semanticBorder)
                                         )
                                 )
                             }
@@ -825,13 +825,13 @@ fun FeaturedRotatingCard(
                             fontFamily = SpaceGrotesk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.semanticPrimaryAccent
+                            color = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                         )
 
                         Icon(
                             imageVector = Icons.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = Color.semanticPrimaryAccent,
+                            tint = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -939,7 +939,7 @@ fun CategoryGridCard(
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    tint = Color.semanticPrimaryAccent,
+                    tint = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1076,7 +1076,7 @@ fun CategoryWideCard(
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = Color.semanticPrimaryAccent,
+                tint = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                 modifier = Modifier.size(18.dp)
             )
         }

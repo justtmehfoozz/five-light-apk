@@ -532,7 +532,7 @@ private fun EmotionDuaDetailView(
                     Icon(
                         imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = "Bookmark",
-                        tint = if (isBookmarked) Color.semanticPrimaryAccent else textSecondary
+                        tint = if (isBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else textSecondary
                     )
                 }
             } else {
@@ -628,7 +628,7 @@ private fun VerifiedDuaCard(
                         fontFamily = SpaceGrotesk,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = accentColor,
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -664,7 +664,7 @@ private fun VerifiedDuaCard(
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -673,7 +673,7 @@ private fun VerifiedDuaCard(
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = accentColor
+                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor
                         )
                     }
                 }
@@ -772,7 +772,7 @@ private fun VerifiedDuaCard(
                         Icon(
                             imageVector = Icons.Outlined.Info,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                             modifier = Modifier
                                 .size(18.dp)
                                 .padding(top = 2.dp)
@@ -1016,7 +1016,7 @@ private fun NoVerifiedDuaFallback(
             Icon(
                 imageVector = Icons.Outlined.AutoAwesome,
                 contentDescription = null,
-                tint = Color.semanticPrimaryAccent,
+                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                 modifier = Modifier.size(36.dp)
             )
 

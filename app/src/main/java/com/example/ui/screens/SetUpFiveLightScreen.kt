@@ -853,7 +853,7 @@ private fun WelcomeStep(
                         Icon(
                             imageVector = if (currentUser != null) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
                             contentDescription = null,
-                            tint = Color.semanticPrimaryAccent,
+                            tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -1249,7 +1249,7 @@ private fun WelcomeBackRestoreStep(
                             Icon(
                                 imageVector = Icons.Outlined.AccountCircle,
                                 contentDescription = null,
-                                tint = Color.semanticPrimaryAccent,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -1320,7 +1320,7 @@ private fun WelcomeBackRestoreStep(
                             Icon(
                                 imageVector = Icons.Outlined.Restore,
                                 contentDescription = null,
-                                tint = Color.semanticPrimaryAccent,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1366,7 +1366,7 @@ private fun WelcomeBackRestoreStep(
                             Icon(
                                 imageVector = Icons.Outlined.CloudDone,
                                 contentDescription = null,
-                                tint = Color.semanticPrimaryAccent,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -1464,7 +1464,7 @@ private fun WelcomeBackRestoreStep(
                 ) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = Color.semanticPrimaryAccent,
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         strokeWidth = 2.5.dp
                     )
                 }
@@ -1534,7 +1534,7 @@ private fun RestoreProgressItem(
         } else if (isInProgress) {
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
-                color = Color.semanticPrimaryAccent,
+                color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                 strokeWidth = 2.dp
             )
         } else {
@@ -1804,7 +1804,7 @@ private fun WhereAreYouStep(
                                 Icon(
                                     imageVector = Icons.Outlined.MyLocation,
                                     contentDescription = null,
-                                    tint = Color.semanticPrimaryAccent,
+                                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -1849,7 +1849,7 @@ private fun WhereAreYouStep(
                         text = "Change city manually",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.semanticPrimaryAccent
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                     )
                 }
             } else {
@@ -2296,7 +2296,7 @@ private fun StayOnTimeStep(
                         Icon(
                             imageVector = if (hasNotificationPermission) Icons.Outlined.NotificationsActive else Icons.Outlined.Notifications,
                             contentDescription = null,
-                            tint = if (hasNotificationPermission) Color.semanticSuccess else Color.semanticPrimaryAccent,
+                            tint = if (hasNotificationPermission) Color.semanticSuccess else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -2550,7 +2550,7 @@ private fun KeepReliableStep(
                         Icon(
                             imageVector = if (currentExempt) Icons.Outlined.CheckCircle else Icons.Outlined.BatteryAlert,
                             contentDescription = null,
-                            tint = if (currentExempt) Color.semanticSuccess else Color.semanticPrimaryAccent,
+                            tint = if (currentExempt) Color.semanticSuccess else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -2901,7 +2901,7 @@ private fun AutomaticBackupStep(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.semanticPrimaryAccent
+                                    color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                 )
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

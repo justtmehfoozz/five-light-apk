@@ -499,7 +499,7 @@ fun HomeHeaderDateSection(
                         fontWeight = FontWeight.Normal,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("after_maghrib_indicator")
@@ -3559,7 +3559,7 @@ fun NaflEvidenceModalBottomSheet(
                         text = naflType.arabicName,
                         fontFamily = AmiriFont,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -3600,7 +3600,7 @@ fun NaflEvidenceModalBottomSheet(
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 1.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
 
                     Text(
@@ -3641,7 +3641,7 @@ fun NaflEvidenceModalBottomSheet(
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 1.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                         )
 
                         Text(

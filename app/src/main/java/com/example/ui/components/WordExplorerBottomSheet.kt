@@ -192,7 +192,7 @@ fun WordExplorerBottomSheet(
                                 fontFamily = SpaceGrotesk,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color.semanticPrimaryAccent,
+                                color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -325,7 +325,7 @@ fun WordExplorerBottomSheet(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 1.sp,
-                                        color = if (isSelected) Color.semanticPrimaryAccent else Color.semanticMutedText,
+                                        color = if (isSelected) (if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else Color.semanticMutedText,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -365,7 +365,7 @@ fun WordExplorerBottomSheet(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 1.sp,
-                                        color = if (isSelected) Color.semanticPrimaryAccent else Color.semanticMutedText,
+                                        color = if (isSelected) (if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else Color.semanticMutedText,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -492,7 +492,7 @@ private fun WordOccurrenceEditorialItem(
         QuranData.getWordsForVerse(context, occurrence.surahNumber, occurrence.verseNumber)
     }
 
-    val primaryAccent = Color.semanticPrimaryAccent
+    val primaryAccent = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
 
     val annotatedArabic = remember(occurrence.textArabic, verseWords, currentWord, selectedTab, primaryAccent) {
         buildAnnotatedArabicVerse(
@@ -534,7 +534,7 @@ private fun WordOccurrenceEditorialItem(
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.semanticPrimaryAccent
+                        color = primaryAccent
                     )
                 }
             }
@@ -548,12 +548,12 @@ private fun WordOccurrenceEditorialItem(
                     fontFamily = SpaceGrotesk,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.semanticPrimaryAccent
+                    color = primaryAccent
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = Color.semanticPrimaryAccent,
+                    tint = primaryAccent,
                     modifier = Modifier.size(13.dp)
                 )
             }

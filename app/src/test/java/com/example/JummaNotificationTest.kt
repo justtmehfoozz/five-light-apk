@@ -38,8 +38,8 @@ class JummaNotificationTest {
         val expectedId = SmartPrayerNotificationManager.getNotificationId(PrayerName.DHUHR, fridayDate)
         val notification = shadowOf(nm).getNotification(expectedId)
         assertNotNull("Expected Friday notification to be posted", notification)
-        assertEquals("Jumma Prayer", notification.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Jummah prayer time has entered", notification.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals("Jumu'ah Prayer", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Jumu'ah prayer time has entered", notification.extras.getString(Notification.EXTRA_TEXT))
     }
 
     @Test
@@ -67,9 +67,9 @@ class JummaNotificationTest {
     fun `notification title and body helpers only change Dhuhr on Friday`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        assertEquals("Jumma", PrayerDisplayUtils.getLocalizedPrayerName(context, PrayerName.DHUHR, isFriday = true))
-        assertEquals("Jumma Prayer", PrayerDisplayUtils.getPrayerNotificationTitle(context, PrayerName.DHUHR, isFriday = true))
-        assertEquals("Jummah prayer time has entered", PrayerDisplayUtils.getPrayerNotificationBody(context, PrayerName.DHUHR, isFriday = true))
+        assertEquals("Jumu'ah", PrayerDisplayUtils.getLocalizedPrayerName(context, PrayerName.DHUHR, isFriday = true))
+        assertEquals("Jumu'ah Prayer", PrayerDisplayUtils.getPrayerNotificationTitle(context, PrayerName.DHUHR, isFriday = true))
+        assertEquals("Jumu'ah prayer time has entered", PrayerDisplayUtils.getPrayerNotificationBody(context, PrayerName.DHUHR, isFriday = true))
 
         assertEquals("Dhuhr", PrayerDisplayUtils.getLocalizedPrayerName(context, PrayerName.DHUHR, isFriday = false))
         assertEquals("Dhuhr Prayer", PrayerDisplayUtils.getPrayerNotificationTitle(context, PrayerName.DHUHR, isFriday = false))

@@ -162,7 +162,7 @@ fun AmbientGlowHeroCard(
                             Icon(
                                 imageVector = Icons.Outlined.LocationOn,
                                 contentDescription = "Location",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -223,7 +223,7 @@ fun AmbientGlowHeroCard(
                         Text(
                             text = "$nextPrayerName at $nextPrayerTime",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }

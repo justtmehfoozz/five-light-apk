@@ -2,7 +2,10 @@ package com.example.data.audio
 
 import android.content.Context
 import com.example.data.util.NetworkUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -13,9 +16,19 @@ import java.util.Locale
 
 sealed class SurahDownloadStatus {
     object NotDownloaded : SurahDownloadStatus()
+    object Queued : SurahDownloadStatus()
     data class Downloading(val progress: Float, val downloadedVerses: Int, val totalVerses: Int) : SurahDownloadStatus()
+    data class Paused(val downloadedVerses: Int, val totalVerses: Int) : SurahDownloadStatus()
     data class Downloaded(val totalSizeBytes: Long) : SurahDownloadStatus()
     data class Error(val message: String) : SurahDownloadStatus()
+}
+
+enum class BulkDownloadPhase {
+    IDLE,
+    DOWNLOADING,
+    PAUSED,
+    FAILED,
+    ALL_DOWNLOADED
 }
 
 object QuranAudioRepository {
@@ -182,6 +195,11 @@ object QuranAudioRepository {
             }
             tempFile.delete()
             return@withContext null
+        } catch (e: CancellationException) {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+            throw e
         } catch (e: Exception) {
             if (tempFile.exists()) {
                 tempFile.delete()
@@ -209,11 +227,13 @@ object QuranAudioRepository {
         }
 
         for (v in 1..versesCount) {
+            currentCoroutineContext().ensureActive()
             if (isVerseAudioCached(context, surahNumber, v, reciterId)) {
                 continue
             }
 
             val file = getOrCacheVerseAudioFile(context, surahNumber, v, reciterId)
+            currentCoroutineContext().ensureActive()
             if (file == null || !file.exists() || file.length() == 0L) {
                 return@withContext false
             }

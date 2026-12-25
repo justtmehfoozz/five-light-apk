@@ -99,7 +99,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CloudDownload
+import com.example.data.audio.BulkDownloadPhase
 import com.example.data.audio.SurahDownloadStatus
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
@@ -133,6 +135,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -221,9 +224,12 @@ fun QuranScreen(
     audioProgressProvider: () -> Float = { 0f },
     surahPlaybackProgress: androidx.compose.runtime.State<Map<Int, Float>>,
     surahDownloadStates: Map<Int, SurahDownloadStatus> = emptyMap(),
+    completedTickSurahs: Set<Int> = emptySet(),
     onDownloadSurah: (Int) -> Unit = {},
     onDeleteDownloadedSurah: (Int) -> Unit = {},
     isBulkDownloadingQuran: Boolean = false,
+    bulkDownloadPhase: BulkDownloadPhase = if (isBulkDownloadingQuran) BulkDownloadPhase.DOWNLOADING else BulkDownloadPhase.IDLE,
+    bulkDownloadedCount: Int = 0,
     bulkDownloadProgress: Float = 0f,
     bulkDownloadStatusText: String = "",
     onDownloadAll114Surahs: () -> Unit = {},
@@ -1152,7 +1158,7 @@ fun QuranScreen(
                         unfocusedBorderColor = if (com.example.ui.theme.isAppInDarkTheme()) Color.semanticBorder else Color.semanticDockBorder,
                         focusedTextColor = Color.semanticPrimaryText,
                         unfocusedTextColor = Color.semanticPrimaryText,
-                        focusedLeadingIconColor = if (com.example.ui.theme.isAppInDarkTheme()) Color.semanticPrimaryAccent else Color.semanticDockBorder,
+                        focusedLeadingIconColor = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticDockBorder,
                         unfocusedLeadingIconColor = if (com.example.ui.theme.isAppInDarkTheme()) Color.semanticSecondaryText else Color.semanticDockBorder,
                         focusedPlaceholderColor = Color.semanticMutedText,
                         unfocusedPlaceholderColor = Color.semanticMutedText
@@ -1192,6 +1198,23 @@ fun QuranScreen(
                     ) {
                         if (searchQuery.isEmpty()) {
                             item(key = "bulk_audio_download_banner") {
+                                val isBannerDark = isAppInDarkTheme()
+                                val bannerAccent = if (isBannerDark) Color(0xFFA29BB8) else Color.semanticPrimaryAccent
+                                val totalSurahs = QuranData.SURAHS_DIRECTORY.size
+                                val effectivePhase = when {
+                                    isBulkDownloadingQuran -> BulkDownloadPhase.DOWNLOADING
+                                    else -> bulkDownloadPhase
+                                }
+                                val subtitleText = when (effectivePhase) {
+                                    BulkDownloadPhase.DOWNLOADING -> bulkDownloadStatusText.ifBlank { "Downloading $bulkDownloadedCount/$totalSurahs" }
+                                    BulkDownloadPhase.PAUSED -> bulkDownloadStatusText.ifBlank { "Paused · $bulkDownloadedCount/$totalSurahs downloaded" }
+                                    BulkDownloadPhase.FAILED -> bulkDownloadStatusText.ifBlank { "Download failed · $bulkDownloadedCount/$totalSurahs downloaded" }
+                                    BulkDownloadPhase.ALL_DOWNLOADED -> "All $totalSurahs Surahs downloaded"
+                                    BulkDownloadPhase.IDLE -> bulkDownloadStatusText.ifBlank {
+                                        if (bulkDownloadedCount > 0) "$bulkDownloadedCount/$totalSurahs Surahs downloaded"
+                                        else "Download all $totalSurahs Surahs for 100% offline playback"
+                                    }
+                                }
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1217,13 +1240,17 @@ fun QuranScreen(
                                                     modifier = Modifier
                                                         .size(36.dp)
                                                         .clip(CircleShape)
-                                                        .background(Color.semanticPrimaryAccent.copy(alpha = 0.12f)),
+                                                        .background(bannerAccent.copy(alpha = 0.14f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Outlined.CloudDownload,
+                                                        imageVector = if (effectivePhase == BulkDownloadPhase.ALL_DOWNLOADED) {
+                                                            Icons.Filled.CheckCircle
+                                                        } else {
+                                                            Icons.Outlined.CloudDownload
+                                                        },
                                                         contentDescription = null,
-                                                        tint = Color.semanticPrimaryAccent,
+                                                        tint = bannerAccent,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -1236,58 +1263,160 @@ fun QuranScreen(
                                                         color = textPrimary
                                                     )
                                                     Text(
-                                                        text = if (isBulkDownloadingQuran) bulkDownloadStatusText else "Download all 114 Surahs for 100% offline playback",
+                                                        text = subtitleText,
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        color = if (effectivePhase == BulkDownloadPhase.FAILED) {
+                                                            Color.semanticError
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
                                                     )
                                                 }
                                             }
 
-                                            if (isBulkDownloadingQuran) {
-                                                IconButton(onClick = onCancelBulkDownload) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Delete,
-                                                        contentDescription = "Cancel Download",
-                                                        tint = Color.semanticError
+                                            Spacer(modifier = Modifier.width(8.dp))
+
+                                            when (effectivePhase) {
+                                                BulkDownloadPhase.DOWNLOADING -> {
+                                                    Surface(
+                                                        onClick = onCancelBulkDownload,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = bannerAccent.copy(alpha = 0.14f),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("bulk_download_pause_button")
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Pause,
+                                                                contentDescription = "Pause Download",
+                                                                tint = bannerAccent,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "Pause",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = bannerAccent
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                BulkDownloadPhase.PAUSED -> {
+                                                    Surface(
+                                                        onClick = onDownloadAll114Surahs,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = bannerAccent.copy(alpha = 0.14f),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("bulk_download_resume_button")
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.PlayArrow,
+                                                                contentDescription = null,
+                                                                tint = bannerAccent,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "Resume",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = bannerAccent
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                BulkDownloadPhase.FAILED -> {
+                                                    Surface(
+                                                        onClick = onDownloadAll114Surahs,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = Color.semanticError.copy(alpha = 0.14f),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("bulk_download_retry_button")
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Refresh,
+                                                                contentDescription = null,
+                                                                tint = Color.semanticError,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "Retry",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color.semanticError
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                BulkDownloadPhase.ALL_DOWNLOADED -> {
+                                                    Text(
+                                                        text = "All downloaded",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = bannerAccent,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
                                                     )
                                                 }
-                                            } else {
-                                                Surface(
-                                                    onClick = onDownloadAll114Surahs,
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = Color.semanticPrimaryAccent.copy(alpha = 0.12f)
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                BulkDownloadPhase.IDLE -> {
+                                                    Surface(
+                                                        onClick = onDownloadAll114Surahs,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = bannerAccent.copy(alpha = 0.14f),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("bulk_download_all_button")
                                                     ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Download,
-                                                            contentDescription = null,
-                                                            tint = Color.semanticPrimaryAccent,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = "Download All",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.semanticPrimaryAccent
-                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Download,
+                                                                contentDescription = null,
+                                                                tint = bannerAccent,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "Download All",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (isBannerDark) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        if (isBulkDownloadingQuran) {
+                                        if (effectivePhase == BulkDownloadPhase.DOWNLOADING ||
+                                            effectivePhase == BulkDownloadPhase.PAUSED ||
+                                            (effectivePhase == BulkDownloadPhase.FAILED && bulkDownloadProgress > 0f)
+                                        ) {
                                             Spacer(modifier = Modifier.height(8.dp))
                                             androidx.compose.material3.LinearProgressIndicator(
-                                                progress = { bulkDownloadProgress },
+                                                progress = { bulkDownloadProgress.coerceIn(0f, 1f) },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(6.dp)
                                                     .clip(RoundedCornerShape(3.dp)),
-                                                color = Color.semanticPrimaryAccent,
+                                                color = if (effectivePhase == BulkDownloadPhase.FAILED) Color.semanticError else bannerAccent,
                                                 trackColor = Color.semanticBorder
                                             )
                                         }
@@ -1332,6 +1461,7 @@ fun QuranScreen(
                                 isCurrent = isCurrent,
                                 playbackProgress = progress,
                                 downloadStatus = dlStatus,
+                                showCompletionTick = surah.number in completedTickSurahs,
                                 onDownloadClick = onDownload,
                                 onClick = onSurahClick,
                                 onLongClick = onSurahLongClick
@@ -1613,6 +1743,7 @@ fun SurahListItem(
     isCurrent: Boolean = false,
     playbackProgress: Float = 0f,
     downloadStatus: SurahDownloadStatus? = null,
+    showCompletionTick: Boolean = false,
     onDownloadClick: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
@@ -1733,7 +1864,7 @@ fun SurahListItem(
                                     Text(
                                         text = "Current",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = goldAccent,
+                                        color = if (isDark) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1750,26 +1881,49 @@ fun SurahListItem(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    when (downloadStatus) {
-                        is SurahDownloadStatus.Downloaded -> {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Downloaded Offline",
-                                tint = goldAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                    val isActivelyDownloading = downloadStatus is SurahDownloadStatus.Downloading
+                    val showTick = !isActivelyDownloading && showCompletionTick
+                    val indicatorColor = if (isDark) Color(0xFFA29BB8) else goldAccent
+                    val isReducedMotion = rememberIsReducedMotion()
+                    val tickAlpha by animateFloatAsState(
+                        targetValue = if (showTick) 1f else 0f,
+                        animationSpec = if (isReducedMotion) {
+                            snap()
+                        } else {
+                            tween(durationMillis = if (showTick) 120 else 300)
+                        },
+                        label = "surah_download_tick_alpha"
+                    )
+
+                    // Fixed 22.dp slot (16.dp indicator + 6.dp gap) keeps Arabic text stationary.
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        when {
+                            isActivelyDownloading -> {
+                                val active = downloadStatus as SurahDownloadStatus.Downloading
+                                CircularProgressIndicator(
+                                    progress = { active.progress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.size(16.dp),
+                                    color = indicatorColor,
+                                    trackColor = indicatorColor.copy(alpha = 0.22f),
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            showTick || tickAlpha > 0.01f -> {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Download complete",
+                                    tint = indicatorColor,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .graphicsLayer { alpha = tickAlpha }
+                                )
+                            }
                         }
-                        is SurahDownloadStatus.Downloading -> {
-                            CircularProgressIndicator(
-                                progress = { downloadStatus.progress },
-                                modifier = Modifier.size(16.dp),
-                                color = goldAccent,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        else -> {}
                     }
 
                     Text(
@@ -1869,7 +2023,7 @@ fun SurahQuickActionSheet(
                 Icon(
                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = null,
-                    tint = if (isBookmarked) Color.semanticPrimaryAccent else Color.semanticPrimaryAccent,
+                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -1903,7 +2057,7 @@ fun SurahQuickActionSheet(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -1945,7 +2099,7 @@ fun SurahQuickActionSheet(
                         else -> Icons.Outlined.Download
                     },
                     contentDescription = null,
-                    tint = if (downloadStatus is SurahDownloadStatus.Downloaded) Color.semanticError else Color.semanticPrimaryAccent,
+                    tint = if (downloadStatus is SurahDownloadStatus.Downloaded) Color.semanticError else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent),
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -1954,6 +2108,8 @@ fun SurahQuickActionSheet(
                         text = when (downloadStatus) {
                             is SurahDownloadStatus.Downloaded -> "Delete Offline Audio"
                             is SurahDownloadStatus.Downloading -> "Downloading (${(downloadStatus.progress * 100).toInt()}%)"
+                            is SurahDownloadStatus.Paused -> "Resume Offline Download"
+                            is SurahDownloadStatus.Error -> "Retry Offline Download"
                             else -> "Download Audio for Offline Use"
                         },
                         style = MaterialTheme.typography.bodyLarge,
@@ -1964,6 +2120,8 @@ fun SurahQuickActionSheet(
                         text = when (downloadStatus) {
                             is SurahDownloadStatus.Downloaded -> "Remove downloaded MP3 files from device storage"
                             is SurahDownloadStatus.Downloading -> "Downloading ${downloadStatus.downloadedVerses} of ${downloadStatus.totalVerses} verses..."
+                            is SurahDownloadStatus.Paused -> "${downloadStatus.downloadedVerses} of ${downloadStatus.totalVerses} verses saved on device"
+                            is SurahDownloadStatus.Error -> downloadStatus.message
                             else -> "Save recitation to disk for 100% offline listening"
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -1990,7 +2148,7 @@ fun SurahQuickActionSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = Color.semanticPrimaryAccent,
+                        tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
@@ -2054,7 +2212,7 @@ fun VerseNumberBadge(
             fontFamily = AmiriFont,
             fontSize = if (arabicNumeral.length > 2) 10.5.sp else 12.5.sp,
             fontWeight = FontWeight.Bold,
-            color = accent,
+            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent,
             textAlign = TextAlign.Center,
             modifier = Modifier.offset(y = (-1).dp)
         )
@@ -2372,7 +2530,7 @@ fun BismillahHeader(
                     if (isLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(15.dp),
-                            color = if (isPlaying) Color.White else accent,
+                            color = if (isPlaying) Color.White else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent),
                             strokeWidth = 2.dp
                         )
                     } else {
@@ -2387,7 +2545,7 @@ fun BismillahHeader(
                             Icon(
                                 imageVector = if (activePlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (activePlaying) "Pause Audio" else "Play Audio",
-                                tint = if (activePlaying) Color.White else accent,
+                                tint = if (activePlaying) Color.White else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent),
                                 modifier = Modifier.size(17.dp)
                             )
                         }
@@ -2432,7 +2590,7 @@ fun BismillahHeader(
                     Icon(
                         imageVector = if (activeBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = if (activeBookmarked) "Remove Bookmark" else "Bookmark",
-                        tint = if (activeBookmarked) accent else textPrimary.copy(alpha = 0.55f),
+                        tint = if (activeBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent) else textPrimary.copy(alpha = 0.55f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -2588,7 +2746,7 @@ fun VerseCard(
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(15.dp),
-                                color = if (isPlaying) Color.White else accent,
+                                color = if (isPlaying) Color.White else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent),
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -2603,7 +2761,7 @@ fun VerseCard(
                                 Icon(
                                     imageVector = if (activePlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                     contentDescription = if (activePlaying) "Pause Audio" else "Play Audio",
-                                    tint = if (activePlaying) Color.White else accent,
+                                    tint = if (activePlaying) Color.White else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent),
                                     modifier = Modifier.size(17.dp)
                                 )
                             }
@@ -2648,7 +2806,7 @@ fun VerseCard(
                         Icon(
                             imageVector = if (activeBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (activeBookmarked) "Remove Bookmark" else "Bookmark",
-                            tint = if (activeBookmarked) accent else textPrimary.copy(alpha = 0.55f),
+                            tint = if (activeBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent) else textPrimary.copy(alpha = 0.55f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -2767,7 +2925,7 @@ fun VerseContextMenuSheet(
                         fontFamily = SpaceGrotesk,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent,
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -2793,7 +2951,7 @@ fun VerseContextMenuSheet(
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = null,
-                    tint = accent,
+                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -2829,7 +2987,7 @@ fun VerseContextMenuSheet(
                 Icon(
                     imageVector = Icons.Outlined.Share,
                     contentDescription = null,
-                    tint = accent,
+                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -2937,7 +3095,7 @@ fun VerseContextMenuSheet(
                 Icon(
                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = null,
-                    tint = if (isBookmarked) accent else textSecondary,
+                    tint = if (isBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent) else textSecondary,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(16.dp))
@@ -2974,7 +3132,7 @@ fun VerseContextMenuSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                         contentDescription = null,
-                        tint = accent,
+                        tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accent,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))

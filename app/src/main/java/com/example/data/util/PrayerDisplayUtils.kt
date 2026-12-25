@@ -22,7 +22,7 @@ object PrayerDisplayUtils {
 
     fun getPrayerDisplayName(prayerName: PrayerName, isFriday: Boolean = false): String {
         if (prayerName == PrayerName.DHUHR && isFriday) {
-            return "Jummah"
+            return "Jumu'ah"
         }
         return prayerName.displayName
     }

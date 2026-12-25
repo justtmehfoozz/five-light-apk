@@ -1231,7 +1231,7 @@ fun SereneBottomNavBar(
                                     Icon(
                                         imageVector = Icons.Filled.GraphicEq,
                                         contentDescription = "Expand Full Player",
-                                        tint = Color.semanticPrimaryAccent,
+                                        tint = if (isDark) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }

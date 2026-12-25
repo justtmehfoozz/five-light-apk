@@ -25,7 +25,10 @@ import android.media.MediaPlayer
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.example.data.audio.BulkDownloadPhase
 import com.example.data.audio.QuranAudioRepository
 import com.example.data.audio.SurahDownloadStatus
 import com.example.data.util.NetworkUtils
@@ -501,11 +504,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     val surahPlaybackProgress: StateFlow<Map<Int, Float>> = _surahPlaybackProgress.asStateFlow()
 
     // Quran Audio Download States
+    private val downloadPrefs = application.getSharedPreferences("quran_download_state", Context.MODE_PRIVATE)
     private val _surahDownloadStates = MutableStateFlow<Map<Int, SurahDownloadStatus>>(emptyMap())
     val surahDownloadStates: StateFlow<Map<Int, SurahDownloadStatus>> = _surahDownloadStates.asStateFlow()
 
+    // Ephemeral one-shot completion tick IDs (kept for ~2s after live completion, never persisted).
+    private val _completedTickSurahs = MutableStateFlow<Set<Int>>(emptySet())
+    val completedTickSurahs: StateFlow<Set<Int>> = _completedTickSurahs.asStateFlow()
+
     private val _isBulkDownloadingQuran = MutableStateFlow(false)
     val isBulkDownloadingQuran: StateFlow<Boolean> = _isBulkDownloadingQuran.asStateFlow()
+
+    private val _bulkDownloadPhase = MutableStateFlow(BulkDownloadPhase.IDLE)
+    val bulkDownloadPhase: StateFlow<BulkDownloadPhase> = _bulkDownloadPhase.asStateFlow()
+
+    private val _bulkDownloadedCount = MutableStateFlow(0)
+    val bulkDownloadedCount: StateFlow<Int> = _bulkDownloadedCount.asStateFlow()
 
     private val _bulkDownloadProgress = MutableStateFlow(0f)
     val bulkDownloadProgress: StateFlow<Float> = _bulkDownloadProgress.asStateFlow()
@@ -517,6 +531,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
 
     private var bulkDownloadJob: Job? = null
+    private var activeBulkSurahNumber: Int? = null
+    private val singleDownloadJobs = mutableMapOf<Int, Job>()
+    private val completionTickJobs = mutableMapOf<Int, Job>()
 
     private fun updateSurahProgress(surahNumber: Int, progress: Float) {
         val clamped = progress.coerceIn(0f, 1f)
@@ -1197,34 +1214,110 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     }
 
     // Audio Player & Offline Download Engine
+    private fun persistBulkPhase(phase: BulkDownloadPhase) {
+        downloadPrefs.edit().putString("bulk_phase", phase.name).apply()
+    }
+
+    private fun triggerCompletionTick(surahNumber: Int) {
+        completionTickJobs[surahNumber]?.cancel()
+        _completedTickSurahs.value = _completedTickSurahs.value + surahNumber
+        completionTickJobs[surahNumber] = viewModelScope.launch {
+            delay(2000L)
+            _completedTickSurahs.value = _completedTickSurahs.value - surahNumber
+            completionTickJobs.remove(surahNumber)
+        }
+    }
+
+    private fun computeCachedStatus(appCtx: Context, surahNumber: Int, totalVerses: Int): SurahDownloadStatus {
+        val cachedCount = QuranAudioRepository.getSurahCachedVerseCount(appCtx, surahNumber, totalVerses)
+        return when {
+            cachedCount == totalVerses && totalVerses > 0 -> {
+                val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surahNumber)
+                SurahDownloadStatus.Downloaded(size)
+            }
+            cachedCount > 0 -> SurahDownloadStatus.Paused(cachedCount, totalVerses)
+            else -> SurahDownloadStatus.NotDownloaded
+        }
+    }
+
     fun refreshDownloadStates() {
         viewModelScope.launch(Dispatchers.IO) {
             val appCtx = getApplication<Application>()
+            val currentMap = _surahDownloadStates.value
             val newMap = mutableMapOf<Int, SurahDownloadStatus>()
-            QuranData.SURAHS_DIRECTORY.forEach { surah ->
-                val totalVerses = surah.versesCount
-                val cachedCount = QuranAudioRepository.getSurahCachedVerseCount(appCtx, surah.number, totalVerses)
-                val status = when {
-                    cachedCount == totalVerses && totalVerses > 0 -> {
-                        val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surah.number)
-                        SurahDownloadStatus.Downloaded(size)
-                    }
-                    cachedCount > 0 -> {
-                        SurahDownloadStatus.Downloading(cachedCount.toFloat() / totalVerses.toFloat(), cachedCount, totalVerses)
-                    }
-                    else -> SurahDownloadStatus.NotDownloaded
+            val allSurahs = QuranData.SURAHS_DIRECTORY
+            val totalSurahs = allSurahs.size
+            var downloadedCount = 0
+
+            allSurahs.forEach { surah ->
+                val isActivelyRunning =
+                    singleDownloadJobs[surah.number]?.isActive == true ||
+                        (bulkDownloadJob?.isActive == true && activeBulkSurahNumber == surah.number)
+                val existing = currentMap[surah.number]
+                val status = if (isActivelyRunning && existing is SurahDownloadStatus.Downloading) {
+                    existing
+                } else {
+                    computeCachedStatus(appCtx, surah.number, surah.versesCount)
+                }
+                if (status is SurahDownloadStatus.Downloaded) {
+                    downloadedCount++
                 }
                 newMap[surah.number] = status
             }
+
             _surahDownloadStates.value = newMap
+            _bulkDownloadedCount.value = downloadedCount
+
+            if (bulkDownloadJob?.isActive != true) {
+                val savedPhase = downloadPrefs.getString("bulk_phase", null)?.let {
+                    runCatching { BulkDownloadPhase.valueOf(it) }.getOrNull()
+                } ?: BulkDownloadPhase.IDLE
+
+                when {
+                    totalSurahs > 0 && downloadedCount == totalSurahs -> {
+                        _bulkDownloadPhase.value = BulkDownloadPhase.ALL_DOWNLOADED
+                        _bulkDownloadProgress.value = 1f
+                        _bulkDownloadStatusText.value = "All $totalSurahs Surahs downloaded"
+                        persistBulkPhase(BulkDownloadPhase.ALL_DOWNLOADED)
+                    }
+                    // Clear stale "downloading" state left behind when the app stopped mid-download.
+                    savedPhase == BulkDownloadPhase.DOWNLOADING || savedPhase == BulkDownloadPhase.PAUSED -> {
+                        _isBulkDownloadingQuran.value = false
+                        _bulkDownloadPhase.value = BulkDownloadPhase.PAUSED
+                        _bulkDownloadProgress.value = (downloadedCount.toFloat() / totalSurahs.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        _bulkDownloadStatusText.value = "Paused · $downloadedCount/$totalSurahs downloaded"
+                        persistBulkPhase(BulkDownloadPhase.PAUSED)
+                    }
+                    savedPhase == BulkDownloadPhase.FAILED -> {
+                        _isBulkDownloadingQuran.value = false
+                        _bulkDownloadPhase.value = BulkDownloadPhase.FAILED
+                        _bulkDownloadProgress.value = (downloadedCount.toFloat() / totalSurahs.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        _bulkDownloadStatusText.value = "Download failed · $downloadedCount/$totalSurahs downloaded"
+                    }
+                    else -> {
+                        _isBulkDownloadingQuran.value = false
+                        _bulkDownloadPhase.value = BulkDownloadPhase.IDLE
+                        _bulkDownloadProgress.value = (downloadedCount.toFloat() / totalSurahs.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        _bulkDownloadStatusText.value = if (downloadedCount > 0) {
+                            "$downloadedCount/$totalSurahs Surahs downloaded"
+                        } else {
+                            "Download all $totalSurahs Surahs for 100% offline playback"
+                        }
+                    }
+                }
+            }
         }
     }
 
     fun downloadSurahAudio(surahNumber: Int) {
         val surah = QuranData.SURAHS_DIRECTORY.find { it.number == surahNumber } ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (singleDownloadJobs[surahNumber]?.isActive == true) return
+        if (bulkDownloadJob?.isActive == true && activeBulkSurahNumber == surahNumber) return
+
+        singleDownloadJobs[surahNumber] = viewModelScope.launch(Dispatchers.IO) {
             val appCtx = getApplication<Application>()
             if (!NetworkUtils.isNetworkAvailable(appCtx)) {
+                _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Error("No internet connection."))
                 withContext(Dispatchers.Main) {
                     val msg = "Internet connection required to download Surah ${surah.nameEnglish}."
                     _playbackError.value = msg
@@ -1233,21 +1326,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                 return@launch
             }
 
-            _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloading(0f, 0, surah.versesCount))
-            val success = QuranAudioRepository.downloadSurah(
-                context = appCtx,
-                surahNumber = surahNumber,
-                versesCount = surah.versesCount,
-                onProgress = { downloadedVerses, totalVerses, progressFraction ->
-                    _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloading(progressFraction, downloadedVerses, totalVerses))
+            try {
+                val initialCached = QuranAudioRepository.getSurahCachedVerseCount(appCtx, surahNumber, surah.versesCount)
+                val initialFraction = (initialCached.toFloat() / surah.versesCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                if (initialCached < surah.versesCount) {
+                    _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloading(initialFraction, initialCached, surah.versesCount))
                 }
-            )
-            if (success) {
-                val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surahNumber)
-                _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloaded(size))
-                repository.recordDownloadedAudio(surahNumber = surahNumber, status = "DOWNLOADED", totalVerses = surah.versesCount, downloadedVerses = surah.versesCount, sizeBytes = size)
-            } else {
-                _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Error("Download failed."))
+                val success = QuranAudioRepository.downloadSurah(
+                    context = appCtx,
+                    surahNumber = surahNumber,
+                    versesCount = surah.versesCount,
+                    onProgress = { downloadedVerses, totalVerses, progressFraction ->
+                        _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloading(progressFraction, downloadedVerses, totalVerses))
+                    }
+                )
+                if (success) {
+                    val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surahNumber)
+                    if (initialCached < surah.versesCount) {
+                        triggerCompletionTick(surahNumber)
+                    }
+                    _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Downloaded(size))
+                    repository.recordDownloadedAudio(surahNumber = surahNumber, status = "DOWNLOADED", totalVerses = surah.versesCount, downloadedVerses = surah.versesCount, sizeBytes = size)
+                    val totalDownloaded = _surahDownloadStates.value.values.count { it is SurahDownloadStatus.Downloaded }
+                    _bulkDownloadedCount.value = totalDownloaded
+                    if (totalDownloaded == QuranData.SURAHS_DIRECTORY.size) {
+                        _bulkDownloadPhase.value = BulkDownloadPhase.ALL_DOWNLOADED
+                        _bulkDownloadProgress.value = 1f
+                        _bulkDownloadStatusText.value = "All ${QuranData.SURAHS_DIRECTORY.size} Surahs downloaded"
+                        persistBulkPhase(BulkDownloadPhase.ALL_DOWNLOADED)
+                    }
+                } else {
+                    _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.Error("Download failed."))
+                }
+            } catch (e: CancellationException) {
+                _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to computeCachedStatus(appCtx, surahNumber, surah.versesCount))
+                throw e
+            } finally {
+                singleDownloadJobs.remove(surahNumber)
             }
         }
     }
@@ -1255,9 +1370,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun deleteDownloadedSurahAudio(surahNumber: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             val appCtx = getApplication<Application>()
+            singleDownloadJobs[surahNumber]?.cancel()
             QuranAudioRepository.deleteDownloadedSurah(appCtx, surahNumber)
             repository.removeDownloadedAudioRecord(surahNumber)
+            _completedTickSurahs.value = _completedTickSurahs.value - surahNumber
             _surahDownloadStates.value = _surahDownloadStates.value + (surahNumber to SurahDownloadStatus.NotDownloaded)
+            val downloadedCount = _surahDownloadStates.value.values.count { it is SurahDownloadStatus.Downloaded }
+            _bulkDownloadedCount.value = downloadedCount
+            if (_bulkDownloadPhase.value == BulkDownloadPhase.ALL_DOWNLOADED && downloadedCount < QuranData.SURAHS_DIRECTORY.size) {
+                _bulkDownloadPhase.value = BulkDownloadPhase.IDLE
+                _bulkDownloadProgress.value = (downloadedCount.toFloat() / QuranData.SURAHS_DIRECTORY.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                _bulkDownloadStatusText.value = if (downloadedCount > 0) {
+                    "$downloadedCount/${QuranData.SURAHS_DIRECTORY.size} Surahs downloaded"
+                } else {
+                    "Download all ${QuranData.SURAHS_DIRECTORY.size} Surahs for 100% offline playback"
+                }
+                persistBulkPhase(BulkDownloadPhase.IDLE)
+            }
         }
     }
 
@@ -1265,7 +1394,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         if (_isBulkDownloadingQuran.value) return
         bulkDownloadJob = viewModelScope.launch(Dispatchers.IO) {
             val appCtx = getApplication<Application>()
+            val allSurahs = QuranData.SURAHS_DIRECTORY
+            val totalSurahs = allSurahs.size
+            var completedCount = allSurahs.count {
+                QuranAudioRepository.isSurahDownloaded(appCtx, it.number, it.versesCount)
+            }
+            _bulkDownloadedCount.value = completedCount
+
+            if (completedCount == totalSurahs) {
+                _isBulkDownloadingQuran.value = false
+                _bulkDownloadPhase.value = BulkDownloadPhase.ALL_DOWNLOADED
+                _bulkDownloadProgress.value = 1f
+                _bulkDownloadStatusText.value = "All $totalSurahs Surahs downloaded"
+                persistBulkPhase(BulkDownloadPhase.ALL_DOWNLOADED)
+                return@launch
+            }
+
             if (!NetworkUtils.isNetworkAvailable(appCtx)) {
+                _isBulkDownloadingQuran.value = false
+                _bulkDownloadPhase.value = BulkDownloadPhase.FAILED
+                _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+                _bulkDownloadStatusText.value = "Download failed · $completedCount/$totalSurahs downloaded"
+                persistBulkPhase(BulkDownloadPhase.FAILED)
                 withContext(Dispatchers.Main) {
                     val msg = "Internet connection required for complete Qur'an download."
                     _playbackError.value = msg
@@ -1275,45 +1425,120 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
             }
 
             _isBulkDownloadingQuran.value = true
-            _bulkDownloadProgress.value = 0f
-            _bulkDownloadStatusText.value = "Preparing Qur'an recitation download..."
+            _bulkDownloadPhase.value = BulkDownloadPhase.DOWNLOADING
+            _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+            persistBulkPhase(BulkDownloadPhase.DOWNLOADING)
 
-            val allSurahs = QuranData.SURAHS_DIRECTORY
-            val totalSurahs = allSurahs.size
-            var completedCount = 0
-
-            for (surah in allSurahs) {
-                if (!isActive) break
-                _bulkDownloadStatusText.value = "Downloading Surah ${surah.number}/${totalSurahs}: ${surah.nameEnglish}..."
-                val success = QuranAudioRepository.downloadSurah(
-                    context = appCtx,
-                    surahNumber = surah.number,
-                    versesCount = surah.versesCount,
-                    onProgress = { downloadedVerses, totalVerses, progressFraction ->
-                        val overall = (completedCount + progressFraction) / totalSurahs.toFloat()
-                        _bulkDownloadProgress.value = overall.coerceIn(0f, 1f)
-                        _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloading(progressFraction, downloadedVerses, totalVerses))
+            try {
+                for (surah in allSurahs) {
+                    if (!isActive) break
+                    if (QuranAudioRepository.isSurahDownloaded(appCtx, surah.number, surah.versesCount)) {
+                        val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surah.number)
+                        _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloaded(size))
+                        continue
                     }
-                )
-                if (success) {
-                    val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surah.number)
-                    _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloaded(size))
-                    repository.recordDownloadedAudio(surah.number, status = "DOWNLOADED", totalVerses = surah.versesCount, downloadedVerses = surah.versesCount, sizeBytes = size)
-                }
-                completedCount++
-                _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
-            }
 
-            _isBulkDownloadingQuran.value = false
-            _bulkDownloadStatusText.value = if (completedCount == totalSurahs) "All 114 Surahs downloaded successfully!" else "Complete Qur'an download finished."
+                    activeBulkSurahNumber = surah.number
+                    val initialCached = QuranAudioRepository.getSurahCachedVerseCount(appCtx, surah.number, surah.versesCount)
+                    val initialFraction = (initialCached.toFloat() / surah.versesCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    _bulkDownloadStatusText.value = "Downloading ${completedCount + 1}/$totalSurahs · ${surah.nameEnglish}"
+                    _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloading(initialFraction, initialCached, surah.versesCount))
+
+                    val success = QuranAudioRepository.downloadSurah(
+                        context = appCtx,
+                        surahNumber = surah.number,
+                        versesCount = surah.versesCount,
+                        onProgress = { downloadedVerses, totalVerses, progressFraction ->
+                            val overall = (completedCount + progressFraction) / totalSurahs.toFloat()
+                            _bulkDownloadProgress.value = overall.coerceIn(0f, 1f)
+                            _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloading(progressFraction, downloadedVerses, totalVerses))
+                        }
+                    )
+
+                    if (success) {
+                        val size = QuranAudioRepository.getSurahDownloadedSizeBytes(appCtx, surah.number)
+                        // Turn the ring into a tick for ~2s, then fade out.
+                        triggerCompletionTick(surah.number)
+                        _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Downloaded(size))
+                        repository.recordDownloadedAudio(surah.number, status = "DOWNLOADED", totalVerses = surah.versesCount, downloadedVerses = surah.versesCount, sizeBytes = size)
+                        completedCount++
+                        _bulkDownloadedCount.value = completedCount
+                        _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+                        activeBulkSurahNumber = null
+                    } else {
+                        _surahDownloadStates.value = _surahDownloadStates.value + (surah.number to SurahDownloadStatus.Error("Download failed."))
+                        activeBulkSurahNumber = null
+                        _isBulkDownloadingQuran.value = false
+                        _bulkDownloadPhase.value = BulkDownloadPhase.FAILED
+                        _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+                        _bulkDownloadStatusText.value = "Download failed · $completedCount/$totalSurahs downloaded"
+                        persistBulkPhase(BulkDownloadPhase.FAILED)
+                        return@launch
+                    }
+                }
+
+                activeBulkSurahNumber = null
+                _isBulkDownloadingQuran.value = false
+                if (completedCount == totalSurahs) {
+                    _bulkDownloadPhase.value = BulkDownloadPhase.ALL_DOWNLOADED
+                    _bulkDownloadProgress.value = 1f
+                    _bulkDownloadStatusText.value = "All $totalSurahs Surahs downloaded"
+                    persistBulkPhase(BulkDownloadPhase.ALL_DOWNLOADED)
+                } else {
+                    _bulkDownloadPhase.value = BulkDownloadPhase.PAUSED
+                    _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+                    _bulkDownloadStatusText.value = "Paused · $completedCount/$totalSurahs downloaded"
+                    persistBulkPhase(BulkDownloadPhase.PAUSED)
+                }
+            } catch (e: CancellationException) {
+                val interruptedSurah = activeBulkSurahNumber
+                activeBulkSurahNumber = null
+                if (interruptedSurah != null) {
+                    val s = allSurahs.find { it.number == interruptedSurah }
+                    if (s != null) {
+                        _surahDownloadStates.value = _surahDownloadStates.value + (interruptedSurah to computeCachedStatus(appCtx, interruptedSurah, s.versesCount))
+                    }
+                }
+                _isBulkDownloadingQuran.value = false
+                _bulkDownloadPhase.value = BulkDownloadPhase.PAUSED
+                _bulkDownloadedCount.value = completedCount
+                _bulkDownloadProgress.value = (completedCount.toFloat() / totalSurahs.toFloat()).coerceIn(0f, 1f)
+                _bulkDownloadStatusText.value = "Paused · $completedCount/$totalSurahs downloaded"
+                persistBulkPhase(BulkDownloadPhase.PAUSED)
+                throw e
+            } finally {
+                bulkDownloadJob = null
+            }
+        }
+    }
+
+    fun pauseBulkQuranDownload() {
+        val job = bulkDownloadJob
+        val interruptedSurah = activeBulkSurahNumber
+        bulkDownloadJob = null
+        activeBulkSurahNumber = null
+        _isBulkDownloadingQuran.value = false
+        _bulkDownloadPhase.value = BulkDownloadPhase.PAUSED
+        val totalSurahs = QuranData.SURAHS_DIRECTORY.size
+        val downloadedCount = _bulkDownloadedCount.value
+        _bulkDownloadProgress.value = (downloadedCount.toFloat() / totalSurahs.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        _bulkDownloadStatusText.value = "Paused · $downloadedCount/$totalSurahs downloaded"
+        persistBulkPhase(BulkDownloadPhase.PAUSED)
+        job?.cancel()
+        if (interruptedSurah != null) {
+            val surah = QuranData.SURAHS_DIRECTORY.find { it.number == interruptedSurah }
+            if (surah != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val appCtx = getApplication<Application>()
+                    _surahDownloadStates.value = _surahDownloadStates.value + (interruptedSurah to computeCachedStatus(appCtx, interruptedSurah, surah.versesCount))
+                }
+            }
         }
     }
 
     fun cancelBulkQuranDownload() {
-        bulkDownloadJob?.cancel()
-        bulkDownloadJob = null
-        _isBulkDownloadingQuran.value = false
-        _bulkDownloadStatusText.value = "Download cancelled."
+        // Preserve already-downloaded audio so the user can resume anytime.
+        pauseBulkQuranDownload()
     }
 
     fun clearPlaybackError() {

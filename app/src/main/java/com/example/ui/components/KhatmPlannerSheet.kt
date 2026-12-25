@@ -106,7 +106,7 @@ fun KhatmPlannerSheet(
                         fontFamily = SerifHeaderFont,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                 }
             }

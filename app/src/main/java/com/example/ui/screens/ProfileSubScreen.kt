@@ -626,7 +626,7 @@ fun ProfileSubScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.CheckCircle,
                                             contentDescription = "Verified",
-                                            tint = Color.semanticPrimaryAccent,
+                                            tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
@@ -928,14 +928,14 @@ fun ProfileSubScreen(
                             Text(
                                 text = if (isBackingUp) "Backing up..." else "Back Up Now",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.semanticPrimaryAccent,
+                                color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 fontWeight = FontWeight.Medium
                             )
                             if (isBackingUp) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.semanticPrimaryAccent
+                                    color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                 )
                             } else {
                                 Icon(
@@ -1883,7 +1883,7 @@ private fun AutoBackupDialog(
                                 text = freq.label,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.semanticPrimaryAccent else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) (if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else MaterialTheme.colorScheme.onSurface
                             )
                             val description = when (freq) {
                                 com.example.data.backup.BackupManager.AutoBackupFrequency.OFF -> "Disabled. Only manual backups will run."

@@ -305,7 +305,7 @@ object FiveLightContextEngine {
             list.add(
                 PrayerJourneyNode(
                     id = "dhuhr",
-                    title = if (isFriday) "Jumma" else "Dhuhr",
+                    title = if (isFriday) "Jumu'ah" else "Dhuhr",
                     arabicTitle = if (isFriday) "الجمعة" else "الظهر",
                     timeFormatted = dhuhr.timeFormatted,
                     type = JourneyNodeType.FARD,

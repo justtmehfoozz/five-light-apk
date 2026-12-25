@@ -663,7 +663,7 @@ fun TasbeehScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
                                 contentDescription = "Settings",
-                                tint = if (showFeedbackSettings) (Color.semanticPrimaryAccent) else Color.semanticMutedText,
+                                tint = if (showFeedbackSettings) (if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else Color.semanticMutedText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -719,7 +719,7 @@ fun TasbeehScreen(
                         text = "Counter Preferences",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.semanticPrimaryAccent
+                        color = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                     )
 
                     Row(
@@ -728,7 +728,7 @@ fun TasbeehScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Vibration, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.semanticPrimaryAccent)
+                            Icon(Icons.Outlined.Vibration, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Vibration Feedback", style = MaterialTheme.typography.bodyMedium, color = Color.semanticPrimaryText)
                         }
@@ -756,7 +756,7 @@ fun TasbeehScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.semanticPrimaryAccent)
+                            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Tap Sound", style = MaterialTheme.typography.bodyMedium, color = Color.semanticPrimaryText)
                         }
@@ -794,7 +794,7 @@ fun TasbeehScreen(
                                 Icons.Outlined.Tune,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = Color.semanticPrimaryAccent
+                                tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
@@ -848,7 +848,7 @@ fun TasbeehScreen(
                                 Icons.Outlined.RestartAlt,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = Color.semanticPrimaryAccent
+                                tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
@@ -958,7 +958,7 @@ fun TasbeehScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Edit,
                                     contentDescription = "Edit Custom Dhikr",
-                                    tint = Color.semanticPrimaryAccent,
+                                    tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -1270,7 +1270,7 @@ fun TasbeehScreen(
                         Icon(
                             imageVector = Icons.Outlined.Add,
                             contentDescription = "Add Target Count",
-                            tint = Color.semanticPrimaryAccent,
+                            tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1328,7 +1328,7 @@ fun TasbeehScreen(
                     Icon(
                         imageVector = if (isAutoCountEnabled) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                         contentDescription = if (isAutoCountEnabled) "Auto Counter on" else "Auto Counter off",
-                        tint = if (isAutoCountEnabled) Color.semanticPrimaryAccent else Color.semanticPrimaryText,
+                        tint = if (isAutoCountEnabled) (if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else Color.semanticPrimaryText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1391,7 +1391,7 @@ fun TasbeehScreen(
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.semanticPrimaryAccent
+                        color = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                     )
                 }
                 Slider(
@@ -1987,7 +1987,7 @@ fun TasbeehScreen(
                         .testTag("confirm_restore_defaults_btn")
                         .semantics { contentDescription = "Restore default Dhikr presets" }
                 ) {
-                    Text("Restore", color = Color.semanticPrimaryAccent, fontWeight = FontWeight.Bold)
+                    Text("Restore", color = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -2584,7 +2584,7 @@ private fun ReorderableDhikrChipsRow(
                 Icon(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = "Add Custom Dhikr",
-                    tint = Color.semanticPrimaryAccent,
+                    tint = if (isDarkTheme) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                     modifier = Modifier.size(17.dp)
                 )
             }

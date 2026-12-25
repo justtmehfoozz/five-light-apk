@@ -53,7 +53,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -982,6 +984,9 @@ fun HoneycombEmotionScreen(
                         }
                     } else {
                         // Render 50 Spatial Honeycomb Bubbles driven by GPU graphicsLayer
+                        val measurer = rememberTextMeasurer()
+                        val maxWidthPx = with(LocalDensity.current) { (baseDiameterDp * 0.82f).toPx() }
+                        val wordBreakRegex = remember { Regex("(?<=-)|\\s+") }
                         precomputedStyles.forEachIndexed { index, style ->
                             val slot = gridSlots.getOrNull(index) ?: return@forEachIndexed
                             val emotion = style.emotion
@@ -1061,33 +1066,50 @@ fun HoneycombEmotionScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 val displayName = localizedByEmotionId[emotion.id]?.name ?: emotion.name
-                                val maxWordLength = remember(displayName) {
-                                    displayName.split(" ", "-").maxOfOrNull { it.length } ?: displayName.length
+                                val label = when (displayName) {
+                                    "Adm-e-Tahaffuz" -> "Adm-e-\nTahaffuz"
+                                    "Ghair-yaqeeni" -> "Ghair-\nyaqeeni"
+                                    "Pur-aitmaad" -> "Pur-\naitmaad"
+                                    "Be-yaqeeni" -> "Be-\nyaqeeni"
+                                    "Pur-sukoon" -> "Pur-\nsukoon"
+                                    "Be-aaraam" -> "Be-\naaraam"
+                                    "Khudkushi ke Khayal" -> "Khudkushi\nke Khayal"
+                                    "Mohabbat ki Kami" -> "Mohabbat\nki Kami"
+                                    "Purani Yaadein" -> "Purani\nYaadein"
+                                    "Shadeed Ghussa" -> "Shadeed\nGhussa"
+                                    "Bhatka Hua" -> "Bhatka\nHua"
+                                    "Bojh Tale" -> "Bojh\nTale"
+                                    "Dil Aazari" -> "Dil\nAazari"
+                                    else -> displayName
                                 }
-                                val bubbleFontSize = when {
-                                    maxWordLength >= 12 || displayName.length >= 16 -> 8.5.sp
-                                    displayName.length > 12 -> 9.sp
-                                    displayName.length > 10 -> 9.5.sp
-                                    else -> 11.5.sp
+                                val labelColor = if (style.isDarkText) Color(0xFF1F2937) else Color.White
+                                val baseStyle = remember(labelColor) {
+                                    TextStyle(
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = labelColor
+                                    )
                                 }
-                                val bubbleLineHeight = when {
-                                    maxWordLength >= 12 || displayName.length >= 16 -> 10.sp
-                                    displayName.length > 12 -> 10.5.sp
-                                    displayName.length > 10 -> 11.5.sp
-                                    else -> 13.sp
+                                val fontSize = remember(label, maxWidthPx, baseStyle) {
+                                    val parts = label.split(wordBreakRegex).filter { it.isNotEmpty() }
+                                    var size = baseStyle.fontSize.value
+                                    while (size > 8f && parts.any {
+                                            measurer.measure(
+                                                text = it,
+                                                style = baseStyle.copy(fontSize = size.sp),
+                                                softWrap = false,
+                                                maxLines = 1
+                                            ).size.width > maxWidthPx
+                                        }
+                                    ) size -= 0.5f
+                                    size.sp
                                 }
-                                val bubbleMaxLines = if (displayName.length >= 15) 3 else 2
                                 Text(
-                                    text = displayName,
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = bubbleFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (style.isDarkText) Color(0xFF1F2937) else Color.White,
+                                    text = label,
+                                    style = baseStyle.copy(fontSize = fontSize),
                                     textAlign = TextAlign.Center,
-                                    maxLines = bubbleMaxLines,
-                                    overflow = TextOverflow.Ellipsis,
-                                    lineHeight = bubbleLineHeight,
-                                    modifier = Modifier.padding(horizontal = 5.dp)
+                                    softWrap = false
                                 )
 
                                 if (isBookmarked) {
@@ -1436,7 +1458,7 @@ fun EmotionDetailBottomSheet(
                         fontFamily = SerifHeaderFont,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.semanticPrimaryAccent,
+                        color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         textAlign = TextAlign.Right,
                         lineHeight = 36.sp,
                         modifier = Modifier.fillMaxWidth()
@@ -1470,7 +1492,7 @@ fun EmotionDetailBottomSheet(
                             fontFamily = SpaceGrotesk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.semanticPrimaryAccent
+                            color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                         )
                     }
 
@@ -1504,7 +1526,7 @@ fun EmotionDetailBottomSheet(
                     },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = if (isBookmarked) Color.semanticPrimaryAccent else Color.semanticPrimaryText
+                        contentColor = if (isBookmarked) (if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent) else Color.semanticPrimaryText
                     ),
                     border = BorderStroke(1.dp, if (isBookmarked) Color.semanticPrimaryAccent else Color.semanticBorder),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),

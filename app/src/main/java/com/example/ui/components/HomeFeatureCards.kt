@@ -768,7 +768,7 @@ fun TonightCard(
                         Icon(
                             imageVector = Icons.Outlined.NightsStay,
                             contentDescription = "Night Moon",
-                            tint = accentColor,
+                            tint = if (isDark) Color(0xFFB0B0AA) else accentColor,
                             modifier = Modifier
                                 .size(20.dp)
                                 .scale(crescentPulse.value)
@@ -1000,7 +1000,7 @@ fun TonightCard(
                             fontFamily = SpaceGrotesk,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (isCurrentlyInLastThird) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isCurrentlyInLastThird) (if (isDark) Color(0xFFB0B0AA) else accentColor) else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -1234,7 +1234,7 @@ fun CalendarEventMomentCard(
                     ArabicText(
                         text = eventMoment.arabicTitle,
                         fontSize = 20.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -1942,7 +1942,7 @@ fun PersonalLogWeekView(
                     Icon(
                         imageVector = Icons.Outlined.CalendarMonth,
                         contentDescription = null,
-                        tint = Color.semanticPrimaryAccent,
+                        tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -2034,7 +2034,7 @@ fun PersonalLogWeekView(
                 fontFamily = com.example.ui.theme.SerifHeaderFont,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.semanticPrimaryAccent
+                color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
             )
 
             val dhuhrTitle = com.example.data.util.PrayerDisplayUtils.getPrayerDisplayName(com.example.data.model.PrayerName.DHUHR, isFridayDay)
@@ -2155,7 +2155,7 @@ fun PersonalLogMonthContent(
                     Icon(
                         imageVector = Icons.Outlined.Today,
                         contentDescription = null,
-                        tint = Color.semanticPrimaryAccent,
+                        tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -2222,7 +2222,7 @@ fun PersonalLogMonthContent(
                             fontFamily = com.example.ui.theme.SpaceGrotesk,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.semanticPrimaryAccent,
+                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
                         )
                     }
@@ -2268,7 +2268,7 @@ fun PersonalLogMonthContent(
                     fontFamily = com.example.ui.theme.SpaceGrotesk,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.semanticPrimaryAccent
+                    color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                 )
             }
         }
@@ -2333,7 +2333,7 @@ fun PersonalLogMonthContent(
 
                             val textColor = when {
                                 completedCount >= 4 -> Color.semanticAccentForeground
-                                isCellToday -> Color.semanticPrimaryAccent
+                                isCellToday -> if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                 isCellFuture -> Color.semanticSecondaryText.copy(alpha = 0.35f)
                                 completedCount in 1..3 -> Color.semanticPrimaryText
                                 else -> Color.semanticSecondaryText
@@ -3273,7 +3273,7 @@ fun PersonalLogPrayerRow(
                                     Icon(
                                         imageVector = Icons.Outlined.EditNote,
                                         contentDescription = "Private Reflection Note",
-                                        tint = if (note.isNullOrBlank()) Color.semanticSecondaryText.copy(alpha = 0.6f) else Color.semanticPrimaryAccent,
+                                        tint = if (note.isNullOrBlank()) Color.semanticSecondaryText.copy(alpha = 0.6f) else (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent),
                                         modifier = Modifier.size(13.dp)
                                     )
                                     if (!note.isNullOrBlank()) {
@@ -3283,7 +3283,7 @@ fun PersonalLogPrayerRow(
                                             fontFamily = com.example.ui.theme.SpaceGrotesk,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.semanticPrimaryAccent
+                                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                         )
                                     }
                                 }
@@ -3478,7 +3478,7 @@ fun PersonalLogPrayerRow(
                                         fontFamily = com.example.ui.theme.SpaceGrotesk,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.semanticPrimaryAccent
+                                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent
                                     )
                                 }
                             }
@@ -3667,7 +3667,7 @@ fun PrayerModeModal(
                 fontFamily = com.example.ui.theme.SerifHeaderFont,
                 fontSize = 24.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                color = if (isAppInDarkTheme()) androidx.compose.ui.graphics.Color(0xFFB0B0AA) else androidx.compose.material3.MaterialTheme.colorScheme.primary
             )
             Text(
                 text = "Time: ${prayer.timeFormatted}",

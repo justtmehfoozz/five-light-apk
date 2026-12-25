@@ -100,7 +100,7 @@ fun DockSearchResultsPanel(
     val textSecondary = if (isDark) Color(0xFFA8A8A2) else LightMutedText.copy(alpha = 0.8f)
     val accentGold = if (isDark) Color(0xFFE8DCC4) else Color.semanticPrimaryAccent
     val sectionHeaderColor = if (isDark) Color(0xFFA8A8A2) else Color.semanticMutedText
-    val activeBookmarkColor = if (isDark) Color(0xFF494556) else Color(0xFF8D6B1E)
+    val activeBookmarkColor = if (isDark) Color(0xFFB0B0AA) else Color(0xFF8D6B1E)
 
     // Reactive observation of saved Dua bookmarks from the single source of truth
     var bookmarkedDuaIds by remember { mutableStateOf(getSavedDuaBookmarks(context)) }

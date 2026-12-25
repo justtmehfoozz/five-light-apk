@@ -685,7 +685,10 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
 
                                 val surahPlaybackProgress = viewModel.surahPlaybackProgress.collectAsStateWithLifecycle()
                                 val surahDownloadStates by viewModel.surahDownloadStates.collectAsStateWithLifecycle()
+                                val completedTickSurahs by viewModel.completedTickSurahs.collectAsStateWithLifecycle()
                                 val isBulkDownloadingQuran by viewModel.isBulkDownloadingQuran.collectAsStateWithLifecycle()
+                                val bulkDownloadPhase by viewModel.bulkDownloadPhase.collectAsStateWithLifecycle()
+                                val bulkDownloadedCount by viewModel.bulkDownloadedCount.collectAsStateWithLifecycle()
                                 val bulkDownloadProgress by viewModel.bulkDownloadProgress.collectAsStateWithLifecycle()
                                 val bulkDownloadStatusText by viewModel.bulkDownloadStatusText.collectAsStateWithLifecycle()
 
@@ -714,13 +717,16 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     audioProgressProvider = { audioProgress },
                                     surahPlaybackProgress = surahPlaybackProgress,
                                     surahDownloadStates = surahDownloadStates,
+                                    completedTickSurahs = completedTickSurahs,
                                     onDownloadSurah = { viewModel.downloadSurahAudio(it) },
                                     onDeleteDownloadedSurah = { viewModel.deleteDownloadedSurahAudio(it) },
                                     isBulkDownloadingQuran = isBulkDownloadingQuran,
+                                    bulkDownloadPhase = bulkDownloadPhase,
+                                    bulkDownloadedCount = bulkDownloadedCount,
                                     bulkDownloadProgress = bulkDownloadProgress,
                                     bulkDownloadStatusText = bulkDownloadStatusText,
                                     onDownloadAll114Surahs = { viewModel.downloadAll114Surahs() },
-                                    onCancelBulkDownload = { viewModel.cancelBulkQuranDownload() },
+                                    onCancelBulkDownload = { viewModel.pauseBulkQuranDownload() },
                                     onPlayVerseAudio = { verse -> viewModel.playVerseAudio(verse) },
                                     onPlaySurah = { surah -> viewModel.playSurah(surah) },
                                     bookmarks = bookmarks,

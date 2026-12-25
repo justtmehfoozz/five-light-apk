@@ -392,7 +392,7 @@ fun SettingsBottomSheet(
                                                         text = city.cityName,
                                                         style = MaterialTheme.typography.bodyLarge,
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                        color = if (isSelected) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
                                                         text = city.countryName,
@@ -445,7 +445,7 @@ fun SettingsBottomSheet(
                                             text = method.displayName,
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
                                         RadioButton(
@@ -490,7 +490,7 @@ fun SettingsBottomSheet(
                                             text = m.displayName,
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
                                         RadioButton(
@@ -627,7 +627,7 @@ fun SettingsBottomSheet(
                                                 text = sound.displayName,
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSelected) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = sound.description,
@@ -708,7 +708,7 @@ fun SettingsBottomSheet(
                                             fontFamily = SpaceGrotesk,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -804,7 +804,7 @@ fun SettingsBottomSheet(
                                             fontFamily = SpaceGrotesk,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -943,7 +943,7 @@ fun MainPreferencesView(
             ) {
                 Text(
                     "Done",
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                 )
             }
         }

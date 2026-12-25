@@ -23,7 +23,7 @@ class PrayerDisplayAndNotificationTest {
         // Dhuhr on Thursday
         assertEquals("Dhuhr", PrayerDisplayUtils.getPrayerDisplayName(PrayerName.DHUHR, thursday))
         // Dhuhr on Friday
-        assertEquals("Jummah", PrayerDisplayUtils.getPrayerDisplayName(PrayerName.DHUHR, friday))
+        assertEquals("Jumu'ah", PrayerDisplayUtils.getPrayerDisplayName(PrayerName.DHUHR, friday))
         // Dhuhr on Saturday
         assertEquals("Dhuhr", PrayerDisplayUtils.getPrayerDisplayName(PrayerName.DHUHR, saturday))
 

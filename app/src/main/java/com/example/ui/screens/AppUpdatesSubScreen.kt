@@ -262,7 +262,7 @@ private fun UpdateStatusCard(
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -308,7 +308,7 @@ private fun UpdateStatusCard(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(36.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                             strokeWidth = 3.dp
                         )
                         Text(
@@ -398,7 +398,7 @@ private fun UpdateStatusCard(
                             Icon(
                                 imageVector = Icons.Outlined.SystemUpdate,
                                 contentDescription = null,
-                                tint = Color.semanticPrimaryAccent,
+                                tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -430,7 +430,7 @@ private fun UpdateStatusCard(
                                     text = "Release Highlights",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     text = release.body.take(300) + if (release.body.length > 300) "…" else "",
@@ -485,7 +485,7 @@ private fun UpdateStatusCard(
                                 text = "${updateState.progressPercent}%",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                                 fontFamily = SpaceGrotesk
                             )
                         }
@@ -695,7 +695,7 @@ private fun UpdateSourceInfoCard() {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(

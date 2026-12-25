@@ -274,7 +274,7 @@ fun ExpandedQuranPlayerSheet(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = accent
+                        color = if (isDark) Color(0xFFB0B0AA) else accent
                     )
                 }
 
@@ -296,7 +296,7 @@ fun ExpandedQuranPlayerSheet(
                         Icon(
                             imageVector = if (activeBk) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (activeBk) "Remove Bookmark" else "Bookmark Verse",
-                            tint = if (activeBk) accent else textPrimary.copy(alpha = 0.6f),
+                            tint = if (activeBk) (if (isDark) Color(0xFFB0B0AA) else accent) else textPrimary.copy(alpha = 0.6f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -322,7 +322,7 @@ fun ExpandedQuranPlayerSheet(
                 text = surah?.nameArabic ?: "الفاتحة",
                 fontFamily = AmiriFont,
                 fontSize = 28.sp,
-                color = accent,
+                color = if (isDark) Color(0xFFB0B0AA) else accent,
                 textAlign = TextAlign.Center
             )
 
@@ -376,7 +376,7 @@ fun ExpandedQuranPlayerSheet(
                                 Text(
                                     text = "Verse $vNum of $totalVerses",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accent
+                                    color = if (isDark) Color(0xFFB0B0AA) else accent
                                 )
                             }
 

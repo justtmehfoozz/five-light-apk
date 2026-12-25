@@ -545,7 +545,7 @@ fun DuaLibraryMainContent(
                                     fontFamily = SpaceGrotesk,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = accentColor
+                                    color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -1032,7 +1032,7 @@ fun FeaturedDuaCard(
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                 contentDescription = DuaLocalizationData.screenText(context, "Bookmark", selectedTranslation),
-                                tint = if (isBookmarked) accentColor else textSecondary,
+                                tint = if (isBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor) else textSecondary,
                                 modifier = Modifier.size(18.5.dp)
                             )
                         }
@@ -1152,7 +1152,7 @@ fun FeaturedDuaCard(
                             Icon(
                                 imageVector = Icons.Outlined.Verified,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -1179,13 +1179,13 @@ fun FeaturedDuaCard(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.5.sp,
-                        color = accentColor
+                        color = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = accentColor,
+                        tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1739,7 +1739,7 @@ fun DuaDetailCard(
                                     } else {
                                         DuaLocalizationData.screenText(context, "Save to Bookmarks", selectedTranslation)
                                     },
-                                    tint = if (activeBookmarked) accentColor else textSecondary,
+                                    tint = if (activeBookmarked) (if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor) else textSecondary,
                                     modifier = Modifier.size(18.5.dp)
                                 )
                             }
@@ -1817,7 +1817,7 @@ fun DuaDetailCard(
                             Icon(
                                 imageVector = Icons.Outlined.Repeat,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1888,7 +1888,7 @@ fun DuaDetailCard(
                                 Icon(
                                     imageVector = Icons.Outlined.Verified,
                                     contentDescription = DuaLocalizationData.screenText(context, "Verified Reference", selectedTranslation),
-                                    tint = accentColor,
+                                    tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(7.dp))
@@ -1966,7 +1966,7 @@ fun DuaSourceCitationSheet(
                             Icon(
                                 imageVector = Icons.Outlined.Verified,
                                 contentDescription = null,
-                                tint = accentColor,
+                                tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2091,7 +2091,7 @@ fun DuaSourceCitationSheet(
                         Icon(
                             imageVector = Icons.Outlined.Schedule,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = if (isAppInDarkTheme()) Color(0xFFB0B0AA) else accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))

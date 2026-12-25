@@ -210,7 +210,7 @@ fun AzaanOverlay(
                     Icon(
                         imageVector = Icons.Outlined.NotificationsActive,
                         contentDescription = "Prayer Alert",
-                        tint = Color.semanticPrimaryAccent,
+                        tint = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                         modifier = Modifier.size(48.dp)
                     )
                 }
@@ -222,7 +222,7 @@ fun AzaanOverlay(
                     fontFamily = SpaceGrotesk,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.semanticPrimaryAccent,
+                    color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFFB0B0AA) else Color.semanticPrimaryAccent,
                     letterSpacing = 1.5.sp
                 )
 
