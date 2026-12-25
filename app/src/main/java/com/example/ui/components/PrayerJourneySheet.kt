@@ -1,14 +1,22 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,7 +26,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,33 +58,40 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +118,10 @@ import com.example.ui.theme.rememberIsReducedMotion
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+
+private const val CARD_COLOR_DURATION_MS = 200
+private val ExpandEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 private object LightPathPalette {
     val DarkPrimaryText = Color.White
@@ -155,6 +176,27 @@ fun PrayerJourneySheet(
 
     // Expanded card state (single expanded node keeps the path serene)
     var expandedNodeId by remember { mutableStateOf<String?>(null) }
+
+    // Steady-anchor tracking when closing a card above the newly tapped card
+    var expandAnchorKey by remember { mutableStateOf<String?>(null) }
+    var expandAnchorOffset by remember { mutableIntStateOf(0) }
+    var expandAnchorToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(expandAnchorToken) {
+        if (expandAnchorToken == 0 || isReducedMotion) return@LaunchedEffect
+        val key = expandAnchorKey ?: return@LaunchedEffect
+        val targetOffset = expandAnchorOffset
+        val startTime = withFrameNanos { it }
+        while (true) {
+            if (listState.isScrollInProgress) break
+            val nowNanos = withFrameNanos { it }
+            val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+            if (current != null && current.offset != targetOffset) {
+                listState.dispatchRawDelta((current.offset - targetOffset).toFloat())
+            }
+            if ((nowNanos - startTime) >= 320_000_000L) break
+        }
+    }
 
     // Light path fill animation (under 700ms; respects reduced motion)
     val lineFillAnim = remember { Animatable(if (isReducedMotion) 1f else 0f) }
@@ -212,14 +254,23 @@ fun PrayerJourneySheet(
             .firstOrNull { it.timeMillis > currentNode.timeMillis }
     }
 
-    // Auto-scroll to the current item once on open
-    var hasAutoScrolled by remember { mutableStateOf(false) }
-    LaunchedEffect(nodes.size, currentIndex) {
-        if (!hasAutoScrolled && nodes.isNotEmpty()) {
-            hasAutoScrolled = true
-            if (currentIndex > 1) {
-                // Keep "Now" context clear by framing the item right before current
-                listState.scrollToItem(index = currentIndex)
+    // Start at the top with the Now card visible; auto-scroll only if the current item is off screen.
+    var hasCheckedInitialScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(nodes.isNotEmpty(), currentIndex) {
+        if (hasCheckedInitialScroll || nodes.isEmpty() || currentIndex < 0) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        hasCheckedInitialScroll = true
+        val currentKey = "${nodes[currentIndex].id}_${nodes[currentIndex].dateString}"
+        val layoutInfo = listState.layoutInfo
+        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.key == currentKey }
+        val isOffScreen = visibleItem == null ||
+            (visibleItem.offset + visibleItem.size > layoutInfo.viewportEndOffset)
+        if (isOffScreen) {
+            val targetLazyIndex = 1 + currentIndex // 0 = Now card, 1..n = timeline nodes
+            if (isReducedMotion) {
+                listState.scrollToItem(index = targetLazyIndex)
+            } else {
+                listState.animateScrollToItem(index = targetLazyIndex)
             }
         }
     }
@@ -335,7 +386,22 @@ fun PrayerJourneySheet(
                             accent = accent,
                             missedColor = missedColor,
                             onToggleExpand = {
-                                expandedNodeId = if (isExpanded) null else node.id
+                                val itemKey = "${node.id}_${node.dateString}"
+                                val closingId = expandedNodeId
+                                val nextId = if (isExpanded) null else node.id
+                                if (nextId != null && closingId != null && closingId != nextId) {
+                                    val closingIdx = nodes.indexOfFirst { it.id == closingId }
+                                    if (closingIdx in 0 until index) {
+                                        listState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.key == itemKey }
+                                            ?.let { info ->
+                                                expandAnchorKey = itemKey
+                                                expandAnchorOffset = info.offset
+                                                expandAnchorToken += 1
+                                            }
+                                    }
+                                }
+                                expandedNodeId = nextId
                             },
                             onSetStatus = { status -> applyPrayerStatus(node, status) },
                             onOpenAdhkar = { session -> onOpenAdhkarSession(session) }
@@ -670,10 +736,16 @@ private fun LightPathTimelineItem(
 ) {
     val isFard = node.type == JourneyNodeType.FARD
     val isAdhkar = node.type == JourneyNodeType.ADHKAR
-    val dotAnchorDp: Dp = 24.dp
+    // Aligned to each card's steady TopCenter header row so dots never jump during expand/collapse.
+    val dotAnchorDp: Dp = when {
+        isFard && node.isPassed -> 19.dp
+        isFard -> 23.dp
+        node.isPassed && !node.isActiveWindow -> 17.dp
+        else -> 21.dp
+    }
     val bottomGapDp: Dp = when {
         isFard && !node.isPassed -> 8.dp
-        node.isPassed && !isExpanded && !node.isActiveWindow -> 2.dp
+        node.isPassed && !node.isActiveWindow -> 2.dp
         else -> 6.dp
     }
     val bgColor = MaterialTheme.colorScheme.background
@@ -857,6 +929,7 @@ private fun LightPathTimelineItem(
                 isAdhkar -> AdhkarJourneyRow(
                     node = node,
                     isDark = isDark,
+                    isReducedMotion = isReducedMotion,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
                     accent = accent,
@@ -893,61 +966,128 @@ private fun FardJourneyCard(
     onToggleExpand: () -> Unit,
     onSetStatus: (PrayerStatus) -> Unit
 ) {
-    val isPassedCompact = node.isPassed && !isExpanded
-    val cardBg = when {
+    val animSpecColor = tween<Color>(durationMillis = CARD_COLOR_DURATION_MS, easing = ExpandEasing)
+    val animSpecDp = tween<Dp>(durationMillis = CARD_COLOR_DURATION_MS, easing = ExpandEasing)
+    val isPassedCard = node.isPassed
+
+    // Keep geometry constant across expand/collapse so header, border, and timeline dots move smoothly together.
+    val verticalPad = if (isPassedCard) 8.dp else 11.dp
+    val cornerRadius = if (isPassedCard) 14.dp else 16.dp
+    val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+
+    val targetBg = when {
         node.isCurrentNow -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.98f)
-        isPassedCompact -> Color.Transparent
+        isPassedCard && !isExpanded -> Color.Transparent
+        isPassedCard -> if (isDark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.88f)
         else -> if (isDark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.88f)
     }
-    val cardBorderWidth = when {
+    val targetBorderWidth = when {
         node.isCurrentNow -> 1.25.dp
-        isPassedCompact -> 0.5.dp
+        isPassedCard && !isExpanded -> 0.5.dp
         else -> 1.dp
     }
-    val cardBorder = when {
+    val targetBorderColor = when {
         node.isCurrentNow -> accent.copy(alpha = if (isDark) 0.72f else 0.58f)
         isExpanded -> accent.copy(alpha = if (isDark) 0.45f else 0.38f)
-        isPassedCompact -> if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.15f)
+        isPassedCard -> if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.15f)
         else -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
     }
+    val targetTitleColor = if (isPassedCard && !isExpanded) {
+        primaryText.copy(alpha = if (isDark) 0.86f else 0.84f)
+    } else {
+        primaryText
+    }
+    val targetArabicColor = if (isPassedCard && !isExpanded) {
+        primaryText.copy(alpha = if (isDark) 0.84f else 0.82f)
+    } else {
+        primaryText
+    }
 
-    // Maintain >= 4.5:1 text contrast on both dark and light backgrounds, including unfilled passed cards.
-    val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
-    val arabicColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.84f else 0.82f) else primaryText
-    val verticalPad = if (isPassedCompact) 8.dp else 11.dp
-    val cornerRadius = if (isPassedCompact) 14.dp else 16.dp
+    val cardBg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "fard_bg"
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "fard_border"
+    )
+    val cardBorderWidth by animateDpAsState(
+        targetValue = targetBorderWidth,
+        animationSpec = if (isReducedMotion) snap() else animSpecDp,
+        label = "fard_bw"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = targetTitleColor,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "fard_title"
+    )
+    val arabicColor by animateColorAsState(
+        targetValue = targetArabicColor,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "fard_arabic"
+    )
+
     val statusDescription = when {
         node.isCompleted -> "Prayed"
         node.isMissed -> "Missed"
+        node.isFuture -> "Not yet available"
         else -> "Not marked"
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !isReducedMotion) 0.98f else 1f,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
+        label = "fard_press_scale"
+    )
+    val haptic = LocalHapticFeedback.current
+    val rippleColor = accent.copy(alpha = if (isDark) 0.14f else 0.10f)
 
+    // Outer 48dp touch area has no indication (no rectangular flash); ripple renders clipped inside cardShape.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(role = Role.Button, onClick = onToggleExpand)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onToggleExpand
+            )
             .semantics {
                 contentDescription = "${node.title}, ${node.timeFormatted}, $statusDescription"
             }
             .testTag("journey_node_${node.id}"),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (isReducedMotion) Modifier
-                    else Modifier.animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
-                ),
-            shape = RoundedCornerShape(cornerRadius),
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(cardShape),
+            shape = cardShape,
             color = cardBg,
             border = BorderStroke(cardBorderWidth, cardBorder)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = rippleColor)
+                    )
                     .padding(horizontal = 14.dp, vertical = verticalPad)
             ) {
                 Row(
@@ -964,7 +1104,7 @@ private fun FardJourneyCard(
                             Text(
                                 text = node.title,
                                 fontFamily = SpaceGrotesk,
-                                fontSize = if (isPassedCompact) 15.sp else 16.sp,
+                                fontSize = if (isPassedCard) 15.sp else 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = titleColor,
                                 maxLines = 1,
@@ -974,7 +1114,7 @@ private fun FardJourneyCard(
                                 Text(
                                     text = node.arabicTitle,
                                     fontFamily = AmiriFont,
-                                    fontSize = if (isPassedCompact) 15.sp else 17.sp,
+                                    fontSize = if (isPassedCard) 15.sp else 17.sp,
                                     color = arabicColor,
                                     maxLines = 1
                                 )
@@ -990,7 +1130,7 @@ private fun FardJourneyCard(
                         }
                     }
 
-                    // Right: time + status circle (empty / check / cross)
+                    // Right: time + status circle (empty / check / cross; faded & non-tappable for future)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -999,7 +1139,7 @@ private fun FardJourneyCard(
                         Text(
                             text = node.timeFormatted,
                             fontFamily = SpaceGrotesk,
-                            fontSize = if (isPassedCompact) 12.5.sp else 13.5.sp,
+                            fontSize = if (isPassedCard) 12.5.sp else 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = titleColor,
                             maxLines = 1
@@ -1008,8 +1148,9 @@ private fun FardJourneyCard(
                             isCompleted = node.isCompleted,
                             isMissed = node.isMissed,
                             isFuture = node.isFuture,
-                            isCompact = isPassedCompact,
+                            isCompact = isPassedCard,
                             isDark = isDark,
+                            isReducedMotion = isReducedMotion,
                             accent = accent,
                             missedColor = missedColor,
                             secondaryText = secondaryText
@@ -1017,16 +1158,31 @@ private fun FardJourneyCard(
                     }
                 }
 
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = if (isReducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(180)),
-                exit = if (isReducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(180)) + fadeOut(tween(120))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
+                // Details open immediately with a fast fade-in alongside the expand curve.
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = if (isReducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(
+                            animationSpec = tween(280, easing = ExpandEasing),
+                            expandFrom = Alignment.Top
+                        ) + fadeIn(tween(160))
+                    },
+                    exit = if (isReducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(
+                            animationSpec = tween(220, easing = ExpandEasing),
+                            shrinkTowards = Alignment.Top
+                        ) + fadeOut(tween(120))
+                    }
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    ) {
                     HorizontalDivider(
                         thickness = 0.75.dp,
                         color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
@@ -1077,7 +1233,12 @@ private fun FardJourneyCard(
                                 unselectedBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
                                 unselectedFg = primaryText,
                                 borderColor = if (node.isCompleted) accent else secondaryText.copy(alpha = 0.25f),
-                                onClick = { onSetStatus(PrayerStatus.PRAYED) },
+                                onClick = {
+                                    if (!node.isCompleted) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSetStatus(PrayerStatus.PRAYED)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("journey_mark_prayed_${node.id}")
@@ -1124,6 +1285,7 @@ private fun PrayerStatusCircle(
     isFuture: Boolean,
     isCompact: Boolean,
     isDark: Boolean,
+    isReducedMotion: Boolean,
     accent: Color,
     missedColor: Color,
     secondaryText: Color
@@ -1131,6 +1293,31 @@ private fun PrayerStatusCircle(
     val circleSize = if (isCompact) 20.dp else 22.dp
     val iconSize = if (isCompact) 12.dp else 13.dp
     val onAccent = if (isDark) Color(0xFF141416) else Color.White
+
+    var wasCompleted by remember { mutableStateOf(isCompleted) }
+    val checkProgress = remember { Animatable(if (isCompleted) 1f else 0f) }
+    val fullPath = remember { Path() }
+    val segmentPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
+
+    LaunchedEffect(isCompleted, isReducedMotion) {
+        if (isCompleted && !wasCompleted) {
+            if (isReducedMotion) {
+                checkProgress.snapTo(1f)
+            } else {
+                checkProgress.snapTo(0f)
+                checkProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 240, easing = ExpandEasing)
+                )
+            }
+        } else if (isCompleted) {
+            checkProgress.snapTo(1f)
+        } else {
+            checkProgress.snapTo(0f)
+        }
+        wasCompleted = isCompleted
+    }
 
     when {
         isCompleted -> {
@@ -1141,12 +1328,26 @@ private fun PrayerStatusCircle(
                 border = BorderStroke(1.dp, accent)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = onAccent,
-                        modifier = Modifier.size(iconSize)
-                    )
+                    Canvas(modifier = Modifier.size(iconSize)) {
+                        val w = size.width
+                        val h = size.height
+                        fullPath.reset()
+                        fullPath.moveTo(w * 0.16f, h * 0.52f)
+                        fullPath.lineTo(w * 0.40f, h * 0.76f)
+                        fullPath.lineTo(w * 0.84f, h * 0.26f)
+                        pathMeasure.setPath(fullPath, false)
+                        segmentPath.reset()
+                        pathMeasure.getSegment(0f, pathMeasure.length * checkProgress.value, segmentPath, true)
+                        drawPath(
+                            path = segmentPath,
+                            color = onAccent,
+                            style = Stroke(
+                                width = w * 0.16f,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1169,11 +1370,19 @@ private fun PrayerStatusCircle(
         }
         else -> {
             val borderAlpha = when {
-                isFuture -> if (isDark) 0.36f else 0.32f
+                isFuture -> if (isDark) 0.24f else 0.22f
                 else -> if (isDark) 0.56f else 0.50f
             }
             Surface(
-                modifier = Modifier.size(circleSize),
+                modifier = Modifier
+                    .size(circleSize)
+                    .then(
+                        if (isFuture) {
+                            Modifier.semantics { contentDescription = "Not yet available" }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 shape = CircleShape,
                 color = Color.Transparent,
                 border = BorderStroke(1.2.dp, secondaryText.copy(alpha = borderAlpha))
@@ -1194,12 +1403,11 @@ private fun PrayerActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val buttonShape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = buttonShape,
         color = if (selected) selectedBg else unselectedBg,
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -1230,50 +1438,115 @@ private fun NaflJourneyRow(
     accent: Color,
     onToggleExpand: () -> Unit
 ) {
-    val isPassedCompact = node.isPassed && !isExpanded && !node.isActiveWindow
-    val rowBg = when {
+    val animSpecColor = tween<Color>(durationMillis = CARD_COLOR_DURATION_MS, easing = ExpandEasing)
+    val animSpecDp = tween<Dp>(durationMillis = CARD_COLOR_DURATION_MS, easing = ExpandEasing)
+    val isPassedRow = node.isPassed && !node.isActiveWindow
+    val verticalPad = if (isPassedRow) 7.dp else 10.dp
+    val cornerRadius = if (isPassedRow) 12.dp else 14.dp
+    val rowShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+
+    val targetBg = when {
         node.isCurrentNow -> if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.96f)
-        isPassedCompact -> Color.Transparent
+        isPassedRow && !isExpanded -> Color.Transparent
         else -> if (isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.78f)
     }
-    val rowBorderWidth = when {
+    val targetBorderWidth = when {
         node.isCurrentNow -> 1.15.dp
-        isPassedCompact -> 0.5.dp
+        isPassedRow && !isExpanded -> 0.5.dp
         else -> 1.dp
     }
-    val rowBorder = when {
+    val targetBorderColor = when {
         node.isCurrentNow -> accent.copy(alpha = if (isDark) 0.65f else 0.50f)
         isExpanded -> accent.copy(alpha = 0.38f)
-        isPassedCompact -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.13f)
+        isPassedRow -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.13f)
         else -> if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.09f)
     }
-    val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
-    val cornerRadius = if (isPassedCompact) 12.dp else 14.dp
+    val targetTitleColor = if (isPassedRow && !isExpanded) {
+        primaryText.copy(alpha = if (isDark) 0.86f else 0.84f)
+    } else {
+        primaryText
+    }
 
+    val rowBg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "nafl_bg"
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "nafl_border"
+    )
+    val rowBorderWidth by animateDpAsState(
+        targetValue = targetBorderWidth,
+        animationSpec = if (isReducedMotion) snap() else animSpecDp,
+        label = "nafl_bw"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = targetTitleColor,
+        animationSpec = if (isReducedMotion) snap() else animSpecColor,
+        label = "nafl_title"
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 280, easing = ExpandEasing)
+        },
+        label = "nafl_chevron_rotation"
+    )
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !isReducedMotion) 0.98f else 1f,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
+        label = "nafl_press_scale"
+    )
+    val rippleColor = accent.copy(alpha = if (isDark) 0.14f else 0.10f)
+
+    // Outer 48dp touch area has no indication; ripple renders clipped strictly inside rowShape.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(role = Role.Button, onClick = onToggleExpand)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onToggleExpand
+            )
             .testTag("journey_node_${node.id}"),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (isReducedMotion) Modifier
-                    else Modifier.animateContentSize(animationSpec = tween(200, easing = FastOutSlowInEasing))
-                ),
-            shape = RoundedCornerShape(cornerRadius),
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(rowShape),
+            shape = rowShape,
             color = rowBg,
             border = BorderStroke(rowBorderWidth, rowBorder)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = if (isPassedCompact) 7.dp else 10.dp)
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = rippleColor)
+                    )
+                    .padding(horizontal = 13.dp, vertical = verticalPad)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1288,15 +1561,17 @@ private fun NaflJourneyRow(
                         Text(
                             text = node.title,
                             fontFamily = SpaceGrotesk,
-                            fontSize = if (isPassedCompact) 13.sp else 14.sp,
+                            fontSize = if (isPassedRow) 13.sp else 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = titleColor
                         )
                         Icon(
-                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = if (isExpanded) "Collapse" else "Expand",
                             tint = secondaryText,
-                            modifier = Modifier.size(if (isPassedCompact) 15.dp else 16.dp)
+                            modifier = Modifier
+                                .size(if (isPassedRow) 15.dp else 16.dp)
+                                .graphicsLayer { rotationZ = chevronRotation }
                         )
                     }
 
@@ -1308,30 +1583,45 @@ private fun NaflJourneyRow(
                             Text(
                                 text = node.arabicTitle,
                                 fontFamily = AmiriFont,
-                                fontSize = if (isPassedCompact) 13.5.sp else 15.sp,
+                                fontSize = if (isPassedRow) 13.5.sp else 15.sp,
                                 color = titleColor
                             )
                         }
                         Text(
                             text = node.timeFormatted,
                             fontFamily = SpaceGrotesk,
-                            fontSize = if (isPassedCompact) 12.sp else 13.sp,
+                            fontSize = if (isPassedRow) 12.sp else 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = titleColor
                         )
                     }
                 }
 
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = if (isReducedMotion) fadeIn(tween(0)) else expandVertically(tween(200)) + fadeIn(tween(160)),
-                exit = if (isReducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(160)) + fadeOut(tween(100))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
+                // Details open immediately with a fast fade-in alongside the expand curve.
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = if (isReducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(
+                            animationSpec = tween(280, easing = ExpandEasing),
+                            expandFrom = Alignment.Top
+                        ) + fadeIn(tween(160))
+                    },
+                    exit = if (isReducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(
+                            animationSpec = tween(220, easing = ExpandEasing),
+                            shrinkTowards = Alignment.Top
+                        ) + fadeOut(tween(120))
+                    }
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                    ) {
                     HorizontalDivider(
                         thickness = 0.75.dp,
                         color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
@@ -1367,6 +1657,7 @@ private fun NaflJourneyRow(
 private fun AdhkarJourneyRow(
     node: PrayerJourneyNode,
     isDark: Boolean,
+    isReducedMotion: Boolean,
     primaryText: Color,
     secondaryText: Color,
     accent: Color,
@@ -1391,27 +1682,59 @@ private fun AdhkarJourneyRow(
     val titleColor = if (isPassedCompact) primaryText.copy(alpha = if (isDark) 0.86f else 0.84f) else primaryText
     val cornerRadius = if (isPassedCompact) 12.dp else 14.dp
 
+    val rowShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !isReducedMotion) 0.98f else 1f,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
+        label = "adhkar_press_scale"
+    )
+    val rippleColor = accent.copy(alpha = if (isDark) 0.14f else 0.10f)
+
+    // Outer 48dp touch area has no indication; ripple renders clipped strictly inside rowShape.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
             .semantics {
                 contentDescription = "Open ${node.title} reader"
             }
             .testTag("journey_node_${node.id}"),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(cornerRadius),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(rowShape),
+            shape = rowShape,
             color = rowBg,
             border = BorderStroke(rowBorderWidth, rowBorder)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = true, color = rippleColor)
+                    )
                     .padding(horizontal = 13.dp, vertical = if (isPassedCompact) 7.dp else 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically

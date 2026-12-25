@@ -206,7 +206,10 @@ class LightPathTimingTest {
 
         val byId = nodes.associateBy { it.id }
         assertEquals("Whoever prays it is under Allah's protection. (Muslim 657)", byId["fajr"]?.virtue)
-        assertEquals("The five prayers are like a river that washes away sins. (Bukhari 528)", byId["dhuhr"]?.virtue)
+        assertEquals(
+            "Whoever makes wudu well, comes to Jumu'ah, listens and stays silent is forgiven what is between it and the next Friday, plus three days. (Muslim 857)",
+            byId["dhuhr"]?.virtue
+        )
         assertEquals("Whoever prays the two cool prayers (Fajr and Asr) will enter Paradise. (Bukhari 574)", byId["asr"]?.virtue)
         assertEquals("The five daily prayers expiate what is between them, if major sins are avoided. (Muslim 233)", byId["maghrib"]?.virtue)
         assertEquals("Praying it in congregation is like standing half the night. (Muslim 656)", byId["isha"]?.virtue)
@@ -215,6 +218,20 @@ class LightPathTimingTest {
         assertEquals("In the last third of the night Allah answers those who call on Him. (Bukhari 1145)", byId["tahajjud"]?.virtue)
         assertEquals("One who remembers his Lord is like the living compared to the dead. (Bukhari 6407)", byId["morning_adhkar"]?.virtue)
         assertEquals("One who remembers his Lord is like the living compared to the dead. (Bukhari 6407)", byId["evening_adhkar"]?.virtue)
+
+        val weekdayNodes = FiveLightContextEngine.computePrayerJourney(
+            fardPrayers = prayers,
+            naflPrayers = emptyList(),
+            todayPrayerLog = null,
+            is24Hour = true,
+            nowMillis = now,
+            todayDateString = "2026-12-24",
+            yesterdayDateString = "2026-12-23",
+            isFriday = false
+        )
+        val weekdayDhuhr = weekdayNodes.first { it.id == "dhuhr" }
+        assertEquals("Dhuhr", weekdayDhuhr.title)
+        assertEquals("The five prayers are like a river that washes away sins. (Bukhari 528)", weekdayDhuhr.virtue)
 
         nodes.forEach { node ->
             assertFalse("Unexpected Obligatory text in ${node.id}", node.subtitle.contains("Obligatory", ignoreCase = true))

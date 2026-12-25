@@ -102,6 +102,7 @@ object FiveLightContextEngine {
 
     private const val VIRTUE_FAJR = "Whoever prays it is under Allah's protection. (Muslim 657)"
     private const val VIRTUE_DHUHR = "The five prayers are like a river that washes away sins. (Bukhari 528)"
+    private const val VIRTUE_JUMMA = "Whoever makes wudu well, comes to Jumu'ah, listens and stays silent is forgiven what is between it and the next Friday, plus three days. (Muslim 857)"
     private const val VIRTUE_ASR = "Whoever prays the two cool prayers (Fajr and Asr) will enter Paradise. (Bukhari 574)"
     private const val VIRTUE_MAGHRIB = "The five daily prayers expiate what is between them, if major sins are avoided. (Muslim 233)"
     private const val VIRTUE_ISHA = "Praying it in congregation is like standing half the night. (Muslim 656)"
@@ -313,7 +314,7 @@ object FiveLightContextEngine {
                     timeMillis = dhuhr.timeMillis,
                     endTimeMillis = dhuhrEnd,
                     windowFormatted = "${dhuhr.timeFormatted} – ${fmt(dhuhrEnd)}",
-                    virtue = VIRTUE_DHUHR,
+                    virtue = if (isFriday) VIRTUE_JUMMA else VIRTUE_DHUHR,
                     dateString = resolvedTodayDate,
                     prayerName = PrayerName.DHUHR
                 )
