@@ -82,36 +82,38 @@ import kotlinx.coroutines.launch
 object QuickActionGrooveDefaults {
     // Structure
     val GrooveHorizontalMargin = 16.dp
-    val GrooveMinHeight = 72.dp
-    val GrooveInnerPadding = 12.dp
-    val PillMinHeight = 48.dp
-    val PillGap = 10.dp
-    val PillHorizontalPadding = 18.dp
-    val PillVerticalPadding = 10.dp
-    val PillIconSize = 18.dp
+    val GrooveMinHeight = 56.dp
+    val GrooveInnerPadding = 8.dp
+    val GrooveVerticalContentPadding = 4.dp // + 4.dp touch-target buffer = 8.dp visual space
+    val PillTouchTargetMinHeight = 48.dp
+    val PillMinHeight = 40.dp
+    val PillGap = 8.dp
+    val PillHorizontalPadding = 14.dp
+    val PillVerticalPadding = 8.dp
+    val PillIconSize = 16.dp
     val PillIconLabelGap = 8.dp
-    val PillLabelSize = 14.sp
+    val PillLabelSize = 13.sp
 
     // Edge fade
     val EdgeFadeWidth = 20.dp
 
-    // Groove inner shadow (single top-left light source)
-    val GrooveShadowOffsetX = 2.dp
-    val GrooveShadowOffsetY = 2.5.dp
-    val GrooveShadowBlur = 5.dp
+    // Groove inner shadow (single top-left light source, ~25% smaller)
+    val GrooveShadowOffsetX = 1.5.dp
+    val GrooveShadowOffsetY = 1.9.dp
+    val GrooveShadowBlur = 3.75.dp
 
-    // Pill outer dual shadows (single top-left light source)
-    val PillShadowOffsetX = 2.5.dp
-    val PillShadowOffsetY = 3.dp
-    val PillShadowBlur = 4.5.dp
-    val PillHighlightOffsetX = 2.dp
-    val PillHighlightOffsetY = 2.dp
-    val PillHighlightBlur = 4.dp
+    // Pill outer dual shadows (single top-left light source, ~25% smaller)
+    val PillShadowOffsetX = 1.9.dp
+    val PillShadowOffsetY = 2.25.dp
+    val PillShadowBlur = 3.4.dp
+    val PillHighlightOffsetX = 1.5.dp
+    val PillHighlightOffsetY = 1.5.dp
+    val PillHighlightBlur = 3.dp
 
-    // Pill pressed inner shadow
-    val PillPressedInnerOffsetX = 1.5.dp
-    val PillPressedInnerOffsetY = 2.dp
-    val PillPressedInnerBlur = 3.5.dp
+    // Pill pressed inner shadow (~25% smaller)
+    val PillPressedInnerOffsetX = 1.1.dp
+    val PillPressedInnerOffsetY = 1.5.dp
+    val PillPressedInnerBlur = 2.6.dp
 
     // Interaction & entry animations
     const val PRESS_SCALE = 0.97f
@@ -230,7 +232,7 @@ fun QuickActionGrooveRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(
                 horizontal = QuickActionGrooveDefaults.GrooveInnerPadding,
-                vertical = QuickActionGrooveDefaults.GrooveInnerPadding
+                vertical = QuickActionGrooveDefaults.GrooveVerticalContentPadding
             ),
             horizontalArrangement = Arrangement.spacedBy(QuickActionGrooveDefaults.PillGap),
             verticalAlignment = Alignment.CenterVertically
@@ -304,6 +306,27 @@ fun QuickActionGrooveRow(
                     val ringCornerRadius = radius + halfStroke
                     val rimWidthPx = 0.75.dp.toPx()
 
+                    // Dark-mode-only soft 6dp inner glow along the bottom-right edge (#101013).
+                    val darkGlowBlurPx = 6.dp.toPx()
+                    val darkGlowStrokeWidth = darkGlowBlurPx * 2f +
+                        maxOf(abs(grooveShadowDx), abs(grooveShadowDy)) * 2f + 16f
+                    val darkGlowHalf = darkGlowStrokeWidth / 2f
+                    val darkGlowExtra = darkGlowBlurPx * 2f + 8f
+                    val darkGlowBrRect = RectF(
+                        -darkGlowHalf - grooveShadowDx - darkGlowExtra,
+                        -darkGlowHalf - grooveShadowDy - darkGlowExtra,
+                        w + darkGlowHalf - grooveShadowDx,
+                        h + darkGlowHalf - grooveShadowDy
+                    )
+                    val darkGlowCornerRadius = radius + darkGlowHalf
+                    val darkGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        this.strokeWidth = darkGlowStrokeWidth
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            maskFilter = BlurMaskFilter(darkGlowBlurPx, BlurMaskFilter.Blur.NORMAL)
+                        }
+                    }
+
                     onDrawBehind {
                         val c = currentColors
                         val dark = currentIsDark
@@ -351,8 +374,10 @@ fun QuickActionGrooveRow(
                                 ).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                // Light mode only: dark mode uses the continuous 1dp vertical-gradient rim below.
-                                if (!dark) {
+                                if (dark) {
+                                    darkGlowPaint.color = c.grooveBottomRightGlow.copy(alpha = 0.75f).toArgb()
+                                    nc.drawRoundRect(darkGlowBrRect, darkGlowCornerRadius, darkGlowCornerRadius, darkGlowPaint)
+                                } else {
                                     highlightPaint.color = c.grooveInnerHighlight.copy(
                                         alpha = 0.55f
                                     ).toArgb()
@@ -362,7 +387,10 @@ fun QuickActionGrooveRow(
                                 // Subtle non-BlurMaskFilter fallback for API 26-27
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                if (!dark) {
+                                if (dark) {
+                                    darkGlowPaint.color = c.grooveBottomRightGlow.copy(alpha = 0.30f).toArgb()
+                                    nc.drawRoundRect(darkGlowBrRect, darkGlowCornerRadius, darkGlowCornerRadius, darkGlowPaint)
+                                } else {
                                     highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
                                     nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                                 }
@@ -376,10 +404,10 @@ fun QuickActionGrooveRow(
                             val darkRimWidthPx = 1.dp.toPx()
                             val inset = darkRimWidthPx / 2f
                             drawRoundRect(
-                                brush = Brush.verticalGradient(
+                                brush = Brush.linearGradient(
                                     colors = listOf(c.grooveRimTop, c.grooveRimBottom),
-                                    startY = 0f,
-                                    endY = h
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
                                 ),
                                 topLeft = Offset(inset, inset),
                                 size = androidx.compose.ui.geometry.Size(
@@ -462,6 +490,28 @@ private fun QuickActionGroovePill(
     val innerOffsetY = with(density) { QuickActionGrooveDefaults.PillPressedInnerOffsetY.toPx() }
     val innerBlur = with(density) { QuickActionGrooveDefaults.PillPressedInnerBlur.toPx() }
 
+    // Outer 48dp touch-target container (adds 4dp transparent space above/below the 40dp visual pill
+    // so total visual clearance inside the 56dp groove is 8dp and outer shadows never clip).
+    Box(
+        modifier = Modifier
+            .heightIn(min = QuickActionGrooveDefaults.PillTouchTargetMinHeight)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = {
+                    FiveLightHaptics.performLightTap(view, hapticFeedback, isVibrationEnabled)
+                    item.onClick()
+                }
+            )
+            .padding(vertical = 4.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = item.label
+                role = Role.Button
+            }
+            .testTag("quick_action_chip_${item.id}"),
+        contentAlignment = Alignment.Center
+    ) {
     Box(
         modifier = Modifier
             .heightIn(min = QuickActionGrooveDefaults.PillMinHeight)
@@ -638,24 +688,10 @@ private fun QuickActionGroovePill(
                 }
             }
             .clip(pillShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    FiveLightHaptics.performLightTap(view, hapticFeedback, isVibrationEnabled)
-                    item.onClick()
-                }
-            )
             .padding(
                 horizontal = QuickActionGrooveDefaults.PillHorizontalPadding,
                 vertical = QuickActionGrooveDefaults.PillVerticalPadding
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = item.label
-                role = Role.Button
-            }
-            .testTag("quick_action_chip_${item.id}"),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -682,5 +718,6 @@ private fun QuickActionGroovePill(
                 softWrap = false
             )
         }
+    }
     }
 }
