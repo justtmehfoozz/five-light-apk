@@ -384,12 +384,9 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     onBack = { showPrayerJourneyOverlay = false }
                 )
 
-                var isHomeQuickChipsTouching by remember { mutableStateOf(false) }
-
                 val isPagerSwipeEnabled = !showSearchOverlay && !showSettingsSheet && !showExpandedPlayerSheet &&
                     (showPrayerMode.value == null) && !isQuranReadingModeActive && !isAdhkarReaderActive &&
-                    (exploreSubRoute == "main") && (activeDailyPopup == null) && !showPrayerJourneyOverlay &&
-                    (pagerState.currentPage != 0 || !isHomeQuickChipsTouching)
+                    (exploreSubRoute == "main") && (activeDailyPopup == null) && !showPrayerJourneyOverlay
 
                 Box(
                     modifier = Modifier
@@ -739,9 +736,6 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                         openAdhkarSessionDirectly = session
                                         exploreSubRoute = "adhkar"
                                         navigateToPage(4)
-                                    },
-                                    onQuickChipsTouchChanged = { isTouching ->
-                                        isHomeQuickChipsTouching = isTouching
                                     }
                                 )
                             }

@@ -9,14 +9,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,17 +23,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,11 +51,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -76,7 +70,6 @@ import com.example.ui.theme.QuickChipGrooveColors
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.isAppInDarkTheme
 import com.example.ui.theme.rememberIsReducedMotion
-import com.example.ui.theme.rememberNaturalFlingBehavior
 import com.example.ui.theme.semanticQuickChipGroove
 import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
@@ -89,8 +82,8 @@ import kotlinx.coroutines.launch
 object QuickActionGrooveDefaults {
     // Structure
     val GrooveHorizontalMargin = 16.dp
-    val GrooveMinHeight = 66.dp
-    val GrooveInnerPadding = 8.dp
+    val GrooveMinHeight = 72.dp
+    val GrooveInnerPadding = 12.dp
     val PillMinHeight = 48.dp
     val PillGap = 10.dp
     val PillHorizontalPadding = 18.dp
@@ -99,12 +92,8 @@ object QuickActionGrooveDefaults {
     val PillIconLabelGap = 8.dp
     val PillLabelSize = 14.sp
 
-    // Depth & edge transition
+    // Edge fade
     val EdgeFadeWidth = 20.dp
-    val EdgeTransitionRange = 44.dp
-    const val EDGE_MIN_SCALE = 0.94f
-    const val EDGE_MIN_ALPHA = 0.55f
-    const val EDGE_MIN_SHADOW = 0.15f
 
     // Groove inner shadow (single top-left light source)
     val GrooveShadowOffsetX = 2.dp
@@ -151,22 +140,16 @@ data class QuickActionChipItem(
 @Composable
 fun QuickActionGrooveRow(
     items: List<QuickActionChipItem>,
-    scrollState: ScrollState,
+    listState: LazyListState,
     isHomeVisible: Boolean,
-    onTouchStateChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = Color.semanticQuickChipGroove
     val isDark = isAppInDarkTheme()
     val isReducedMotion = rememberIsReducedMotion()
     val density = LocalDensity.current
-    val flingBehavior = rememberNaturalFlingBehavior()
-    val currentOnTouchChanged by rememberUpdatedState(onTouchStateChanged)
 
     val grooveShape = remember { RoundedCornerShape(percent = 50) }
-
-    // Viewport width cached in state read only in draw/layer phases (zero recomposition per scroll).
-    var viewportWidthPx by remember { mutableFloatStateOf(0f) }
 
     // One-time entry animation per app launch (groove is already present).
     val entryProgresses = remember(items.size) {
@@ -181,24 +164,28 @@ fun QuickActionGrooveRow(
             coroutineScope {
                 entryProgresses.forEachIndexed { index, animatable ->
                     launch {
-                        if (index > 0) {
-                            delay(index * QuickActionGrooveDefaults.ENTRY_STAGGER_MS)
-                        }
-                        animatable.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = QuickActionGrooveDefaults.ENTRY_DURATION_MS,
-                                easing = FastOutSlowInEasing
+                        try {
+                            if (index > 0) {
+                                delay(index * QuickActionGrooveDefaults.ENTRY_STAGGER_MS)
+                            }
+                            animatable.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = QuickActionGrooveDefaults.ENTRY_DURATION_MS,
+                                    easing = FastOutSlowInEasing
+                                )
                             )
-                        )
+                        } finally {
+                            animatable.snapTo(1f)
+                        }
                     }
                 }
             }
         }
     }
 
-    // Consume all remaining horizontal scroll delta & fling velocity so the Home HorizontalPager
-    // never steals drags inside the groove, even at scroll = 0 or scroll = maxValue.
+    // Consume only leftover horizontal scroll delta & fling velocity so the Home HorizontalPager
+    // stays still when dragging past the first or last chip, without interfering with LazyRow.
     val horizontalLockConnection = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(
@@ -215,15 +202,7 @@ fun QuickActionGrooveRow(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            currentOnTouchChanged(false)
-        }
-    }
-
-    val grooveInsetPx = with(density) { QuickActionGrooveDefaults.GrooveInnerPadding.toPx() }
     val edgeFadeWidthPx = with(density) { QuickActionGrooveDefaults.EdgeFadeWidth.toPx() }
-    val edgeTransitionRangePx = with(density) { QuickActionGrooveDefaults.EdgeTransitionRange.toPx() }
     val entrySlidePx = with(density) { QuickActionGrooveDefaults.EntrySlideOffset.toPx() }
 
     val grooveShadowDx = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetX.toPx() }
@@ -241,46 +220,31 @@ fun QuickActionGrooveRow(
             .heightIn(min = QuickActionGrooveDefaults.GrooveMinHeight)
             .clip(grooveShape)
             .background(colors.grooveFill)
-            .onSizeChanged { viewportWidthPx = it.width.toFloat() }
             .nestedScroll(horizontalLockConnection)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val anyPressed = event.changes.any { it.pressed }
-                        currentOnTouchChanged(anyPressed)
-                    }
-                }
-            }
             .testTag("home_quick_action_groove"),
         contentAlignment = Alignment.CenterStart
     ) {
-        // Layer 1 (middle): Horizontally scrollable pills inside the fixed groove.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(
-                    state = scrollState,
-                    flingBehavior = flingBehavior
-                )
-                .padding(
-                    horizontal = QuickActionGrooveDefaults.GrooveInnerPadding,
-                    vertical = QuickActionGrooveDefaults.GrooveInnerPadding
-                ),
+        // Layer 1 (middle): Standard LazyRow drag & fling inside the fixed groove.
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                horizontal = QuickActionGrooveDefaults.GrooveInnerPadding,
+                vertical = QuickActionGrooveDefaults.GrooveInnerPadding
+            ),
             horizontalArrangement = Arrangement.spacedBy(QuickActionGrooveDefaults.PillGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEachIndexed { index, item ->
+            itemsIndexed(
+                items = items,
+                key = { _, item -> item.id }
+            ) { index, item ->
                 val entryAnim = entryProgresses.getOrNull(index)
                 QuickActionGroovePill(
                     item = item,
                     colors = colors,
                     isDark = isDark,
                     isReducedMotion = isReducedMotion,
-                    scrollState = scrollState,
-                    viewportWidthProvider = { viewportWidthPx },
-                    insetPx = grooveInsetPx,
-                    edgeTransitionRangePx = edgeTransitionRangePx,
                     entryProgressProvider = { entryAnim?.value ?: 1f },
                     entrySlidePx = entrySlidePx
                 )
@@ -343,42 +307,36 @@ fun QuickActionGrooveRow(
                     onDrawBehind {
                         val c = currentColors
                         val dark = currentIsDark
-                        val scrollX = scrollState.value.toFloat()
-                        val maxScrollX = scrollState.maxValue.toFloat()
 
                         // Soft edge fades (~20dp), drawn only when more content exists on that side.
-                        if (maxScrollX > 0.5f) {
-                            val leftFadeAlpha = (scrollX / edgeFadeWidthPx).coerceIn(0f, 1f)
-                            if (leftFadeAlpha > 0.01f) {
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(
-                                            c.grooveFill.copy(alpha = leftFadeAlpha),
-                                            c.grooveFill.copy(alpha = 0f)
-                                        ),
-                                        startX = 0f,
-                                        endX = edgeFadeWidthPx
+                        if (listState.canScrollBackward) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        c.grooveFill,
+                                        c.grooveFill.copy(alpha = 0f)
                                     ),
-                                    topLeft = Offset.Zero,
-                                    size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
-                                )
-                            }
+                                    startX = 0f,
+                                    endX = edgeFadeWidthPx
+                                ),
+                                topLeft = Offset.Zero,
+                                size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
+                            )
+                        }
 
-                            val rightFadeAlpha = ((maxScrollX - scrollX) / edgeFadeWidthPx).coerceIn(0f, 1f)
-                            if (rightFadeAlpha > 0.01f) {
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(
-                                            c.grooveFill.copy(alpha = 0f),
-                                            c.grooveFill.copy(alpha = rightFadeAlpha)
-                                        ),
-                                        startX = w - edgeFadeWidthPx,
-                                        endX = w
+                        if (listState.canScrollForward) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        c.grooveFill.copy(alpha = 0f),
+                                        c.grooveFill
                                     ),
-                                    topLeft = Offset(w - edgeFadeWidthPx, 0f),
-                                    size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
-                                )
-                            }
+                                    startX = w - edgeFadeWidthPx,
+                                    endX = w
+                                ),
+                                topLeft = Offset(w - edgeFadeWidthPx, 0f),
+                                size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
+                            )
                         }
 
                         // Real inner shadows clipped to the groove capsule above the pills.
@@ -394,14 +352,14 @@ fun QuickActionGrooveRow(
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
                                 highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (dark) 0.85f else 0.95f
+                                    alpha = if (dark) 0.85f else 0.55f
                                 ).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else {
                                 // Subtle non-BlurMaskFilter fallback for API 26-27
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.45f).toArgb()
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             }
 
@@ -435,10 +393,6 @@ private fun QuickActionGroovePill(
     colors: QuickChipGrooveColors,
     isDark: Boolean,
     isReducedMotion: Boolean,
-    scrollState: ScrollState,
-    viewportWidthProvider: () -> Float,
-    insetPx: Float,
-    edgeTransitionRangePx: Float,
     entryProgressProvider: () -> Float,
     entrySlidePx: Float
 ) {
@@ -463,10 +417,6 @@ private fun QuickActionGroovePill(
         label = "quick_chip_press"
     )
 
-    // Placed coordinates inside the scrollable Row (constant during horizontal scroll).
-    var pillLeftInRowPx by remember { mutableFloatStateOf(0f) }
-    var pillWidthPx by remember { mutableFloatStateOf(0f) }
-
     val currentColors by rememberUpdatedState(colors)
     val currentIsDark by rememberUpdatedState(isDark)
     val currentPressProgress by rememberUpdatedState(pressProgress)
@@ -485,45 +435,18 @@ private fun QuickActionGroovePill(
     val innerOffsetY = with(density) { QuickActionGrooveDefaults.PillPressedInnerOffsetY.toPx() }
     val innerBlur = with(density) { QuickActionGrooveDefaults.PillPressedInnerBlur.toPx() }
 
-    // Helper reading scrollState in draw/layer phase only (no recomposition per frame).
-    val computeEdgeProgress: () -> Float = remember(scrollState, insetPx, edgeTransitionRangePx) {
-        {
-            val viewportW = viewportWidthProvider()
-            val w = pillWidthPx
-            if (viewportW <= 0f || w <= 0f || edgeTransitionRangePx <= 0f) {
-                0f
-            } else {
-                val leftInViewport = pillLeftInRowPx - scrollState.value.toFloat()
-                val rightInViewport = leftInViewport + w
-                val leftClipped = (insetPx - leftInViewport).coerceAtLeast(0f)
-                val rightClipped = (rightInViewport - (viewportW - insetPx)).coerceAtLeast(0f)
-                (maxOf(leftClipped, rightClipped) / edgeTransitionRangePx).coerceIn(0f, 1f)
-            }
-        }
-    }
-
     Box(
         modifier = Modifier
             .heightIn(min = QuickActionGrooveDefaults.PillMinHeight)
-            .onGloballyPositioned { coords ->
-                pillLeftInRowPx = coords.positionInParent().x
-                pillWidthPx = coords.size.width.toFloat()
-            }
+            // Keep alpha = 1f on this outer layer so Compose never allocates a tight rectangular
+            // offscreen buffer that clips the blurred outer shadows or causes popping.
             .graphicsLayer {
                 val entry = entryProgressProvider().coerceIn(0f, 1f)
-                val edge = computeEdgeProgress()
-                val edgeScale = if (isReducedMotion) {
-                    1f
-                } else {
-                    lerp(1f, QuickActionGrooveDefaults.EDGE_MIN_SCALE, edge)
-                }
                 val sinkScale = lerp(1f, QuickActionGrooveDefaults.PRESS_SCALE, currentPressProgress)
-                val finalScale = edgeScale * sinkScale
 
                 transformOrigin = TransformOrigin.Center
-                scaleX = finalScale
-                scaleY = finalScale
-                alpha = lerp(1f, QuickActionGrooveDefaults.EDGE_MIN_ALPHA, edge) * entry
+                scaleX = sinkScale
+                scaleY = sinkScale
                 translationX = if (isReducedMotion) 0f else (1f - entry) * entrySlidePx
             }
             .drawWithCache {
@@ -591,15 +514,14 @@ private fun QuickActionGroovePill(
                     val c = currentColors
                     val dark = currentIsDark
                     val press = currentPressProgress.coerceIn(0f, 1f)
-                    val edge = computeEdgeProgress()
-                    val edgeShadowFactor = lerp(1f, QuickActionGrooveDefaults.EDGE_MIN_SHADOW, edge)
-                    val outerFactor = edgeShadowFactor * (1f - press)
+                    val entry = entryProgressProvider().coerceIn(0f, 1f)
+                    val outerFactor = (1f - press) * entry
 
                     drawIntoCanvas { canvas ->
                         val nc = canvas.nativeCanvas
 
-                        // 1. Raised pill dual soft outer shadows (top-left light source)
-                        if (outerFactor > 0.01f) {
+                        // 1. Raised pill dual soft outer shadows (constant across scroll; softens on press)
+                        if (outerFactor > 0.005f) {
                             outerDarkPaint.color = c.pillOuterShadow.copy(
                                 alpha = (if (dark) 0.9f else 0.78f) * outerFactor
                             ).toArgb()
@@ -618,21 +540,23 @@ private fun QuickActionGroovePill(
                         }
 
                         // 2. Pill surface fill
-                        fillPaint.color = c.pillFill.toArgb()
-                        nc.drawRoundRect(pillRect, radius, radius, fillPaint)
+                        if (entry > 0.001f) {
+                            fillPaint.color = c.pillFill.copy(alpha = c.pillFill.alpha * entry).toArgb()
+                            nc.drawRoundRect(pillRect, radius, radius, fillPaint)
+                        }
 
                         // 3. Soft inner shadow fading in on press
-                        if (press > 0.01f) {
+                        if (press > 0.005f && entry > 0.001f) {
                             nc.save()
                             nc.clipPath(clipPath)
 
                             innerShadowPaint.color = c.pillOuterShadow.copy(
-                                alpha = (if (dark) 0.72f else 0.5f) * press
+                                alpha = (if (dark) 0.72f else 0.5f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerTlRect, innerCornerRadius, innerCornerRadius, innerShadowPaint)
 
                             innerHighlightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = (if (dark) 0.45f else 0.7f) * press
+                                alpha = (if (dark) 0.45f else 0.7f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerBrRect, innerCornerRadius, innerCornerRadius, innerHighlightPaint)
 
@@ -641,11 +565,11 @@ private fun QuickActionGroovePill(
                     }
 
                     // Very soft top-left specular hairline when raised; fades out as pill sinks.
-                    if (outerFactor > 0.02f) {
+                    if (outerFactor > 0.005f) {
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    c.pillOuterHighlight.copy(alpha = (if (dark) 0.35f else 0.8f) * outerFactor),
+                                    c.pillOuterHighlight.copy(alpha = (if (dark) 0.55f else 0.8f) * outerFactor),
                                     Color.Transparent,
                                     c.pillOuterShadow.copy(alpha = (if (dark) 0.25f else 0.18f) * outerFactor)
                                 ),
@@ -680,6 +604,9 @@ private fun QuickActionGroovePill(
         contentAlignment = Alignment.Center
     ) {
         Row(
+            modifier = Modifier.graphicsLayer {
+                alpha = entryProgressProvider().coerceIn(0f, 1f)
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

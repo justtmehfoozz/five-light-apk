@@ -46,7 +46,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -567,12 +566,11 @@ fun HomeScreen(
     onOpenDailyPopup: ((DailyPopupContent) -> Unit)? = null,
     onOpenPrayerJourney: (() -> Unit)? = null,
     onOpenAdhkarSession: (com.example.data.model.AdhkarSession) -> Unit = {},
-    onQuickChipsTouchChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val quickChipsScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    val quickChipsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val coroutineScope = rememberCoroutineScope()
     val todayStr = todayDateString.ifEmpty { todayLog?.date ?: remember(hijriDate) { java.time.LocalDate.now().toString() } }
 
@@ -795,9 +793,8 @@ fun HomeScreen(
             }
             com.example.ui.components.QuickActionGrooveRow(
                 items = quickChipItems,
-                scrollState = quickChipsScrollState,
-                isHomeVisible = isActiveTab && !isHomeOverlayBlockingHeader,
-                onTouchStateChanged = onQuickChipsTouchChanged
+                listState = quickChipsListState,
+                isHomeVisible = isActiveTab && !isHomeOverlayBlockingHeader
             )
         }
 
