@@ -355,11 +355,12 @@ fun QuickActionGrooveRow(
                             nc.clipPath(clipPath)
 
                             if (dark) {
-                                // Dark mode: same soft glow (color, blur, strength) evenly around the entire groove.
-                                highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 0.65f else 0.35f
-                                ).toArgb()
-                                nc.drawRoundRect(evenGlowRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                // Dark mode: same inner shadow geometry as light mode, drawn as a soft white shade.
+                                shadowPaint.color = Color.White.copy(alpha = 0.11f).toArgb()
+                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
@@ -598,8 +599,8 @@ private fun QuickActionGroovePill(
                         }
                     }
 
-                    // Specular rim when raised; fades out as pill sinks. Same for both themes.
-                    if (outerFactor > 0.005f) {
+                    // Specular rim when raised; fades out as pill sinks. Light mode only (no rim on dark pills).
+                    if (!dark && outerFactor > 0.005f) {
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
