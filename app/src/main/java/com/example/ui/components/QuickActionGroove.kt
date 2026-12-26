@@ -355,9 +355,9 @@ fun QuickActionGrooveRow(
                             nc.clipPath(clipPath)
 
                             if (dark) {
-                                shadowPaint.color = Color.White.copy(alpha = 0.03f).toArgb()
+                                shadowPaint.color = Color.White.copy(alpha = 0.015f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.3f).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
