@@ -360,7 +360,13 @@ fun QuickActionGrooveRow(
                             nc.save()
                             nc.clipPath(clipPath)
 
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            if (dark) {
+                                // Dark mode: same soft glow (color, blur, strength) evenly around the entire groove.
+                                highlightPaint.color = c.grooveInnerHighlight.copy(
+                                    alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 0.65f else 0.35f
+                                ).toArgb()
+                                nc.drawRoundRect(evenGlowRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
@@ -557,7 +563,7 @@ private fun QuickActionGroovePill(
                         // 1. Raised pill dual soft outer shadows (constant across scroll; softens on press)
                         if (outerFactor > 0.005f) {
                             outerDarkPaint.color = c.pillOuterShadow.copy(
-                                alpha = 0.78f * outerFactor
+                                alpha = (if (dark) 0.9f else 0.78f) * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(darkOffsetX, darkOffsetY)
@@ -565,7 +571,7 @@ private fun QuickActionGroovePill(
                             nc.restore()
 
                             outerLightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = 0.95f * outerFactor
+                                alpha = (if (dark) 0.85f else 0.95f) * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(-lightOffsetX, -lightOffsetY)
@@ -585,12 +591,12 @@ private fun QuickActionGroovePill(
                             nc.clipPath(clipPath)
 
                             innerShadowPaint.color = c.pillOuterShadow.copy(
-                                alpha = 0.5f * press * entry
+                                alpha = (if (dark) 0.72f else 0.5f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerTlRect, innerCornerRadius, innerCornerRadius, innerShadowPaint)
 
                             innerHighlightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = 0.7f * press * entry
+                                alpha = (if (dark) 0.45f else 0.7f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerBrRect, innerCornerRadius, innerCornerRadius, innerHighlightPaint)
 
@@ -598,21 +604,49 @@ private fun QuickActionGroovePill(
                         }
                     }
 
-                    // Specular rim when raised; fades out as pill sinks. Same for both themes.
+                    // Specular rim when raised; fades out as pill sinks.
+                    // Dark mode: faint 1dp #2C2C32 highlight along the rounded top edge only.
+                    // Light mode: unchanged.
                     if (outerFactor > 0.005f) {
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    c.pillOuterHighlight.copy(alpha = 0.8f * outerFactor),
-                                    Color.Transparent,
-                                    c.pillOuterShadow.copy(alpha = 0.18f * outerFactor)
+                        if (dark) {
+                            val topStrokeWidth = 1.dp.toPx()
+                            val inset = topStrokeWidth / 2f
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        c.pillTopEdgeHighlight.copy(alpha = 0.85f * outerFactor),
+                                        c.pillTopEdgeHighlight.copy(alpha = 0.25f * outerFactor),
+                                        Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = h * 0.55f
                                 ),
-                                start = Offset(0f, 0f),
-                                end = Offset(w, h)
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-                            style = Stroke(width = 0.6.dp.toPx())
-                        )
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(
+                                    (w - topStrokeWidth).coerceAtLeast(0f),
+                                    (h - topStrokeWidth).coerceAtLeast(0f)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                    (radius - inset).coerceAtLeast(0f),
+                                    (radius - inset).coerceAtLeast(0f)
+                                ),
+                                style = Stroke(width = topStrokeWidth)
+                            )
+                        } else {
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        c.pillOuterHighlight.copy(alpha = 0.8f * outerFactor),
+                                        Color.Transparent,
+                                        c.pillOuterShadow.copy(alpha = 0.18f * outerFactor)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                                style = Stroke(width = 0.6.dp.toPx())
+                            )
+                        }
                     }
                 }
             }
