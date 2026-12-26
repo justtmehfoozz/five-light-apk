@@ -211,10 +211,10 @@ fun QuickActionGrooveRow(
         (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetX).toPx()
     }
     val grooveShadowDy = with(density) {
-        (if (isDark) 1.2.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx()
+        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx()
     }
     val grooveShadowBlur = with(density) {
-        (if (isDark) 2.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
+        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
     }
 
     // Keep latest colors readable in draw lambda without rebuilding BlurMaskFilter / Paths on theme flip.
@@ -377,20 +377,22 @@ fun QuickActionGrooveRow(
                             nc.restore()
                         }
 
-                        // Shared rim for both themes.
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    c.grooveInnerShadow.copy(alpha = 0.55f),
-                                    Color.Transparent,
-                                    c.grooveInnerHighlight.copy(alpha = 0.85f)
+                        // Light mode only: dark mode uses no outer rim outline.
+                        if (!dark) {
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        c.grooveInnerShadow.copy(alpha = 0.55f),
+                                        Color.Transparent,
+                                        c.grooveInnerHighlight.copy(alpha = 0.85f)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
                                 ),
-                                start = Offset(0f, 0f),
-                                end = Offset(w, h)
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-                            style = Stroke(width = rimWidthPx)
-                        )
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                                style = Stroke(width = rimWidthPx)
+                            )
+                        }
                     }
                 }
         )
