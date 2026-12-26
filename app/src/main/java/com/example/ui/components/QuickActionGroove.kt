@@ -96,6 +96,7 @@ object QuickActionGrooveDefaults {
 
     // Edge fade
     val EdgeFadeWidth = 20.dp
+    val DarkEdgeFadeWidth = 12.dp
 
     // Groove inner shadow (single top-left light source, ~25% smaller)
     val GrooveShadowOffsetX = 1.5.dp
@@ -205,6 +206,7 @@ fun QuickActionGrooveRow(
     }
 
     val edgeFadeWidthPx = with(density) { QuickActionGrooveDefaults.EdgeFadeWidth.toPx() }
+    val darkEdgeFadeWidthPx = with(density) { QuickActionGrooveDefaults.DarkEdgeFadeWidth.toPx() }
     val entrySlidePx = with(density) { QuickActionGrooveDefaults.EntrySlideOffset.toPx() }
 
     val grooveShadowDx = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetX.toPx() }
@@ -317,7 +319,8 @@ fun QuickActionGrooveRow(
                         val c = currentColors
                         val dark = currentIsDark
 
-                        // Soft edge fades (~20dp), drawn only when more content exists on that side.
+                        // Soft edge fades (20dp light, 12dp dark), drawn only when more content exists on that side.
+                        val activeEdgeFadeWidthPx = if (dark) darkEdgeFadeWidthPx else edgeFadeWidthPx
                         if (listState.canScrollBackward) {
                             drawRect(
                                 brush = Brush.horizontalGradient(
@@ -326,10 +329,10 @@ fun QuickActionGrooveRow(
                                         c.grooveFill.copy(alpha = 0f)
                                     ),
                                     startX = 0f,
-                                    endX = edgeFadeWidthPx
+                                    endX = activeEdgeFadeWidthPx
                                 ),
                                 topLeft = Offset.Zero,
-                                size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
+                                size = androidx.compose.ui.geometry.Size(activeEdgeFadeWidthPx, h)
                             )
                         }
 
@@ -340,11 +343,11 @@ fun QuickActionGrooveRow(
                                         c.grooveFill.copy(alpha = 0f),
                                         c.grooveFill
                                     ),
-                                    startX = w - edgeFadeWidthPx,
+                                    startX = w - activeEdgeFadeWidthPx,
                                     endX = w
                                 ),
-                                topLeft = Offset(w - edgeFadeWidthPx, 0f),
-                                size = androidx.compose.ui.geometry.Size(edgeFadeWidthPx, h)
+                                topLeft = Offset(w - activeEdgeFadeWidthPx, 0f),
+                                size = androidx.compose.ui.geometry.Size(activeEdgeFadeWidthPx, h)
                             )
                         }
 
@@ -599,32 +602,31 @@ private fun QuickActionGroovePill(
                     }
 
                     // Specular rim when raised; fades out as pill sinks.
-                    // Dark mode: faint 1dp #2C2C32 highlight along the rounded top edge only.
+                    // Dark mode: soft 1dp diagonal gradient (#2A2932 top-left -> #1D1C23 bottom-right) around full capsule.
                     // Light mode: unchanged.
                     if (outerFactor > 0.005f) {
                         if (dark) {
-                            val topStrokeWidth = 1.dp.toPx()
-                            val inset = topStrokeWidth / 2f
+                            val edgeStrokeWidth = 1.dp.toPx()
+                            val inset = edgeStrokeWidth / 2f
                             drawRoundRect(
-                                brush = Brush.verticalGradient(
+                                brush = Brush.linearGradient(
                                     colors = listOf(
-                                        c.pillTopEdgeHighlight.copy(alpha = 0.85f * outerFactor),
-                                        c.pillTopEdgeHighlight.copy(alpha = 0.25f * outerFactor),
-                                        Color.Transparent
+                                        c.pillEdgeTopLeft.copy(alpha = 0.85f * outerFactor),
+                                        c.pillEdgeBottomRight.copy(alpha = 0.85f * outerFactor)
                                     ),
-                                    startY = 0f,
-                                    endY = h * 0.55f
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
                                 ),
                                 topLeft = Offset(inset, inset),
                                 size = androidx.compose.ui.geometry.Size(
-                                    (w - topStrokeWidth).coerceAtLeast(0f),
-                                    (h - topStrokeWidth).coerceAtLeast(0f)
+                                    (w - edgeStrokeWidth).coerceAtLeast(0f),
+                                    (h - edgeStrokeWidth).coerceAtLeast(0f)
                                 ),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(
                                     (radius - inset).coerceAtLeast(0f),
                                     (radius - inset).coerceAtLeast(0f)
                                 ),
-                                style = Stroke(width = topStrokeWidth)
+                                style = Stroke(width = edgeStrokeWidth)
                             )
                         } else {
                             drawRoundRect(
