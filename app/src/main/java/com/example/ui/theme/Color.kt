@@ -36,13 +36,13 @@ val LightQuickChipGrooveColors = QuickChipGrooveColors(
 )
 
 val DarkQuickChipGrooveColors = QuickChipGrooveColors(
-    grooveFill = Color(0xFF0B0B0D),
+    grooveFill = Color(0xFF050506),
     grooveInnerShadow = Color(0xFF000000),
-    grooveInnerHighlight = Color(0xFF17171A),
-    pillFill = Color(0xFF19191D),
+    grooveInnerHighlight = Color(0xFF141417),
+    pillFill = Color(0xFF131316),
     pillOuterShadow = Color(0xFF000000),
-    pillOuterHighlight = Color(0xFF202025),
-    pillTopEdgeHighlight = Color(0xFF2C2C32),
+    pillOuterHighlight = Color(0xFF19191D),
+    pillTopEdgeHighlight = Color(0xFF242429),
     text = Color(0xFFECEAF0),
     icon = Color(0xFFB4AECB)
 )
