@@ -564,21 +564,49 @@ private fun QuickActionGroovePill(
                         }
                     }
 
-                    // Very soft top-left specular hairline when raised; fades out as pill sinks.
+                    // Specular rim when raised; fades out as pill sinks.
+                    // Dark mode: faint 1dp #2C2C32 highlight along the rounded top edge only.
+                    // Light mode: unchanged.
                     if (outerFactor > 0.005f) {
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    c.pillOuterHighlight.copy(alpha = (if (dark) 0.55f else 0.8f) * outerFactor),
-                                    Color.Transparent,
-                                    c.pillOuterShadow.copy(alpha = (if (dark) 0.25f else 0.18f) * outerFactor)
+                        if (dark) {
+                            val topStrokeWidth = 1.dp.toPx()
+                            val inset = topStrokeWidth / 2f
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        c.pillTopEdgeHighlight.copy(alpha = 0.85f * outerFactor),
+                                        c.pillTopEdgeHighlight.copy(alpha = 0.25f * outerFactor),
+                                        Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = h * 0.55f
                                 ),
-                                start = Offset(0f, 0f),
-                                end = Offset(w, h)
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-                            style = Stroke(width = 0.6.dp.toPx())
-                        )
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(
+                                    (w - topStrokeWidth).coerceAtLeast(0f),
+                                    (h - topStrokeWidth).coerceAtLeast(0f)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                    (radius - inset).coerceAtLeast(0f),
+                                    (radius - inset).coerceAtLeast(0f)
+                                ),
+                                style = Stroke(width = topStrokeWidth)
+                            )
+                        } else {
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        c.pillOuterHighlight.copy(alpha = 0.8f * outerFactor),
+                                        Color.Transparent,
+                                        c.pillOuterShadow.copy(alpha = 0.18f * outerFactor)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                                style = Stroke(width = 0.6.dp.toPx())
+                            )
+                        }
                     }
                 }
             }
