@@ -286,6 +286,13 @@ fun QuickActionGrooveRow(
                         w + halfStroke - grooveShadowDx,
                         h + halfStroke - grooveShadowDy
                     )
+                    // Centered full-perimeter soft glow ring for dark mode (even on top, right, bottom, left).
+                    val evenGlowRect = RectF(
+                        -halfStroke,
+                        -halfStroke,
+                        w + halfStroke,
+                        h + halfStroke
+                    )
 
                     val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.STROKE
@@ -341,29 +348,29 @@ fun QuickActionGrooveRow(
                             )
                         }
 
-                        // Real inner shadows clipped to the groove capsule above the pills.
+                        // Real inner shadows/glow clipped to the groove capsule above pills AND edge fades.
                         drawIntoCanvas { canvas ->
                             val nc = canvas.nativeCanvas
                             nc.save()
                             nc.clipPath(clipPath)
 
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                shadowPaint.color = c.grooveInnerShadow.copy(
-                                    alpha = if (dark) 0.92f else 0.88f
+                            if (dark) {
+                                // Dark mode: same soft glow (color, blur, strength) evenly around the entire groove.
+                                highlightPaint.color = c.grooveInnerHighlight.copy(
+                                    alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 0.65f else 0.35f
                                 ).toArgb()
+                                nc.drawRoundRect(evenGlowRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (dark) 0.65f else 0.55f
-                                ).toArgb()
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else {
-                                // Subtle non-BlurMaskFilter fallback for API 26-27
+                                // Subtle non-BlurMaskFilter fallback for API 26-27 (light mode)
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (dark) 0.35f else 0.40f
-                                ).toArgb()
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             }
 
