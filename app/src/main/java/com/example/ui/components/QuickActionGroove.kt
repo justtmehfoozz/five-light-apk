@@ -356,7 +356,7 @@ fun QuickActionGrooveRow(
 
                             if (dark) {
                                 // Dark mode: same inner shadow geometry as light mode, drawn as a soft white shade.
-                                shadowPaint.color = Color.White.copy(alpha = 0.11f).toArgb()
+                                shadowPaint.color = Color.White.copy(alpha = 0.07f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
                                 highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
