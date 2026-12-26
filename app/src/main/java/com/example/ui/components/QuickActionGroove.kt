@@ -245,6 +245,7 @@ fun QuickActionGrooveRow(
                 QuickActionGroovePill(
                     item = item,
                     colors = colors,
+                    isDark = isDark,
                     isReducedMotion = isReducedMotion,
                     entryProgressProvider = { entryAnim?.value ?: 1f },
                     entrySlidePx = entrySlidePx
@@ -402,6 +403,7 @@ fun QuickActionGrooveRow(
 private fun QuickActionGroovePill(
     item: QuickActionChipItem,
     colors: QuickChipGrooveColors,
+    isDark: Boolean,
     isReducedMotion: Boolean,
     entryProgressProvider: () -> Float,
     entrySlidePx: Float
@@ -428,6 +430,7 @@ private fun QuickActionGroovePill(
     )
 
     val currentColors by rememberUpdatedState(colors)
+    val currentIsDark by rememberUpdatedState(isDark)
     val currentPressProgress by rememberUpdatedState(pressProgress)
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
@@ -543,6 +546,7 @@ private fun QuickActionGroovePill(
 
                 onDrawBehind {
                     val c = currentColors
+                    val dark = currentIsDark
                     val press = currentPressProgress.coerceIn(0f, 1f)
                     val entry = entryProgressProvider().coerceIn(0f, 1f)
                     val outerFactor = (1f - press) * entry
@@ -550,10 +554,10 @@ private fun QuickActionGroovePill(
                     drawIntoCanvas { canvas ->
                         val nc = canvas.nativeCanvas
 
-                        // 1. Raised pill dual soft outer shadows (shared by both themes)
+                        // 1. Raised pill dual soft outer shadows (constant across scroll; softens on press)
                         if (outerFactor > 0.005f) {
                             outerDarkPaint.color = c.pillOuterShadow.copy(
-                                alpha = c.pillOuterShadow.alpha * 0.78f * outerFactor
+                                alpha = (if (dark) 0.9f else 0.78f) * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(darkOffsetX, darkOffsetY)
@@ -561,7 +565,7 @@ private fun QuickActionGroovePill(
                             nc.restore()
 
                             outerLightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = c.pillOuterHighlight.alpha * 0.95f * outerFactor
+                                alpha = (if (dark) 0.85f else 0.95f) * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(-lightOffsetX, -lightOffsetY)
@@ -575,18 +579,18 @@ private fun QuickActionGroovePill(
                             nc.drawRoundRect(pillRect, radius, radius, fillPaint)
                         }
 
-                        // 3. Soft inner shadow fading in on press (shared by both themes)
+                        // 3. Soft inner shadow fading in on press
                         if (press > 0.005f && entry > 0.001f) {
                             nc.save()
                             nc.clipPath(clipPath)
 
                             innerShadowPaint.color = c.pillOuterShadow.copy(
-                                alpha = c.pillOuterShadow.alpha * 0.5f * press * entry
+                                alpha = (if (dark) 0.72f else 0.5f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerTlRect, innerCornerRadius, innerCornerRadius, innerShadowPaint)
 
                             innerHighlightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = c.pillOuterHighlight.alpha * 0.7f * press * entry
+                                alpha = (if (dark) 0.45f else 0.7f) * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerBrRect, innerCornerRadius, innerCornerRadius, innerHighlightPaint)
 
@@ -594,14 +598,14 @@ private fun QuickActionGroovePill(
                         }
                     }
 
-                    // 4. Specular rim when raised; fades out as pill sinks (shared by both themes)
+                    // Specular rim when raised; fades out as pill sinks. Same for both themes.
                     if (outerFactor > 0.005f) {
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    c.pillOuterHighlight.copy(alpha = c.pillOuterHighlight.alpha * 0.8f * outerFactor),
+                                    c.pillOuterHighlight.copy(alpha = 0.8f * outerFactor),
                                     Color.Transparent,
-                                    c.pillOuterShadow.copy(alpha = c.pillOuterShadow.alpha * 0.18f * outerFactor)
+                                    c.pillOuterShadow.copy(alpha = 0.18f * outerFactor)
                                 ),
                                 start = Offset(0f, 0f),
                                 end = Offset(w, h)
