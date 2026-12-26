@@ -306,27 +306,6 @@ fun QuickActionGrooveRow(
                     val ringCornerRadius = radius + halfStroke
                     val rimWidthPx = 0.75.dp.toPx()
 
-                    // Dark-mode-only soft 6dp inner glow along the bottom-right edge (#101013).
-                    val darkGlowBlurPx = 6.dp.toPx()
-                    val darkGlowStrokeWidth = darkGlowBlurPx * 2f +
-                        maxOf(abs(grooveShadowDx), abs(grooveShadowDy)) * 2f + 16f
-                    val darkGlowHalf = darkGlowStrokeWidth / 2f
-                    val darkGlowExtra = darkGlowBlurPx * 2f + 8f
-                    val darkGlowBrRect = RectF(
-                        -darkGlowHalf - grooveShadowDx - darkGlowExtra,
-                        -darkGlowHalf - grooveShadowDy - darkGlowExtra,
-                        w + darkGlowHalf - grooveShadowDx,
-                        h + darkGlowHalf - grooveShadowDy
-                    )
-                    val darkGlowCornerRadius = radius + darkGlowHalf
-                    val darkGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        this.strokeWidth = darkGlowStrokeWidth
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            maskFilter = BlurMaskFilter(darkGlowBlurPx, BlurMaskFilter.Blur.NORMAL)
-                        }
-                    }
-
                     onDrawBehind {
                         val c = currentColors
                         val dark = currentIsDark
@@ -374,54 +353,25 @@ fun QuickActionGrooveRow(
                                 ).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                if (dark) {
-                                    darkGlowPaint.color = c.grooveBottomRightGlow.copy(alpha = 0.75f).toArgb()
-                                    nc.drawRoundRect(darkGlowBrRect, darkGlowCornerRadius, darkGlowCornerRadius, darkGlowPaint)
-                                } else {
-                                    highlightPaint.color = c.grooveInnerHighlight.copy(
-                                        alpha = 0.55f
-                                    ).toArgb()
-                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                                }
+                                highlightPaint.color = c.grooveInnerHighlight.copy(
+                                    alpha = if (dark) 0.65f else 0.55f
+                                ).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else {
                                 // Subtle non-BlurMaskFilter fallback for API 26-27
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                if (dark) {
-                                    darkGlowPaint.color = c.grooveBottomRightGlow.copy(alpha = 0.30f).toArgb()
-                                    nc.drawRoundRect(darkGlowBrRect, darkGlowCornerRadius, darkGlowCornerRadius, darkGlowPaint)
-                                } else {
-                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
-                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                                }
+                                highlightPaint.color = c.grooveInnerHighlight.copy(
+                                    alpha = if (dark) 0.35f else 0.40f
+                                ).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             }
 
                             nc.restore()
                         }
 
-                        // Drawn above pills and edge fade so pills slide under it and fades never erase it.
-                        if (dark) {
-                            val darkRimWidthPx = 1.dp.toPx()
-                            val inset = darkRimWidthPx / 2f
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(c.grooveRimTop, c.grooveRimBottom),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(w, h)
-                                ),
-                                topLeft = Offset(inset, inset),
-                                size = androidx.compose.ui.geometry.Size(
-                                    (w - darkRimWidthPx).coerceAtLeast(0f),
-                                    (h - darkRimWidthPx).coerceAtLeast(0f)
-                                ),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                                    (radius - inset).coerceAtLeast(0f),
-                                    (radius - inset).coerceAtLeast(0f)
-                                ),
-                                style = Stroke(width = darkRimWidthPx)
-                            )
-                        } else {
-                            // Light mode: unchanged.
+                        // Light mode only: dark mode uses no outer rim outline.
+                        if (!dark) {
                             drawRoundRect(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
