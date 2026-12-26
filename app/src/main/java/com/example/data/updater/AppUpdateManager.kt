@@ -58,6 +58,12 @@ class AppUpdateManager(private val context: Context) {
     private val _canInstallPackagesState = MutableStateFlow(false)
     val canInstallPackagesState: StateFlow<Boolean> = _canInstallPackagesState.asStateFlow()
 
+    val targetVersionCode: StateFlow<Long> = updatePreferences.targetVersionCode
+    val targetVersionName: StateFlow<String> = updatePreferences.targetVersionName
+
+    private val _animatedAppearVersionCode = MutableStateFlow(-1L)
+    val animatedAppearVersionCode: StateFlow<Long> = _animatedAppearVersionCode.asStateFlow()
+
     @Volatile
     private var pendingAutoInstallApkPath: String? = null
 
@@ -67,8 +73,29 @@ class AppUpdateManager(private val context: Context) {
     val currentVersionCode: Long = getInstalledVersionCode()
 
     init {
-        updatePreferences.clearIfInstalledUpToDate(currentVersionCode)
+        updatePreferences.discardUnnotifiedSimulatedTargetOnce()
+        val savedTarget = updatePreferences.getAvailableVersionCode()
+        if (savedTarget > 0L && currentVersionCode >= savedTarget) {
+            // Preserve saved target until the Home header finishes its reverse removal morph.
+            updatePreferences.clearAvailableFlagKeepTarget()
+            notificationHelper.cancelUpdateNotification()
+        }
         _canInstallPackagesState.value = canInstallPackages()
+    }
+
+    fun isJustUpdatedPendingRemoval(): Boolean {
+        val target = targetVersionCode.value
+        return target > 0L && currentVersionCode >= target
+    }
+
+    fun markPillAppearAnimated(versionCode: Long) {
+        _animatedAppearVersionCode.value = versionCode
+    }
+
+    fun completePillRemoval() {
+        updatePreferences.clearUpdateAvailable()
+        _animatedAppearVersionCode.value = -1L
+        notificationHelper.cancelUpdateNotification()
     }
 
     fun openUpdatePopup() {
@@ -540,7 +567,15 @@ class AppUpdateManager(private val context: Context) {
                 updatePreferences.setLastNotifiedVersionCode(rel.versionCode)
             }
         } else if (finalState is UpdateState.UpToDate) {
-            updatePreferences.clearUpdateAvailable()
+            val savedTarget = updatePreferences.getAvailableVersionCode()
+            if (savedTarget in 1L..currentVersionCode) {
+                // Keep pending just-updated target until the Home header finishes its removal morph.
+                updatePreferences.clearAvailableFlagKeepTarget()
+            } else {
+                // Release was withdrawn (or no target existed); clear target so pill morphs back.
+                updatePreferences.clearUpdateAvailable()
+                _animatedAppearVersionCode.value = -1L
+            }
             notificationHelper.cancelUpdateNotification()
         }
 

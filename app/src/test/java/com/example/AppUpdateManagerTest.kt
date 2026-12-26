@@ -273,4 +273,48 @@ class AppUpdateManagerTest {
         }
         assertEquals("GitHub servers are temporarily unavailable. Please try again later.", errMsg)
     }
+
+    @Test
+    fun testPersistedRealTargetPreservedUntilRemovalFinished() {
+        val prefs = context.getSharedPreferences("fivelight_update_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+
+        val installed = updateManager.currentVersionCode
+        updateManager.updatePreferences.setUpdateAvailable(
+            isAvailable = true,
+            versionCode = installed,
+            versionName = updateManager.currentVersionName
+        )
+        // Mark as notified like a real GitHub release so cleanup does not discard it.
+        updateManager.updatePreferences.setLastNotifiedVersionCode(installed)
+
+        val relaunched = AppUpdateManager(context)
+        assertEquals(installed, relaunched.targetVersionCode.value)
+        assertEquals(false, relaunched.updatePreferences.getIsUpdateAvailable())
+        assertTrue(relaunched.isJustUpdatedPendingRemoval())
+
+        relaunched.completePillRemoval()
+        assertEquals(-1L, relaunched.targetVersionCode.value)
+        assertEquals(false, relaunched.isJustUpdatedPendingRemoval())
+    }
+
+    @Test
+    fun testUnnotifiedSimulatedTargetDiscardedOnLaunchOnce() {
+        val prefs = context.getSharedPreferences("fivelight_update_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+
+        // Simulate a leftover target written by the removed debug simulator (no matching last-notified code).
+        val simulatedCode = updateManager.currentVersionCode + 1L
+        prefs.edit()
+            .putBoolean("key_update_available", true)
+            .putLong("key_available_version_code", simulatedCode)
+            .putString("key_available_version_name", "9.99")
+            .putLong("key_last_notified_version_code", -1L)
+            .putBoolean("key_simulator_cleanup_done", false)
+            .apply()
+
+        val relaunched = AppUpdateManager(context)
+        assertEquals(-1L, relaunched.targetVersionCode.value)
+        assertEquals(false, relaunched.updatePreferences.getIsUpdateAvailable())
+    }
 }

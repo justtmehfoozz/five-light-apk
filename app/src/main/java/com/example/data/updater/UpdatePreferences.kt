@@ -18,6 +18,12 @@ class UpdatePreferences private constructor(context: Context) {
     private val _isSnoozedBadgeVisible = MutableStateFlow(computeSnoozedBadgeVisible())
     val isSnoozedBadgeVisible: StateFlow<Boolean> = _isSnoozedBadgeVisible.asStateFlow()
 
+    private val _targetVersionCode = MutableStateFlow(getAvailableVersionCode())
+    val targetVersionCode: StateFlow<Long> = _targetVersionCode.asStateFlow()
+
+    private val _targetVersionName = MutableStateFlow(getAvailableVersionName())
+    val targetVersionName: StateFlow<String> = _targetVersionName.asStateFlow()
+
     private fun computeSnoozedBadgeVisible(): Boolean {
         val available = prefs.getBoolean(KEY_UPDATE_AVAILABLE, false)
         val snoozedVer = prefs.getString(KEY_SNOOZED_VERSION, "").orEmpty()
@@ -151,7 +157,41 @@ class UpdatePreferences private constructor(context: Context) {
         editor.apply()
 
         _isUpdateAvailable.value = isAvailable
+        _targetVersionCode.value = versionCode
+        _targetVersionName.value = versionName
         _isSnoozedBadgeVisible.value = computeSnoozedBadgeVisible()
+    }
+
+    /**
+     * Clears the available/snooze flags without removing the persisted target version so
+     * the Home header can still play the just-updated pill removal animation before clearing.
+     */
+    fun clearAvailableFlagKeepTarget() {
+        prefs.edit()
+            .putBoolean(KEY_UPDATE_AVAILABLE, false)
+            .putString(KEY_SNOOZED_VERSION, "")
+            .putInt(KEY_SNOOZE_COUNT, 0)
+            .putLong(KEY_LAST_DISMISSED_TIME, 0L)
+            .apply()
+        _isUpdateAvailable.value = false
+        _isSnoozedBadgeVisible.value = false
+    }
+
+    /**
+     * One-time cleanup on launch to discard any leftover pending update target written by the
+     * removed debug simulator (which never recorded KEY_LAST_NOTIFIED_VERSION_CODE).
+     * Real GitHub releases always record KEY_LAST_NOTIFIED_VERSION_CODE == available versionCode.
+     */
+    fun discardUnnotifiedSimulatedTargetOnce() {
+        if (prefs.getBoolean(KEY_SIMULATOR_CLEANUP_DONE, false)) {
+            return
+        }
+        val availableCode = getAvailableVersionCode()
+        val lastNotifiedCode = getLastNotifiedVersionCode()
+        if (availableCode > 0L && lastNotifiedCode != availableCode) {
+            clearUpdateAvailable()
+        }
+        prefs.edit().putBoolean(KEY_SIMULATOR_CLEANUP_DONE, true).apply()
     }
 
     fun setLastNotifiedVersionCode(versionCode: Long) {
@@ -174,6 +214,7 @@ class UpdatePreferences private constructor(context: Context) {
         private const val KEY_LAST_DISMISSED_TIME = "key_last_dismissed_time"
         private const val KEY_SNOOZE_COUNT = "key_snooze_count"
         private const val KEY_SNOOZED_VERSION = "key_snoozed_version"
+        private const val KEY_SIMULATOR_CLEANUP_DONE = "key_simulator_cleanup_done"
 
         const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
         const val SHORT_SNOOZE_MS = 24L * 60L * 60L * 1000L

@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                 val updateState by viewModel.appUpdateManager.updateState.collectAsStateWithLifecycle()
                 val showUpdatePopup by viewModel.appUpdateManager.showUpdatePopup.collectAsStateWithLifecycle()
                 val canInstallPackages by viewModel.appUpdateManager.canInstallPackagesState.collectAsStateWithLifecycle()
+                val targetUpdateVersionCode by viewModel.appUpdateManager.targetVersionCode.collectAsStateWithLifecycle()
+                val animatedPillAppearVersionCode by viewModel.appUpdateManager.animatedAppearVersionCode.collectAsStateWithLifecycle()
                 val isPlayingAudioGlobal by viewModel.isPlayingAudio.collectAsStateWithLifecycle()
                 val guestPermsPrefs = remember(activityContext) {
                     activityContext.getSharedPreferences("fivelight_guest_perms", Context.MODE_PRIVATE)
@@ -382,9 +384,12 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     onBack = { showPrayerJourneyOverlay = false }
                 )
 
+                var isHomeQuickChipsTouching by remember { mutableStateOf(false) }
+
                 val isPagerSwipeEnabled = !showSearchOverlay && !showSettingsSheet && !showExpandedPlayerSheet &&
                     (showPrayerMode.value == null) && !isQuranReadingModeActive && !isAdhkarReaderActive &&
-                    (exploreSubRoute == "main") && (activeDailyPopup == null) && !showPrayerJourneyOverlay
+                    (exploreSubRoute == "main") && (activeDailyPopup == null) && !showPrayerJourneyOverlay &&
+                    (pagerState.currentPage != 0 || !isHomeQuickChipsTouching)
 
                 Box(
                     modifier = Modifier
@@ -418,8 +423,13 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         activeDailyPopup,
                         showPrayerMode.value,
                         exploreSubRoute,
+                        targetUpdateVersionCode,
                         updateState
                     ) {
+                        val isJustUpdatedPendingRemoval =
+                            targetUpdateVersionCode > 0L &&
+                            viewModel.appUpdateManager.currentVersionCode >= targetUpdateVersionCode
+
                         val canAutoShowPopup =
                             isSplashFinished &&
                             hasSeenFiveLightPrelude &&
@@ -428,6 +438,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             authRouteState == "NONE" &&
                             !showLoginBottomSheet &&
                             isGuestPermissionDone &&
+                            !isJustUpdatedPendingRemoval &&
                             pagerState.currentPage == 0 &&
                             !isAdhkarReaderActive &&
                             !isQuranReadingModeActive &&
@@ -701,6 +712,26 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                         showSettingsSheet = true
                                     },
                                     isUpdateAvailable = isAppUpdateAvailable,
+                                    targetUpdateVersionCode = targetUpdateVersionCode,
+                                    installedVersionCode = viewModel.appUpdateManager.currentVersionCode,
+                                    animatedPillAppearVersionCode = animatedPillAppearVersionCode,
+                                    isHomeOverlayBlockingHeader = !isSplashFinished ||
+                                        !hasSeenFiveLightPrelude ||
+                                        !hasSeenAccountPrompt ||
+                                        isSetupRequired ||
+                                        authRouteState != "NONE" ||
+                                        showLoginBottomSheet ||
+                                        !isGuestPermissionDone ||
+                                        showSettingsSheet,
+                                    onOpenUpdatePopup = {
+                                        viewModel.appUpdateManager.openUpdatePopup()
+                                    },
+                                    onPillAppearAnimated = { versionCode ->
+                                        viewModel.appUpdateManager.markPillAppearAnimated(versionCode)
+                                    },
+                                    onPillRemovalFinished = {
+                                        viewModel.appUpdateManager.completePillRemoval()
+                                    },
                                     isActiveTab = (pagerState.currentPage == 0),
                                     onOpenDailyPopup = { popup -> activeDailyPopup = popup },
                                     onOpenPrayerJourney = { showPrayerJourneyOverlay = true },
@@ -708,6 +739,9 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                         openAdhkarSessionDirectly = session
                                         exploreSubRoute = "adhkar"
                                         navigateToPage(4)
+                                    },
+                                    onQuickChipsTouchChanged = { isTouching ->
+                                        isHomeQuickChipsTouching = isTouching
                                     }
                                 )
                             }

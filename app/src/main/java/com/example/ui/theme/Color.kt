@@ -11,6 +11,39 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 
+data class QuickChipGrooveColors(
+    val grooveFill: Color,
+    val grooveInnerShadow: Color,
+    val grooveInnerHighlight: Color,
+    val pillFill: Color,
+    val pillOuterShadow: Color,
+    val pillOuterHighlight: Color,
+    val text: Color,
+    val icon: Color
+)
+
+val LightQuickChipGrooveColors = QuickChipGrooveColors(
+    grooveFill = Color(0xFFEBE7DE),
+    grooveInnerShadow = Color(0xFFCFC9BD),
+    grooveInnerHighlight = Color(0xFFFFFDF8),
+    pillFill = Color(0xFFF8F5EE),
+    pillOuterShadow = Color(0xFFCBC5B8),
+    pillOuterHighlight = Color(0xFFFFFFFF),
+    text = Color(0xFF1F1D1A),
+    icon = Color(0xFF8D6B1E)
+)
+
+val DarkQuickChipGrooveColors = QuickChipGrooveColors(
+    grooveFill = Color(0xFF141416),
+    grooveInnerShadow = Color(0xFF08080A),
+    grooveInnerHighlight = Color(0xFF222226),
+    pillFill = Color(0xFF222226),
+    pillOuterShadow = Color(0xFF08080A),
+    pillOuterHighlight = Color(0xFF2B2B30),
+    text = Color(0xFFECEAF0),
+    icon = Color(0xFFB4AECB)
+)
+
 data class SemanticColors(
     val background: Color,
     val surface: Color,
@@ -31,7 +64,8 @@ data class SemanticColors(
     val dockIconInactive: Color,
     val dockIconActiveBg: Color,
     val dockIconActive: Color,
-    val dockActiveIndicator: Color
+    val dockActiveIndicator: Color,
+    val quickChipGroove: QuickChipGrooveColors
 )
 
 val LightSemanticColors = SemanticColors(
@@ -54,7 +88,8 @@ val LightSemanticColors = SemanticColors(
     dockIconInactive = Color(0xFF66635E),
     dockIconActiveBg = Color(0xFF302F2B),
     dockIconActive = Color(0xFFFFFFFF),
-    dockActiveIndicator = Color(0xFF302F2B)
+    dockActiveIndicator = Color(0xFF302F2B),
+    quickChipGroove = LightQuickChipGrooveColors
 )
 
 val DarkSemanticColors = SemanticColors(
@@ -77,7 +112,8 @@ val DarkSemanticColors = SemanticColors(
     dockIconInactive = Color(255, 255, 255, 166),
     dockIconActiveBg = Color(255, 255, 255, 46),
     dockIconActive = Color(0xFFFFFFFF),
-    dockActiveIndicator = Color(255, 255, 255, 46)
+    dockActiveIndicator = Color(255, 255, 255, 46),
+    quickChipGroove = DarkQuickChipGrooveColors
 )
 
 val LocalSemanticColors = compositionLocalOf { LightSemanticColors }
@@ -138,6 +174,7 @@ val Color.Companion.semanticAccentForeground: Color @Composable get() = LocalSem
 val Color.Companion.semanticSuccess: Color @Composable get() = LocalSemanticColors.current.success
 val Color.Companion.semanticError: Color @Composable get() = LocalSemanticColors.current.error
 val Color.Companion.semanticWarning: Color @Composable get() = LocalSemanticColors.current.warning
+val Color.Companion.semanticQuickChipGroove: QuickChipGrooveColors @Composable get() = LocalSemanticColors.current.quickChipGroove
 
 val Color.Companion.semanticDockBackgroundLight: Color get() = LightSemanticColors.dockBackground
 val Color.Companion.semanticDockBorderLight: Color get() = LightSemanticColors.dockBorder

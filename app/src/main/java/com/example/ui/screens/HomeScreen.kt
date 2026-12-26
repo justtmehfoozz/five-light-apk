@@ -46,6 +46,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -555,14 +556,23 @@ fun HomeScreen(
     onQuickAccessNavigate: (NavItem) -> Unit,
     onOpenSettings: () -> Unit,
     isUpdateAvailable: Boolean = false,
+    targetUpdateVersionCode: Long = -1L,
+    installedVersionCode: Long = 0L,
+    animatedPillAppearVersionCode: Long = -1L,
+    isHomeOverlayBlockingHeader: Boolean = false,
+    onOpenUpdatePopup: () -> Unit = {},
+    onPillAppearAnimated: (Long) -> Unit = {},
+    onPillRemovalFinished: () -> Unit = {},
     isActiveTab: Boolean = true,
     onOpenDailyPopup: ((DailyPopupContent) -> Unit)? = null,
     onOpenPrayerJourney: (() -> Unit)? = null,
     onOpenAdhkarSession: (com.example.data.model.AdhkarSession) -> Unit = {},
+    onQuickChipsTouchChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val quickChipsScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     val coroutineScope = rememberCoroutineScope()
     val todayStr = todayDateString.ifEmpty { todayLog?.date ?: remember(hijriDate) { java.time.LocalDate.now().toString() } }
 
@@ -712,40 +722,23 @@ fun HomeScreen(
                 title = "FiveLight",
                 bottomPadding = 0.dp,
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("header_search_btn"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable { onOpenSettings() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        if (isUpdateAvailable) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 1.dp, end = 1.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.semanticError)
-                                    .testTag("settings_update_badge")
-                            )
-                        }
+                    val effectiveTargetCode = if (targetUpdateVersionCode > 0L) {
+                        targetUpdateVersionCode
+                    } else if (isUpdateAvailable && installedVersionCode > 0L) {
+                        installedVersionCode + 1L
+                    } else {
+                        -1L
                     }
+                    com.example.ui.components.MorphingUpdateSettingsButton(
+                        targetVersionCode = effectiveTargetCode,
+                        installedVersionCode = installedVersionCode,
+                        animatedAppearVersionCode = animatedPillAppearVersionCode,
+                        isHomeVisible = isActiveTab && !isHomeOverlayBlockingHeader,
+                        onAppearAnimated = onPillAppearAnimated,
+                        onRemovalFinished = onPillRemovalFinished,
+                        onOpenUpdate = onOpenUpdatePopup,
+                        onOpenSettings = onOpenSettings
+                    )
                 },
                 subtitleContent = {
                     HomeHeaderDateSection(
@@ -756,53 +749,56 @@ fun HomeScreen(
             )
         }
 
-        // 2. CONTEXTUAL CHIPS ROW
+        // 2. CONTEXTUAL CHIPS ROW (Recessed soft-depth groove)
         item(key = "home_quick_chips") {
-            val chipScrollState = rememberScrollState()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(chipScrollState)
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                QuickActionChip(
-                    label = "Prayer Journey",
-                    icon = Icons.Filled.Explore,
-                    onClick = {
-                        if (onOpenPrayerJourney != null) {
-                            onOpenPrayerJourney()
-                        } else {
-                            showPrayerJourneySheet = true
+            val quickChipItems = remember(onOpenPrayerJourney, onOpenDailyPopup) {
+                listOf(
+                    com.example.ui.components.QuickActionChipItem(
+                        id = "prayer_journey",
+                        label = "Prayer Journey",
+                        icon = Icons.Filled.Explore,
+                        onClick = {
+                            if (onOpenPrayerJourney != null) {
+                                onOpenPrayerJourney()
+                            } else {
+                                showPrayerJourneySheet = true
+                            }
                         }
-                    }
-                )
-                QuickActionChip(
-                    label = "Dua of the Day",
-                    icon = Icons.Outlined.AutoAwesome,
-                    onClick = {
-                        val dua = DailyContentProvider.getDuaForDate()
-                        if (onOpenDailyPopup != null) {
-                            onOpenDailyPopup(DailyPopupContent.Dua(dua))
-                        } else {
-                            showDuaModal = true
+                    ),
+                    com.example.ui.components.QuickActionChipItem(
+                        id = "dua_of_the_day",
+                        label = "Dua of the Day",
+                        icon = Icons.Outlined.AutoAwesome,
+                        onClick = {
+                            val dua = DailyContentProvider.getDuaForDate()
+                            if (onOpenDailyPopup != null) {
+                                onOpenDailyPopup(DailyPopupContent.Dua(dua))
+                            } else {
+                                showDuaModal = true
+                            }
                         }
-                    }
-                )
-                QuickActionChip(
-                    label = "Hadith of the Day",
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    onClick = {
-                        val hadith = DailyContentProvider.getHadithForDate()
-                        if (onOpenDailyPopup != null) {
-                            onOpenDailyPopup(DailyPopupContent.Hadith(hadith))
-                        } else {
-                            showHadithModal = true
+                    ),
+                    com.example.ui.components.QuickActionChipItem(
+                        id = "hadith_of_the_day",
+                        label = "Hadith of the Day",
+                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        onClick = {
+                            val hadith = DailyContentProvider.getHadithForDate()
+                            if (onOpenDailyPopup != null) {
+                                onOpenDailyPopup(DailyPopupContent.Hadith(hadith))
+                            } else {
+                                showHadithModal = true
+                            }
                         }
-                    }
+                    )
                 )
             }
+            com.example.ui.components.QuickActionGrooveRow(
+                items = quickChipItems,
+                scrollState = quickChipsScrollState,
+                isHomeVisible = isActiveTab && !isHomeOverlayBlockingHeader,
+                onTouchStateChanged = onQuickChipsTouchChanged
+            )
         }
 
         var cardIndex = 0
@@ -1329,114 +1325,6 @@ private fun FrostedGlassPopupOverlay(
     }
 }
 
-@Composable
-fun QuickActionChip(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var isPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1.0f,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-        label = "chipScale"
-    )
-    val alpha by animateFloatAsState(
-        targetValue = if (isPressed) 0.85f else 1.0f,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-        label = "chipAlpha"
-    )
-
-    val isDark = MaterialTheme.colorScheme.background.run { (red + green + blue) < 1.5f }
-
-    // Elongated rounded-pill shape surface colors
-    val pillBg = if (isDark) {
-        if (isPressed) com.example.ui.theme.SurfaceVariantDark else com.example.ui.theme.SurfaceDark
-    } else {
-        if (isPressed) com.example.ui.theme.SurfaceVariantLight else com.example.ui.theme.SurfaceLight
-    }
-
-    // Clearly visible outer boundary
-    val outerBorder = if (isDark) {
-        com.example.ui.theme.BorderDark
-    } else {
-        com.example.ui.theme.BorderLight
-    }
-
-    // Subtle inner highlight stroke
-    val innerHighlight = if (isDark) {
-        com.example.ui.theme.TextPrimary.copy(alpha = 0.17f)
-    } else {
-        com.example.ui.theme.TextPrimaryLight.copy(alpha = 0.25f)
-    }
-
-    // Clean, high contrast text and icon color
-    val contentColor = if (isDark) {
-        com.example.ui.theme.TextPrimary
-    } else {
-        com.example.ui.theme.TextPrimaryLight
-    }
-
-    Box(
-        modifier = modifier
-            .height(44.dp)
-            .scale(scale)
-            .graphicsLayer { this.alpha = alpha }
-            .shadow(
-                elevation = if (isDark) 2.dp else 1.dp,
-                shape = CircleShape,
-                clip = false
-            )
-            .clip(CircleShape)
-            .background(pillBg)
-            .border(
-                border = BorderStroke(1.dp, outerBorder),
-                shape = CircleShape
-            )
-            .border(
-                border = BorderStroke(0.5.dp, innerHighlight),
-                shape = CircleShape
-            )
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        isPressed = true
-                        tryAwaitRelease()
-                        isPressed = false
-                    },
-                    onTap = { onClick() }
-                )
-            }
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.5.sp,
-                color = contentColor,
-                maxLines = 1
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
