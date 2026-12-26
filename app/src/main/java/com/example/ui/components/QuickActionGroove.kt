@@ -354,12 +354,7 @@ fun QuickActionGrooveRow(
                             nc.save()
                             nc.clipPath(clipPath)
 
-                            if (dark) {
-                                shadowPaint.color = Color.White.copy(alpha = 0.015f).toArgb()
-                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.3f).toArgb()
-                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
@@ -376,22 +371,20 @@ fun QuickActionGrooveRow(
                             nc.restore()
                         }
 
-                        // Light mode only: dark mode uses no outer rim outline.
-                        if (!dark) {
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        c.grooveInnerShadow.copy(alpha = 0.55f),
-                                        Color.Transparent,
-                                        c.grooveInnerHighlight.copy(alpha = 0.85f)
-                                    ),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(w, h)
+                        // Shared rim for both themes.
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    c.grooveInnerShadow.copy(alpha = 0.55f),
+                                    Color.Transparent,
+                                    c.grooveInnerHighlight.copy(alpha = 0.85f)
                                 ),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-                                style = Stroke(width = rimWidthPx)
-                            )
-                        }
+                                start = Offset(0f, 0f),
+                                end = Offset(w, h)
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                            style = Stroke(width = rimWidthPx)
+                        )
                     }
                 }
         )
@@ -556,7 +549,7 @@ private fun QuickActionGroovePill(
                         // 1. Raised pill dual soft outer shadows (constant across scroll; softens on press)
                         if (outerFactor > 0.005f) {
                             outerDarkPaint.color = c.pillOuterShadow.copy(
-                                alpha = (if (dark) 0.9f else 0.78f) * outerFactor
+                                alpha = 0.78f * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(darkOffsetX, darkOffsetY)
@@ -564,7 +557,7 @@ private fun QuickActionGroovePill(
                             nc.restore()
 
                             outerLightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = (if (dark) 0.85f else 0.95f) * outerFactor
+                                alpha = 0.95f * outerFactor
                             ).toArgb()
                             nc.save()
                             nc.translate(-lightOffsetX, -lightOffsetY)
@@ -584,12 +577,12 @@ private fun QuickActionGroovePill(
                             nc.clipPath(clipPath)
 
                             innerShadowPaint.color = c.pillOuterShadow.copy(
-                                alpha = (if (dark) 0.72f else 0.5f) * press * entry
+                                alpha = 0.5f * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerTlRect, innerCornerRadius, innerCornerRadius, innerShadowPaint)
 
                             innerHighlightPaint.color = c.pillOuterHighlight.copy(
-                                alpha = (if (dark) 0.45f else 0.7f) * press * entry
+                                alpha = 0.7f * press * entry
                             ).toArgb()
                             nc.drawRoundRect(innerBrRect, innerCornerRadius, innerCornerRadius, innerHighlightPaint)
 
@@ -597,8 +590,8 @@ private fun QuickActionGroovePill(
                         }
                     }
 
-                    // Specular rim when raised; fades out as pill sinks. Light mode only (no rim on dark pills).
-                    if (!dark && outerFactor > 0.005f) {
+                    // Specular rim when raised; fades out as pill sinks. Same for both themes.
+                    if (outerFactor > 0.005f) {
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
