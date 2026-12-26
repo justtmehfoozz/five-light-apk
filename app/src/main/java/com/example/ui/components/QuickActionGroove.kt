@@ -351,36 +351,63 @@ fun QuickActionGrooveRow(
                                 ).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (dark) 0.85f else 0.55f
-                                ).toArgb()
-                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                // Light mode only: dark mode uses the continuous 1dp vertical-gradient rim below.
+                                if (!dark) {
+                                    highlightPaint.color = c.grooveInnerHighlight.copy(
+                                        alpha = 0.55f
+                                    ).toArgb()
+                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                }
                             } else {
                                 // Subtle non-BlurMaskFilter fallback for API 26-27
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
-                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                if (!dark) {
+                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
+                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                }
                             }
 
                             nc.restore()
                         }
 
-                        // Ultra-subtle inner lip rim matching top-left light source so the recessed edge
-                        // reads crisply over sliding pills without looking like a heavy border.
-                        drawRoundRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    c.grooveInnerShadow.copy(alpha = if (dark) 0.7f else 0.55f),
-                                    Color.Transparent,
-                                    c.grooveInnerHighlight.copy(alpha = if (dark) 0.65f else 0.85f)
+                        // Drawn above pills and edge fade so pills slide under it and fades never erase it.
+                        if (dark) {
+                            val darkRimWidthPx = 1.dp.toPx()
+                            val inset = darkRimWidthPx / 2f
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(c.grooveRimTop, c.grooveRimBottom),
+                                    startY = 0f,
+                                    endY = h
                                 ),
-                                start = Offset(0f, 0f),
-                                end = Offset(w, h)
-                            ),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-                            style = Stroke(width = rimWidthPx)
-                        )
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(
+                                    (w - darkRimWidthPx).coerceAtLeast(0f),
+                                    (h - darkRimWidthPx).coerceAtLeast(0f)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                    (radius - inset).coerceAtLeast(0f),
+                                    (radius - inset).coerceAtLeast(0f)
+                                ),
+                                style = Stroke(width = darkRimWidthPx)
+                            )
+                        } else {
+                            // Light mode: unchanged.
+                            drawRoundRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        c.grooveInnerShadow.copy(alpha = 0.55f),
+                                        Color.Transparent,
+                                        c.grooveInnerHighlight.copy(alpha = 0.85f)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                                style = Stroke(width = rimWidthPx)
+                            )
+                        }
                     }
                 }
         )
