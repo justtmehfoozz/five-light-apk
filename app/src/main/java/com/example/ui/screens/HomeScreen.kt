@@ -1,12 +1,18 @@
 package com.example.ui.screens
 
+import com.example.ui.components.HeroPrayerReminderPill
 import com.example.ui.components.PrayerCardMenuState
 import com.example.ui.components.PrayerStatusMorphMenuOverlay
 import com.example.ui.components.QuickActionGrooveDefaults
+import com.example.ui.components.REMINDER_CONFIRM_DURATION_MS
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.TopProgressiveBackdropBlurDefaults
 import com.example.ui.components.TopProgressiveBlurContainer
+import com.example.ui.components.evaluateCurrentPrayerReminder
 import com.example.ui.components.fiveLightPopupGlass
+import com.example.ui.components.formatPrayerReminderConfirmation
+import com.example.ui.components.formatPrayerReminderPrompt
+import com.example.ui.components.neumorphicCircularDialWell
 import com.example.ui.components.neumorphicGrooveOverlay
 import com.example.ui.components.neumorphicRaisedSurface
 import com.example.ui.components.rememberPredictiveBackState
@@ -866,6 +872,11 @@ fun HomeScreen(
                         onToggle = { onTogglePrayer(heroPrayer.name) },
                         onSetStatus = { s -> onSetPrayerStatus(heroPrayer.name, s) },
                         isFriday = isFriday,
+                        prayerTimes = prayerTimes,
+                        todayLog = todayLog,
+                        selectedTranslation = selectedTranslation,
+                        onSetPrayerStatusByName = onSetPrayerStatus,
+                        onShowUndoSnackbar = showUndoSnackbar,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
                 }
@@ -1378,17 +1389,27 @@ fun FeaturedPrayerHeroCard(
     onToggle: () -> Unit = {},
     onSetStatus: (com.example.data.model.PrayerStatus) -> Unit = {},
     isFriday: Boolean = false,
+    prayerTimes: List<PrayerItem> = emptyList(),
+    todayLog: PrayerLogEntity? = null,
+    selectedTranslation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH,
+    onSetPrayerStatusByName: (PrayerName, com.example.data.model.PrayerStatus) -> Unit = { _, _ -> },
+    onShowUndoSnackbar: (message: String, onUndo: () -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val colors = Color.semanticQuickChipGroove
     val isDark = isAppInDarkTheme()
-    val accentColor = if (isDark) HeroAccentTintDark else MaterialTheme.colorScheme.primary
+    val accentColor = colors.icon
     val secondsUrgentColor = if (isDark) HeroSecondsUrgentDark else HeroSecondsUrgentLight
     val nextPillBg = MaterialTheme.colorScheme.primary
     val nextPillText = Color.semanticAccentForeground
     val dividerColor = MaterialTheme.colorScheme.outline
     val clockRingColor = MaterialTheme.colorScheme.outline
     val clockTickColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val clockHandColor = MaterialTheme.colorScheme.onSurface
+    val clockHandColor = colors.text
+
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val isVibrationEnabled = LocalVibrationEnabled.current
 
     // Reduced motion accessibility check
     val context = LocalContext.current
@@ -1408,6 +1429,65 @@ fun FeaturedPrayerHeroCard(
         } catch (_: Exception) {
             false
         }
+    }
+
+    // Lifecycle-aware clock reference for the current-prayer ending reminder (updates every 15s and on resume).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val reminderNowMillis by produceState(
+        initialValue = System.currentTimeMillis(),
+        key1 = prayerTimes,
+        key2 = lifecycleOwner
+    ) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                value = System.currentTimeMillis()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        try {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(15_000L)
+            }
+        } finally {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val reminderState = remember(prayerTimes, todayLog, isFriday, reminderNowMillis) {
+        evaluateCurrentPrayerReminder(
+            prayerTimes = prayerTimes,
+            todayLog = todayLog,
+            isFriday = isFriday,
+            nowMillis = reminderNowMillis
+        )
+    }
+
+    // Brief 2-second confirmation state after tapping the reminder pill (Undo clears it immediately).
+    var confirmingPrayer by remember { mutableStateOf<Pair<PrayerName, String>?>(null) }
+    var lastShownPromptPrayer by remember { mutableStateOf<Pair<PrayerName, String>?>(null) }
+    LaunchedEffect(reminderState) {
+        if (reminderState != null) {
+            lastShownPromptPrayer = reminderState.prayerName to reminderState.displayName
+        }
+    }
+    LaunchedEffect(confirmingPrayer) {
+        if (confirmingPrayer != null) {
+            delay(REMINDER_CONFIRM_DURATION_MS)
+            confirmingPrayer = null
+        }
+    }
+
+    val isReminderVisible = reminderState != null || confirmingPrayer != null
+    val isReminderConfirmed = confirmingPrayer != null
+    val activeReminderDisplayName = confirmingPrayer?.second
+        ?: reminderState?.displayName
+        ?: lastShownPromptPrayer?.second
+        ?: getPrayerDisplayName(prayer.name, isFriday)
+    val reminderText = if (isReminderConfirmed) {
+        formatPrayerReminderConfirmation(activeReminderDisplayName, selectedTranslation)
+    } else {
+        formatPrayerReminderPrompt(activeReminderDisplayName, selectedTranslation)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "hero_alive_transitions")
@@ -1440,15 +1520,15 @@ fun FeaturedPrayerHeroCard(
         rememberUpdatedState(1.0f)
     }
 
+    // Keep alpha = 1f on this outer raised card so blurred outer shadows are never clipped.
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline,
-                shape = RoundedCornerShape(24.dp)
+            .neumorphicRaisedSurface(
+                colors = colors,
+                isDark = isDark,
+                pressProgressProvider = { 0f },
+                cornerRadius = 24.dp
             )
             .padding(vertical = 16.dp)
             .testTag("featured_hero_card")
@@ -1460,79 +1540,108 @@ fun FeaturedPrayerHeroCard(
         val maxSlotWidth = ((maxWidth - dividerWidth - minGap * 4) / 2f).coerceAtLeast(80.dp)
         val slotSize = minOf(maxSlotWidth, 140.dp)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left half: proportional analog clock, vertically & horizontally centred
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                HeroAnalogClock(
-                    prayer = prayer,
-                    remainingMillis = remainingMillis,
-                    prayerIdentity = prayerIdentity,
-                    isCardOnScreen = isCardOnScreen,
-                    ringColor = clockRingColor,
-                    tickColor = clockTickColor,
-                    handColor = clockHandColor,
-                    accentColor = accentColor,
-                    secondsUrgentColor = secondsUrgentColor,
-                    isUrgent = isUrgent,
-                    isReducedMotion = isReducedMotion,
-                    modifier = Modifier
-                        .size(slotSize)
-                        .aspectRatio(1f)
-                )
-            }
-
-            // Centre 1dp vertical divider (~70dp tall, not touching card edges)
-            Box(
-                modifier = Modifier
-                    .width(dividerWidth)
-                    .height(70.dp)
-                    .background(dividerColor)
-            )
-
-            // Right half: single centred column with name/Arabic/Next, PRAYER IN, countdown, prayer time
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(slotSize)
-                        .heightIn(min = slotSize),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                // Left half: proportional analog clock, vertically & horizontally centred
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
-                    HeroHeaderLine(
-                        displayName = getPrayerDisplayName(prayer.name, isFriday),
-                        arabicName = getPrayerArabicName(prayer.name, isFriday),
-                        nextPillBg = nextPillBg,
-                        nextPillText = nextPillText,
-                        maxWidth = slotSize
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    HeroCountdownDisplay(
-                        countdown = countdown,
+                    HeroAnalogClock(
+                        prayer = prayer,
+                        remainingMillis = remainingMillis,
+                        prayerIdentity = prayerIdentity,
+                        isCardOnScreen = isCardOnScreen,
+                        ringColor = clockRingColor,
+                        tickColor = clockTickColor,
+                        handColor = clockHandColor,
+                        accentColor = accentColor,
+                        secondsUrgentColor = secondsUrgentColor,
                         isUrgent = isUrgent,
-                        urgencyBaseScaleState = urgencyBaseScaleState,
-                        heartbeatPulseState = heartbeatPulseState,
-                        maxWidth = slotSize
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    HeroPrayerTimeText(
-                        timeFormatted = prayer.timeFormatted,
-                        maxWidth = slotSize
+                        isReducedMotion = isReducedMotion,
+                        colors = colors,
+                        isDark = isDark,
+                        modifier = Modifier
+                            .size(slotSize)
+                            .aspectRatio(1f)
                     )
                 }
+
+                // Centre 1dp vertical divider (~70dp tall, not touching card edges)
+                Box(
+                    modifier = Modifier
+                        .width(dividerWidth)
+                        .height(70.dp)
+                        .background(dividerColor)
+                )
+
+                // Right half: single centred column with name/Arabic/Next, PRAYER IN, countdown, prayer time
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(slotSize)
+                            .heightIn(min = slotSize),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        HeroHeaderLine(
+                            displayName = getPrayerDisplayName(prayer.name, isFriday),
+                            arabicName = getPrayerArabicName(prayer.name, isFriday),
+                            nextPillBg = nextPillBg,
+                            nextPillText = nextPillText,
+                            maxWidth = slotSize
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        HeroCountdownDisplay(
+                            countdown = countdown,
+                            isUrgent = isUrgent,
+                            urgencyBaseScaleState = urgencyBaseScaleState,
+                            heartbeatPulseState = heartbeatPulseState,
+                            maxWidth = slotSize
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        HeroPrayerTimeText(
+                            timeFormatted = prayer.timeFormatted,
+                            maxWidth = slotSize
+                        )
+                    }
+                }
             }
+
+            HeroPrayerReminderPill(
+                visible = isReminderVisible,
+                text = reminderText,
+                isConfirmed = isReminderConfirmed,
+                colors = colors,
+                isDark = isDark,
+                isReducedMotion = isReducedMotion,
+                onClick = {
+                    val target = reminderState ?: return@HeroPrayerReminderPill
+                    val previousStatus = when {
+                        todayLog?.isCompleted(target.prayerName) == true -> com.example.data.model.PrayerStatus.PRAYED
+                        todayLog?.isMissed(target.prayerName) == true -> com.example.data.model.PrayerStatus.MISSED
+                        else -> com.example.data.model.PrayerStatus.NEEDS_INPUT
+                    }
+                    FiveLightHaptics.performLightTap(view, haptic, isVibrationEnabled)
+                    confirmingPrayer = target.prayerName to target.displayName
+                    onSetPrayerStatusByName(target.prayerName, com.example.data.model.PrayerStatus.PRAYED)
+                    val undoMsg = formatPrayerReminderConfirmation(target.displayName, selectedTranslation)
+                    onShowUndoSnackbar(undoMsg) {
+                        confirmingPrayer = null
+                        onSetPrayerStatusByName(target.prayerName, previousStatus)
+                    }
+                }
+            )
         }
     }
 }
@@ -1717,6 +1826,8 @@ private fun HeroAnalogClock(
     secondsUrgentColor: Color = accentColor,
     isUrgent: Boolean = false,
     isReducedMotion: Boolean = false,
+    colors: QuickChipGrooveColors = Color.semanticQuickChipGroove,
+    isDark: Boolean = isAppInDarkTheme(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -2062,166 +2173,287 @@ private fun HeroAnalogClock(
         }
     }
 
-    // Reusable Calendar inside Canvas draw phase to avoid per-frame allocations.
+    // Reusable Calendar and cached Paints for zero per-frame allocations during 60fps sweep.
     val drawCalendar = remember {
         java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone)
     }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val handShadowPaint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val blurPx = with(density) { 1.8.dp.toPx() }
+                maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+    }
+    val knobShadowPaint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val blurPx = with(density) { 1.6.dp.toPx() }
+                maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+    }
 
-    Canvas(
-        modifier = modifier.then(
-            Modifier.semantics {
+    // Layer 1: cached static dial (recessed circular well + inner shadows + engraved 12/3/6/9 notches).
+    // Layer 2: dynamic Canvas redrawing ONLY arc track, arc, raised hands (fixed screen-space shadows), and knob.
+    Box(
+        modifier = modifier
+            .neumorphicCircularDialWell(
+                colors = colors,
+                isDark = isDark,
+                accentColor = accentColor
+            )
+            .semantics {
                 contentDescription = "Analog clock showing current time"
             }
-        )
     ) {
-        val diameter = minOf(size.width, size.height)
-        val center = Offset(size.width / 2f, size.height / 2f)
-        // Scale all stroke widths, ticks, hands, and centre dot proportionally to the 88dp reference.
-        val arcStrokeWidth = diameter * (3f / 88f)
-        val ringStrokeWidth = diameter * (1.5f / 88f)
-        val radius = (diameter - arcStrokeWidth) / 2f
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val diameter = minOf(size.width, size.height)
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val arcStrokeWidth = diameter * (3f / 88f)
+            val radius = (diameter - arcStrokeWidth) / 2f
 
-        // Read animated values inside draw scope only so the card does not recompose each frame.
-        val drawnArcSweep = if (arcState.isAnimating) {
-            arcSweepAnim.value.coerceIn(0f, 360f)
-        } else if (showArc) {
-            sweepAngle
-        } else {
-            0f
-        }
-        val dialSweepProgress = handSweepProgress.value
-        val sPresence = handProgress.value.coerceIn(0f, 1f)
-
-        val liveMinuteSweepFrom12: Float
-        val liveHourSweepFrom12: Float
-        val drawnSecondsAngleDeg: Float
-        if ((targetVisible || sPresence > 0f) && !isReducedMotion) {
-            val activeTz = com.example.data.util.PrayerCalc.activeTimeZone
-            if (drawCalendar.timeZone.id != activeTz.id) {
-                drawCalendar.timeZone = activeTz
+            // Fixed screen-coordinate light offsets (top-left light source, never rotated with hands).
+            val handShadowDx = 1.2.dp.toPx()
+            val handShadowDy = 1.6.dp.toPx()
+            val secShadowDx = 1.8.dp.toPx()
+            val secShadowDy = 2.4.dp.toPx()
+            val edgeHighlightDx = -0.45.dp.toPx()
+            val edgeHighlightDy = -0.45.dp.toPx()
+            val shadowColor = colors.pillOuterShadow.copy(alpha = if (isDark) 0.72f else 0.42f).toArgb()
+            val secShadowColor = colors.pillOuterShadow.copy(alpha = if (isDark) 0.78f else 0.46f).toArgb()
+            val handEdgeColor = if (isDark) {
+                Color.White.copy(alpha = 0.24f)
+            } else {
+                colors.pillOuterHighlight.copy(alpha = 0.78f)
             }
-            drawCalendar.timeInMillis = smoothNowMillis.longValue
-            val dHour = drawCalendar.get(java.util.Calendar.HOUR)
-            val dMinute = drawCalendar.get(java.util.Calendar.MINUTE)
-            val dSecond = drawCalendar.get(java.util.Calendar.SECOND)
-            val dMillis = drawCalendar.get(java.util.Calendar.MILLISECOND)
-            val continuousSec = dSecond + dMillis / 1000f
-            val continuousMin = dMinute + continuousSec / 60f
-            val continuousHour = dHour + continuousMin / 60f
-            liveMinuteSweepFrom12 = (continuousMin / 60f) * 360f
-            liveHourSweepFrom12 = (continuousHour / 12f) * 360f
-            drawnSecondsAngleDeg = continuousSec * 6f - 90f
-        } else {
-            liveMinuteSweepFrom12 = minuteSweepFrom12
-            liveHourSweepFrom12 = hourSweepFrom12
-            drawnSecondsAngleDeg = tickSecondsAngleDeg
-        }
 
-        val drawnHourAngleDeg = -90f + liveHourSweepFrom12 * dialSweepProgress
-        val drawnMinuteAngleDeg = -90f + liveMinuteSweepFrom12 * dialSweepProgress
+            // Read animated values inside draw scope only so the card does not recompose each frame.
+            val drawnArcSweep = if (arcState.isAnimating) {
+                arcSweepAnim.value.coerceIn(0f, 360f)
+            } else if (showArc) {
+                sweepAngle
+            } else {
+                0f
+            }
+            val dialSweepProgress = handSweepProgress.value
+            val sPresence = handProgress.value.coerceIn(0f, 1f)
 
-        // 1. Thin outer ring
-        drawCircle(
-            color = ringColor,
-            radius = radius,
-            center = center,
-            style = Stroke(width = ringStrokeWidth)
-        )
+            val liveMinuteSweepFrom12: Float
+            val liveHourSweepFrom12: Float
+            val drawnSecondsAngleDeg: Float
+            if ((targetVisible || sPresence > 0f) && !isReducedMotion) {
+                val activeTz = com.example.data.util.PrayerCalc.activeTimeZone
+                if (drawCalendar.timeZone.id != activeTz.id) {
+                    drawCalendar.timeZone = activeTz
+                }
+                drawCalendar.timeInMillis = smoothNowMillis.longValue
+                val dHour = drawCalendar.get(java.util.Calendar.HOUR)
+                val dMinute = drawCalendar.get(java.util.Calendar.MINUTE)
+                val dSecond = drawCalendar.get(java.util.Calendar.SECOND)
+                val dMillis = drawCalendar.get(java.util.Calendar.MILLISECOND)
+                val continuousSec = dSecond + dMillis / 1000f
+                val continuousMin = dMinute + continuousSec / 60f
+                val continuousHour = dHour + continuousMin / 60f
+                liveMinuteSweepFrom12 = (continuousMin / 60f) * 360f
+                liveHourSweepFrom12 = (continuousHour / 12f) * 360f
+                drawnSecondsAngleDeg = continuousSec * 6f - 90f
+            } else {
+                liveMinuteSweepFrom12 = minuteSweepFrom12
+                liveHourSweepFrom12 = hourSweepFrom12
+                drawnSecondsAngleDeg = tickSecondsAngleDeg
+            }
 
-        // 2. 4 ticks at 12, 3, 6, 9
-        val tickStrokeWidth = diameter * (1.5f / 88f)
-        val tickOuter = radius - diameter * (3f / 88f)
-        val tickInner = tickOuter - diameter * (5f / 88f)
-        for (i in 0 until 4) {
-            val angleRad = Math.toRadians((i * 90 - 90).toDouble())
-            val cosA = cos(angleRad).toFloat()
-            val sinA = sin(angleRad).toFloat()
-            drawLine(
-                color = tickColor,
-                start = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner),
-                end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter),
-                strokeWidth = tickStrokeWidth,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
-        }
+            val drawnHourAngleDeg = -90f + liveHourSweepFrom12 * dialSweepProgress
+            val drawnMinuteAngleDeg = -90f + liveMinuteSweepFrom12 * dialSweepProgress
 
-        // 3. Countdown arc (only when 60 minutes or less remain), clockwise from current minute to prayer minute + arc-tip dot
-        if (drawnArcSweep > 0.5f) {
-            drawArc(
-                color = accentColor,
-                startAngle = minuteAngleDeg,
-                sweepAngle = drawnArcSweep,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2f, radius * 2f),
-                style = Stroke(
-                    width = arcStrokeWidth,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+            // 1. Countdown arc + shallow recessed track (visible ONLY with the arc in the last hour)
+            if (drawnArcSweep > 0.5f) {
+                val trackStrokeWidth = arcStrokeWidth * 1.25f
+                val trackColor = if (isDark) {
+                    Color.Black.copy(alpha = 0.55f)
+                } else {
+                    colors.grooveInnerShadow.copy(alpha = 0.45f)
+                }
+                val trackRimColor = if (isDark) {
+                    Color.White.copy(alpha = 0.05f)
+                } else {
+                    colors.grooveInnerHighlight.copy(alpha = 0.55f)
+                }
+                // Subtle bottom-right highlight lip of recessed track
+                drawCircle(
+                    color = trackRimColor,
+                    radius = radius,
+                    center = Offset(center.x + 0.4.dp.toPx(), center.y + 0.4.dp.toPx()),
+                    style = Stroke(width = trackStrokeWidth)
                 )
-            )
-            val arcEndRad = Math.toRadians((minuteAngleDeg + drawnArcSweep).toDouble())
-            drawCircle(
-                color = accentColor,
-                radius = diameter * 0.025f,
-                center = Offset(
-                    center.x + cos(arcEndRad).toFloat() * radius,
-                    center.y + sin(arcEndRad).toFloat() * radius
+                // Recessed channel itself
+                drawCircle(
+                    color = trackColor,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = trackStrokeWidth)
                 )
-            )
-        }
 
-        // 4. Hour hand
-        val hourRad = Math.toRadians(drawnHourAngleDeg.toDouble())
-        val hourLength = radius * 0.50f
-        drawLine(
-            color = handColor,
-            start = center,
-            end = Offset(
+                drawArc(
+                    color = accentColor,
+                    startAngle = minuteAngleDeg,
+                    sweepAngle = drawnArcSweep,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2f, radius * 2f),
+                    style = Stroke(
+                        width = arcStrokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                )
+                val arcEndRad = Math.toRadians((minuteAngleDeg + drawnArcSweep).toDouble())
+                drawCircle(
+                    color = accentColor,
+                    radius = diameter * 0.025f,
+                    center = Offset(
+                        center.x + cos(arcEndRad).toFloat() * radius,
+                        center.y + sin(arcEndRad).toFloat() * radius
+                    )
+                )
+            }
+
+            // 2. Hour hand (raised, rounded ends, fixed screen-space drop shadow & top-left edge)
+            val hourRad = Math.toRadians(drawnHourAngleDeg.toDouble())
+            val hourLength = radius * 0.50f
+            val hourEnd = Offset(
                 center.x + cos(hourRad).toFloat() * hourLength,
                 center.y + sin(hourRad).toFloat() * hourLength
-            ),
-            strokeWidth = diameter * (2.6f / 88f),
-            cap = androidx.compose.ui.graphics.StrokeCap.Round
-        )
+            )
+            val hourStrokeWidth = diameter * (2.8f / 88f)
+            drawIntoCanvas { canvas ->
+                handShadowPaint.strokeWidth = hourStrokeWidth
+                handShadowPaint.color = shadowColor
+                canvas.nativeCanvas.drawLine(
+                    center.x + handShadowDx,
+                    center.y + handShadowDy,
+                    hourEnd.x + handShadowDx,
+                    hourEnd.y + handShadowDy,
+                    handShadowPaint
+                )
+            }
+            drawLine(
+                color = handColor,
+                start = center,
+                end = hourEnd,
+                strokeWidth = hourStrokeWidth,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = handEdgeColor,
+                start = Offset(center.x + edgeHighlightDx, center.y + edgeHighlightDy),
+                end = Offset(hourEnd.x + edgeHighlightDx, hourEnd.y + edgeHighlightDy),
+                strokeWidth = hourStrokeWidth * 0.28f,
+                cap = StrokeCap.Round
+            )
 
-        // 5. Minute hand
-        val minuteRad = Math.toRadians(drawnMinuteAngleDeg.toDouble())
-        val minuteLength = radius * 0.72f
-        drawLine(
-            color = handColor,
-            start = center,
-            end = Offset(
+            // 3. Minute hand (raised, rounded ends, fixed screen-space drop shadow & top-left edge)
+            val minuteRad = Math.toRadians(drawnMinuteAngleDeg.toDouble())
+            val minuteLength = radius * 0.72f
+            val minuteEnd = Offset(
                 center.x + cos(minuteRad).toFloat() * minuteLength,
                 center.y + sin(minuteRad).toFloat() * minuteLength
-            ),
-            strokeWidth = diameter * (1.8f / 88f),
-            cap = androidx.compose.ui.graphics.StrokeCap.Round
-        )
-
-        // 6. Smooth-sweeping seconds hand (visible only when <= 60 min remain), with ~15% counterweight tail
-        val secColor = secondsHandColorState.value
-        val secondsRad = Math.toRadians(drawnSecondsAngleDeg.toDouble())
-        val cosS = cos(secondsRad).toFloat()
-        val sinS = sin(secondsRad).toFloat()
-        val secondsFullLength = radius * 0.88f
-        val secondsLength = secondsFullLength * sPresence
-        val tailLength = secondsFullLength * 0.15f * sPresence
-        if (sPresence > 0f) {
+            )
+            val minuteStrokeWidth = diameter * (2.0f / 88f)
+            drawIntoCanvas { canvas ->
+                handShadowPaint.strokeWidth = minuteStrokeWidth
+                handShadowPaint.color = shadowColor
+                canvas.nativeCanvas.drawLine(
+                    center.x + handShadowDx,
+                    center.y + handShadowDy,
+                    minuteEnd.x + handShadowDx,
+                    minuteEnd.y + handShadowDy,
+                    handShadowPaint
+                )
+            }
             drawLine(
-                color = secColor.copy(alpha = secColor.alpha * sPresence),
-                start = Offset(center.x - cosS * tailLength, center.y - sinS * tailLength),
-                end = Offset(center.x + cosS * secondsLength, center.y + sinS * secondsLength),
-                strokeWidth = diameter * (1.5f / 88f),
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                color = handColor,
+                start = center,
+                end = minuteEnd,
+                strokeWidth = minuteStrokeWidth,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = handEdgeColor,
+                start = Offset(center.x + edgeHighlightDx, center.y + edgeHighlightDy),
+                end = Offset(minuteEnd.x + edgeHighlightDx, minuteEnd.y + edgeHighlightDy),
+                strokeWidth = minuteStrokeWidth * 0.28f,
+                cap = StrokeCap.Round
+            )
+
+            // 4. Smooth-sweeping seconds hand (ONLY when < 1 hour remains), thinner, accent color,
+            // slightly larger fixed screen-space shadow offset + subtle top-left edge.
+            val secColor = secondsHandColorState.value
+            val secondsRad = Math.toRadians(drawnSecondsAngleDeg.toDouble())
+            val cosS = cos(secondsRad).toFloat()
+            val sinS = sin(secondsRad).toFloat()
+            val secondsFullLength = radius * 0.88f
+            val secondsLength = secondsFullLength * sPresence
+            val tailLength = secondsFullLength * 0.15f * sPresence
+            if (sPresence > 0f) {
+                val secStart = Offset(center.x - cosS * tailLength, center.y - sinS * tailLength)
+                val secEnd = Offset(center.x + cosS * secondsLength, center.y + sinS * secondsLength)
+                val secStrokeWidth = diameter * (1.3f / 88f)
+                drawIntoCanvas { canvas ->
+                    handShadowPaint.strokeWidth = secStrokeWidth
+                    handShadowPaint.color = colors.pillOuterShadow.copy(
+                        alpha = (if (isDark) 0.78f else 0.46f) * sPresence
+                    ).toArgb()
+                    canvas.nativeCanvas.drawLine(
+                        secStart.x + secShadowDx,
+                        secStart.y + secShadowDy,
+                        secEnd.x + secShadowDx,
+                        secEnd.y + secShadowDy,
+                        handShadowPaint
+                    )
+                }
+                drawLine(
+                    color = secColor.copy(alpha = secColor.alpha * sPresence),
+                    start = secStart,
+                    end = secEnd,
+                    strokeWidth = secStrokeWidth,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = (if (isDark) 0.28f else 0.45f) * sPresence),
+                    start = Offset(secStart.x + edgeHighlightDx * 0.7f, secStart.y + edgeHighlightDy * 0.7f),
+                    end = Offset(secEnd.x + edgeHighlightDx * 0.7f, secEnd.y + edgeHighlightDy * 0.7f),
+                    strokeWidth = secStrokeWidth * 0.28f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // 5. Raised centre knob (fixed screen-space shadow + cap + specular highlight)
+            val knobRadius = diameter * (3.6f / 88f)
+            drawIntoCanvas { canvas ->
+                knobShadowPaint.color = secShadowColor
+                canvas.nativeCanvas.drawCircle(
+                    center.x + 1.0.dp.toPx(),
+                    center.y + 1.3.dp.toPx(),
+                    knobRadius,
+                    knobShadowPaint
+                )
+            }
+            drawCircle(
+                color = accentColor,
+                radius = knobRadius,
+                center = center
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = if (isDark) 0.30f else 0.45f),
+                radius = knobRadius * 0.32f,
+                center = Offset(center.x - knobRadius * 0.32f, center.y - knobRadius * 0.32f)
             )
         }
-
-        // 7. Centre dot (on top)
-        drawCircle(
-            color = accentColor,
-            radius = diameter * (3f / 88f),
-            center = center
-        )
     }
 }
 

@@ -55,6 +55,20 @@ fun Modifier.neumorphicGrooveFill(
  * Pass [cornerRadius] = null for capsule (`h / 2f`), matching the quick-action chip groove
  * pixel-identically. [beforeInnerShadows] lets chips draw edge fades underneath the inner shadow.
  */
+internal data class GrooveShadowMetrics(
+    val dx: Float,
+    val dy: Float,
+    val blur: Float
+)
+
+internal fun androidx.compose.ui.unit.Density.resolveGrooveShadowMetrics(
+    isDark: Boolean
+): GrooveShadowMetrics = GrooveShadowMetrics(
+    dx = (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetX).toPx(),
+    dy = (if (isDark) 1.2.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx(),
+    blur = (if (isDark) 2.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
+)
+
 @Composable
 fun Modifier.neumorphicGrooveOverlay(
     colors: QuickChipGrooveColors,
@@ -73,15 +87,10 @@ fun Modifier.neumorphicGrooveOverlay(
         val darkForCache = currentIsDark
         val radius = cornerRadius?.toPx() ?: (h / 2f)
 
-        val grooveShadowDx = with(density) {
-            (if (darkForCache) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetX).toPx()
-        }
-        val grooveShadowDy = with(density) {
-            (if (darkForCache) 1.2.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx()
-        }
-        val grooveShadowBlur = with(density) {
-            (if (darkForCache) 2.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
-        }
+        val shadowMetrics = density.resolveGrooveShadowMetrics(darkForCache)
+        val grooveShadowDx = shadowMetrics.dx
+        val grooveShadowDy = shadowMetrics.dy
+        val grooveShadowBlur = shadowMetrics.blur
 
         val clipPath = AndroidPath().apply {
             addRoundRect(0f, 0f, w, h, radius, radius, AndroidPath.Direction.CW)
@@ -380,3 +389,204 @@ fun Modifier.neumorphicRaisedSurface(
         }
     }
 }
+
+/**
+ * Shared cached circular recessed dial well with engraved 12/3/6/9 notches.
+ * Reuses the exact groove fill, top-left inner shadow metrics, dark/light inner shading alphas,
+ * and light-only outer rim from [neumorphicGrooveOverlay]. Static across clock ticks.
+ */
+@Composable
+fun Modifier.neumorphicCircularDialWell(
+    colors: QuickChipGrooveColors,
+    isDark: Boolean,
+    accentColor: Color
+): Modifier {
+    val density = LocalDensity.current
+    val currentColors by rememberUpdatedState(colors)
+    val currentIsDark by rememberUpdatedState(isDark)
+    val currentAccentColor by rememberUpdatedState(accentColor)
+
+    return this.drawWithCache {
+        val w = size.width
+        val h = size.height
+        val darkForCache = currentIsDark
+        val diameter = minOf(w, h)
+        val cx = w / 2f
+        val cy = h / 2f
+        val arcStrokeWidth = diameter * (3f / 88f)
+        val radius = (diameter - arcStrokeWidth) / 2f
+
+        val shadowMetrics = density.resolveGrooveShadowMetrics(darkForCache)
+        val dx = shadowMetrics.dx
+        val dy = shadowMetrics.dy
+        val blur = shadowMetrics.blur
+
+        val ovalRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+        val clipPath = AndroidPath().apply {
+            addOval(ovalRect, AndroidPath.Direction.CW)
+        }
+
+        val strokeWidth = blur * 2f + maxOf(abs(dx), abs(dy)) * 2f + 16f
+        val halfStroke = strokeWidth / 2f
+        val extra = blur * 2f + 8f
+
+        val tlRect = RectF(
+            ovalRect.left - halfStroke + dx,
+            ovalRect.top - halfStroke + dy,
+            ovalRect.right + halfStroke + dx + extra,
+            ovalRect.bottom + halfStroke + dy + extra
+        )
+        val brRect = RectF(
+            ovalRect.left - halfStroke - dx - extra,
+            ovalRect.top - halfStroke - dy - extra,
+            ovalRect.right + halfStroke - dx,
+            ovalRect.bottom + halfStroke - dy
+        )
+
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+        val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+
+        val ringCornerRadius = radius + halfStroke
+        val rimWidthPx = 0.75.dp.toPx()
+
+        // Engraved 12 / 3 / 6 / 9 notch geometry (cached once per size/theme).
+        val tickStrokeWidth = diameter * (1.7f / 88f)
+        val tickOuter = radius - diameter * (5f / 88f)
+        val tickInner = tickOuter - diameter * (5.5f / 88f)
+        val engraveShadowDx = 0.55.dp.toPx()
+        val engraveShadowDy = 0.65.dp.toPx()
+        val engraveHighlightDx = -0.45.dp.toPx()
+        val engraveHighlightDy = -0.45.dp.toPx()
+
+        val tickStarts = Array(4) { i ->
+            val rad = Math.toRadians((i * 90 - 90).toDouble())
+            Offset(
+                cx + kotlin.math.cos(rad).toFloat() * tickInner,
+                cy + kotlin.math.sin(rad).toFloat() * tickInner
+            )
+        }
+        val tickEnds = Array(4) { i ->
+            val rad = Math.toRadians((i * 90 - 90).toDouble())
+            Offset(
+                cx + kotlin.math.cos(rad).toFloat() * tickOuter,
+                cy + kotlin.math.sin(rad).toFloat() * tickOuter
+            )
+        }
+
+        val wellCenter = Offset(cx, cy)
+
+        onDrawBehind {
+            val c = currentColors
+            val dark = currentIsDark
+            val accent = currentAccentColor
+
+            // 1. Recessed circular well fill
+            drawCircle(
+                color = c.grooveFill,
+                radius = radius,
+                center = wellCenter
+            )
+
+            // 2. Clipped top-left inner shadow + bottom-right inner highlight
+            drawIntoCanvas { canvas ->
+                val nc = canvas.nativeCanvas
+                nc.save()
+                nc.clipPath(clipPath)
+
+                if (dark) {
+                    shadowPaint.color = Color.White.copy(alpha = 0.05f).toArgb()
+                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                    highlightPaint.color = Color.White.copy(alpha = 0.025f).toArgb()
+                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
+                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+
+                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
+                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                } else {
+                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
+                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
+                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                }
+
+                nc.restore()
+            }
+
+            // 3. Light-only subtle diagonal rim matching groove
+            if (!dark) {
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            c.grooveInnerShadow.copy(alpha = 0.55f),
+                            Color.Transparent,
+                            c.grooveInnerHighlight.copy(alpha = 0.85f)
+                        ),
+                        start = Offset(ovalRect.left, ovalRect.top),
+                        end = Offset(ovalRect.right, ovalRect.bottom)
+                    ),
+                    radius = radius,
+                    center = wellCenter,
+                    style = Stroke(width = rimWidthPx)
+                )
+            }
+
+            // 4. Short engraved notches at 12 (accent) and 3 / 6 / 9 (muted)
+            val mutedTickColor = c.text.copy(alpha = if (dark) 0.42f else 0.34f)
+            val engraveShadowColor = if (dark) {
+                Color.Black.copy(alpha = 0.72f)
+            } else {
+                c.grooveInnerShadow.copy(alpha = 0.7f)
+            }
+            val engraveHighlightColor = if (dark) {
+                Color.White.copy(alpha = 0.08f)
+            } else {
+                c.grooveInnerHighlight.copy(alpha = 0.85f)
+            }
+
+            for (i in 0 until 4) {
+                val start = tickStarts[i]
+                val end = tickEnds[i]
+
+                // Bottom-right micro highlight (carved bottom lip)
+                drawLine(
+                    color = engraveHighlightColor,
+                    start = Offset(start.x + engraveShadowDx, start.y + engraveShadowDy),
+                    end = Offset(end.x + engraveShadowDx, end.y + engraveShadowDy),
+                    strokeWidth = tickStrokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                // Top-left micro shadow (carved top lip)
+                drawLine(
+                    color = engraveShadowColor,
+                    start = Offset(start.x + engraveHighlightDx, start.y + engraveHighlightDy),
+                    end = Offset(end.x + engraveHighlightDx, end.y + engraveHighlightDy),
+                    strokeWidth = tickStrokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                // Main notch stroke
+                drawLine(
+                    color = if (i == 0) accent else mutedTickColor,
+                    start = start,
+                    end = end,
+                    strokeWidth = tickStrokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
