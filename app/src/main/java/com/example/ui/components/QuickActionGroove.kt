@@ -207,9 +207,15 @@ fun QuickActionGrooveRow(
     val edgeFadeWidthPx = with(density) { QuickActionGrooveDefaults.EdgeFadeWidth.toPx() }
     val entrySlidePx = with(density) { QuickActionGrooveDefaults.EntrySlideOffset.toPx() }
 
-    val grooveShadowDx = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetX.toPx() }
-    val grooveShadowDy = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetY.toPx() }
-    val grooveShadowBlur = with(density) { QuickActionGrooveDefaults.GrooveShadowBlur.toPx() }
+    val grooveShadowDx = with(density) {
+        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetX).toPx()
+    }
+    val grooveShadowDy = with(density) {
+        (if (isDark) 1.2.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx()
+    }
+    val grooveShadowBlur = with(density) {
+        (if (isDark) 2.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
+    }
 
     // Keep latest colors readable in draw lambda without rebuilding BlurMaskFilter / Paths on theme flip.
     val currentColors by rememberUpdatedState(colors)
@@ -355,9 +361,9 @@ fun QuickActionGrooveRow(
                             nc.clipPath(clipPath)
 
                             if (dark) {
-                                shadowPaint.color = Color.White.copy(alpha = 0.06f).toArgb()
+                                shadowPaint.color = Color.White.copy(alpha = 0.02f).toArgb()
                                 nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = Color.White.copy(alpha = 0.03f).toArgb()
+                                highlightPaint.color = Color.White.copy(alpha = 0.01f).toArgb()
                                 nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
