@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -9,11 +8,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
@@ -23,9 +24,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -49,15 +48,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.example.data.model.PrayerName
 import com.example.data.model.PrayerStatus
 import com.example.ui.theme.SpaceGrotesk
@@ -75,13 +79,21 @@ data class PrayerCardMenuState(
     val onSelectStatus: (PrayerStatus) -> Unit
 )
 
+private object WindowOriginPopupPositionProvider : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset = IntOffset.Zero
+}
+
 /**
  * Morphing glass context menu for Daily Prayer cards.
- * Matches the exact morph animation (`spring(dampingRatio = 0.75f, stiffness = 400f)`),
- * `RoundedCornerShape(24.dp)` circle-to-card geometry, fade curve, scrim dismiss, BackHandler,
- * and `fiveLightDockGlass` live blur style used by the Dua Library header `MorphLanguageMenu`.
- *
- * Opens from the pressed card's anchor rectangle and clamps cleanly inside screen/inset bounds.
+ * Rendered inside a [Popup] so it is never measured inside the Home LazyColumn item.
+ * Uses a plain [Column] (no scroll) for its 3 options while keeping the exact morph animation
+ * (`spring(dampingRatio = 0.75f, stiffness = 400f)`), `RoundedCornerShape(24.dp)` circle-to-card
+ * geometry, fade curve, scrim dismiss, and `fiveLightDockGlass` blur style from `MorphLanguageMenu`.
  */
 @Composable
 fun BoxScope.PrayerStatusMorphMenuOverlay(
@@ -130,192 +142,176 @@ fun BoxScope.PrayerStatusMorphMenuOverlay(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().roundToPx()
     }
 
-    var containerWidthPx by remember { mutableIntStateOf(0) }
-    var containerHeightPx by remember { mutableIntStateOf(0) }
     var measuredMenuHeightPx by remember { mutableIntStateOf(with(density) { 172.dp.roundToPx() }) }
 
     val shape = remember { RoundedCornerShape(24.dp) }
     val cardInteractionSource = remember { MutableInteractionSource() }
 
-    BackHandler(enabled = open) { onDismiss() }
-
-    // Container size probe + dismiss scrim
-    Box(
-        Modifier
-            .matchParentSize()
-            .onSizeChanged {
-                containerWidthPx = it.width
-                containerHeightPx = it.height
-            }
-            .then(
-                if (open) {
-                    Modifier.pointerInput(Unit) {
-                        detectTapGestures { onDismiss() }
-                    }
-                } else {
-                    Modifier
-                }
-            )
-    )
-
-    val rootOffset = overlayTopLeftInRoot()
-    val localAnchor = activeState.anchorRectInRoot.translate(-rootOffset.x, -rootOffset.y)
-
-    // Origin circle centered on the pressed card (clamped to screen margins).
-    val safeMinX = marginPx
-    val safeMaxX = if (containerWidthPx > 0) {
-        (containerWidthPx - marginPx).coerceAtLeast(safeMinX + menuWidthPx)
-    } else {
-        safeMinX + menuWidthPx
-    }
-    val safeMinY = topInsetPx + marginPx
-    val safeMaxY = if (containerHeightPx > 0) {
-        (containerHeightPx - bottomInsetPx - marginPx).coerceAtLeast(safeMinY + buttonPx)
-    } else {
-        Constraints.Infinity
-    }
-
-    val maxMenuHeightPx = if (safeMaxY != Constraints.Infinity) {
-        (safeMaxY - safeMinY).coerceAtLeast(buttonPx)
-    } else {
-        Constraints.Infinity
-    }
-
-    // Target top-left of the expanded card: aligned near pressed card center, strictly on screen.
-    val effectiveMenuHeightPx = measuredMenuHeightPx.coerceAtMost(
-        if (maxMenuHeightPx != Constraints.Infinity) maxMenuHeightPx else measuredMenuHeightPx
-    )
-    val anchorCenterX = localAnchor.center.x.roundToInt()
-    val anchorCenterY = localAnchor.center.y.roundToInt()
-
-    val expandedLeftPx = (anchorCenterX - menuWidthPx / 2).coerceIn(
-        safeMinX,
-        (safeMaxX - menuWidthPx).coerceAtLeast(safeMinX)
-    )
-    val expandedTopPx = if (safeMaxY != Constraints.Infinity) {
-        (anchorCenterY - effectiveMenuHeightPx / 2).coerceIn(
-            safeMinY,
-            (safeMaxY - effectiveMenuHeightPx).coerceAtLeast(safeMinY)
+    Popup(
+        popupPositionProvider = WindowOriginPopupPositionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(
+            focusable = true,
+            clippingEnabled = false
         )
-    } else {
-        (anchorCenterY - effectiveMenuHeightPx / 2).coerceAtLeast(safeMinY)
-    }
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val containerWidthPx = constraints.maxWidth
+            val containerHeightPx = constraints.maxHeight
 
-    val originLeftPx = (anchorCenterX - buttonPx / 2).coerceIn(
-        safeMinX,
-        (safeMaxX - buttonPx).coerceAtLeast(safeMinX)
-    )
-    val originTopPx = if (safeMaxY != Constraints.Infinity) {
-        (anchorCenterY - buttonPx / 2).coerceIn(
-            safeMinY,
-            (safeMaxY - buttonPx).coerceAtLeast(safeMinY)
-        )
-    } else {
-        (anchorCenterY - buttonPx / 2).coerceAtLeast(safeMinY)
-    }
-
-    val currentLeftPx = if (isReducedMotion) expandedLeftPx else lerp(originLeftPx, expandedLeftPx, p)
-    val currentTopPx = if (isReducedMotion) expandedTopPx else lerp(originTopPx, expandedTopPx, p)
-
-    Layout(
-        content = {
-            Column(
-                modifier = Modifier
-                    .requiredWidth(menuWidthDp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp)
-                    .graphicsLayer {
-                        alpha = if (isReducedMotion) {
-                            p.coerceIn(0f, 1f)
+            // Dismiss scrim covering the popup window behind the menu card.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (open) {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures { onDismiss() }
+                            }
                         } else {
-                            ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                            Modifier
                         }
+                    )
+            )
+
+            val rootOffset = overlayTopLeftInRoot()
+            val localAnchor = activeState.anchorRectInRoot.translate(-rootOffset.x, -rootOffset.y)
+
+            val safeMinX = marginPx
+            val safeMaxX = (containerWidthPx - marginPx).coerceAtLeast(safeMinX + menuWidthPx)
+            val safeMinY = topInsetPx + marginPx
+            val safeMaxY = (containerHeightPx - bottomInsetPx - marginPx).coerceAtLeast(safeMinY + buttonPx)
+            val maxMenuHeightPx = (safeMaxY - safeMinY).coerceAtLeast(buttonPx)
+
+            // Target top-left of the expanded card: centered near pressed card, strictly on screen.
+            val effectiveMenuHeightPx = measuredMenuHeightPx.coerceAtMost(maxMenuHeightPx)
+            val anchorCenterX = localAnchor.center.x.roundToInt()
+            val anchorCenterY = localAnchor.center.y.roundToInt()
+
+            val expandedLeftPx = (anchorCenterX - menuWidthPx / 2).coerceIn(
+                safeMinX,
+                (safeMaxX - menuWidthPx).coerceAtLeast(safeMinX)
+            )
+            val expandedTopPx = (anchorCenterY - effectiveMenuHeightPx / 2).coerceIn(
+                safeMinY,
+                (safeMaxY - effectiveMenuHeightPx).coerceAtLeast(safeMinY)
+            )
+
+            val originLeftPx = (anchorCenterX - buttonPx / 2).coerceIn(
+                safeMinX,
+                (safeMaxX - buttonPx).coerceAtLeast(safeMinX)
+            )
+            val originTopPx = (anchorCenterY - buttonPx / 2).coerceIn(
+                safeMinY,
+                (safeMaxY - buttonPx).coerceAtLeast(safeMinY)
+            )
+
+            val currentLeftPx = if (isReducedMotion) expandedLeftPx else lerp(originLeftPx, expandedLeftPx, p)
+            val currentTopPx = if (isReducedMotion) expandedTopPx else lerp(originTopPx, expandedTopPx, p)
+
+            Layout(
+                content = {
+                    // Plain Column (no scroll) for the 3 fixed status options.
+                    Column(
+                        modifier = Modifier
+                            .requiredWidth(menuWidthDp)
+                            .padding(vertical = 8.dp)
+                            .graphicsLayer {
+                                alpha = if (isReducedMotion) {
+                                    p.coerceIn(0f, 1f)
+                                } else {
+                                    ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                }
+                            }
+                    ) {
+                        PrayerMorphMenuRow(
+                            label = "Prayed",
+                            icon = Icons.Filled.Check,
+                            selected = activeState.currentStatus == PrayerStatus.PRAYED,
+                            enabled = open,
+                            testTag = "prayer_menu_prayed",
+                            onClick = {
+                                activeState.onSelectStatus(PrayerStatus.PRAYED)
+                                onDismiss()
+                            }
+                        )
+                        PrayerMorphMenuRow(
+                            label = "Missed",
+                            icon = Icons.Outlined.ErrorOutline,
+                            selected = activeState.currentStatus == PrayerStatus.MISSED,
+                            enabled = open,
+                            testTag = "prayer_menu_missed",
+                            onClick = {
+                                activeState.onSelectStatus(PrayerStatus.MISSED)
+                                onDismiss()
+                            }
+                        )
+                        PrayerMorphMenuRow(
+                            label = "Reset",
+                            icon = Icons.Outlined.RadioButtonUnchecked,
+                            selected = activeState.currentStatus == PrayerStatus.NEEDS_INPUT,
+                            enabled = open,
+                            testTag = "prayer_menu_reset",
+                            onClick = {
+                                activeState.onSelectStatus(PrayerStatus.NEEDS_INPUT)
+                                onDismiss()
+                            }
+                        )
                     }
-            ) {
-                PrayerMorphMenuRow(
-                    label = "Prayed",
-                    icon = Icons.Filled.Check,
-                    selected = activeState.currentStatus == PrayerStatus.PRAYED,
-                    enabled = open,
-                    testTag = "prayer_menu_prayed",
-                    onClick = {
-                        activeState.onSelectStatus(PrayerStatus.PRAYED)
-                        onDismiss()
-                    }
+                },
+                modifier = Modifier
+                    .offset { IntOffset(currentLeftPx, currentTopPx) }
+                    .then(
+                        if (isReducedMotion) {
+                            Modifier.graphicsLayer { alpha = p.coerceIn(0f, 1f) }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(shape)
+                    .fiveLightDockGlass(
+                        hazeState = hazeState,
+                        shape = shape,
+                        isDark = isDark
+                    )
+                    .clickable(
+                        interactionSource = cardInteractionSource,
+                        indication = null
+                    ) {}
+                    .testTag("prayer_status_morph_menu")
+            ) { measurables, _ ->
+                val contentPlaceable = measurables[0].measure(
+                    Constraints(
+                        minWidth = menuWidthPx,
+                        maxWidth = menuWidthPx,
+                        minHeight = 0,
+                        maxHeight = maxMenuHeightPx
+                    )
                 )
-                PrayerMorphMenuRow(
-                    label = "Missed",
-                    icon = Icons.Outlined.ErrorOutline,
-                    selected = activeState.currentStatus == PrayerStatus.MISSED,
-                    enabled = open,
-                    testTag = "prayer_menu_missed",
-                    onClick = {
-                        activeState.onSelectStatus(PrayerStatus.MISSED)
-                        onDismiss()
-                    }
-                )
-                PrayerMorphMenuRow(
-                    label = "Reset",
-                    icon = Icons.Outlined.RadioButtonUnchecked,
-                    selected = activeState.currentStatus == PrayerStatus.NEEDS_INPUT,
-                    enabled = open,
-                    testTag = "prayer_menu_reset",
-                    onClick = {
-                        activeState.onSelectStatus(PrayerStatus.NEEDS_INPUT)
-                        onDismiss()
-                    }
-                )
-            }
-        },
-        modifier = Modifier
-            .offset { IntOffset(currentLeftPx, currentTopPx) }
-            .then(
-                if (isReducedMotion) {
-                    Modifier.graphicsLayer { alpha = p.coerceIn(0f, 1f) }
-                } else {
-                    Modifier
+                if (contentPlaceable.height != measuredMenuHeightPx) {
+                    measuredMenuHeightPx = contentPlaceable.height
                 }
-            )
-            .clip(shape)
-            .fiveLightDockGlass(
-                hazeState = hazeState,
-                shape = shape,
-                isDark = isDark
-            )
-            .clickable(
-                interactionSource = cardInteractionSource,
-                indication = null
-            ) {}
-            .testTag("prayer_status_morph_menu")
-    ) { measurables, _ ->
-        val contentPlaceable = measurables[0].measure(
-            Constraints(
-                minWidth = menuWidthPx,
-                maxWidth = menuWidthPx,
-                minHeight = 0,
-                maxHeight = maxMenuHeightPx
-            )
-        )
-        if (contentPlaceable.height != measuredMenuHeightPx) {
-            measuredMenuHeightPx = contentPlaceable.height
-        }
 
-        val currentWidthPx = if (isReducedMotion) {
-            menuWidthPx
-        } else {
-            lerp(buttonPx, menuWidthPx, p).coerceAtLeast(buttonPx)
-        }
-        val currentHeightPx = if (isReducedMotion) {
-            contentPlaceable.height
-        } else {
-            lerp(buttonPx, contentPlaceable.height, p).coerceAtLeast(buttonPx)
-        }
+                val currentWidthPx = if (isReducedMotion) {
+                    menuWidthPx
+                } else {
+                    lerp(buttonPx, menuWidthPx, p).coerceAtLeast(buttonPx)
+                }
+                val currentHeightPx = if (isReducedMotion) {
+                    contentPlaceable.height
+                } else {
+                    lerp(buttonPx, contentPlaceable.height, p).coerceAtLeast(buttonPx)
+                }
 
-        layout(currentWidthPx, currentHeightPx) {
-            contentPlaceable.placeRelative(
-                x = (currentWidthPx - contentPlaceable.width) / 2,
-                y = (currentHeightPx - contentPlaceable.height) / 2
-            )
+                layout(currentWidthPx, currentHeightPx) {
+                    contentPlaceable.placeRelative(
+                        x = (currentWidthPx - contentPlaceable.width) / 2,
+                        y = (currentHeightPx - contentPlaceable.height) / 2
+                    )
+                }
+            }
         }
     }
 }

@@ -2984,7 +2984,7 @@ fun PrayerGridCard(
                             text = arabicName,
                             fontFamily = AmiriFont,
                             fontSize = 12.sp,
-                            color = colors.text.copy(alpha = 0.62f)
+                            color = colors.text.copy(alpha = if (isDark) 0.75f else 0.62f)
                         )
                     }
                 }
@@ -3003,7 +3003,7 @@ fun PrayerGridCard(
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
-                        color = colors.text.copy(alpha = 0.62f),
+                        color = colors.text.copy(alpha = if (isDark) 0.75f else 0.62f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3020,8 +3020,8 @@ fun PrayerGridCard(
             ) {
                 val targetCircleOutline = when {
                     isPrayed -> Color.Transparent
-                    isFuture -> colors.text.copy(alpha = 0.2f)
-                    else -> colors.text.copy(alpha = 0.5f)
+                    isFuture -> colors.text.copy(alpha = if (isDark) 0.3f else 0.2f)
+                    else -> colors.text.copy(alpha = if (isDark) 0.65f else 0.5f)
                 }
                 val targetCircleFill = if (isPrayed) colors.icon else Color.Transparent
                 val animatedCircleFill by animateColorAsState(

@@ -139,9 +139,9 @@ fun Modifier.neumorphicGrooveOverlay(
                 nc.clipPath(clipPath)
 
                 if (dark) {
-                    shadowPaint.color = Color.White.copy(alpha = 0.02f).toArgb()
+                    shadowPaint.color = Color.White.copy(alpha = 0.05f).toArgb()
                     nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                    highlightPaint.color = Color.White.copy(alpha = 0.01f).toArgb()
+                    highlightPaint.color = Color.White.copy(alpha = 0.025f).toArgb()
                     nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
