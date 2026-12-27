@@ -1585,7 +1585,7 @@ fun FeaturedPrayerHeroCard(
                 ) {
                     Column(
                         modifier = Modifier
-                            .width(slotSize)
+                            .fillMaxWidth()
                             .heightIn(min = slotSize),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -1595,7 +1595,9 @@ fun FeaturedPrayerHeroCard(
                             arabicName = getPrayerArabicName(prayer.name, isFriday),
                             nextPillBg = nextPillBg,
                             nextPillText = nextPillText,
-                            maxWidth = slotSize
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1652,112 +1654,159 @@ private fun HeroHeaderLine(
     arabicName: String,
     nextPillBg: Color,
     nextPillText: Color,
-    maxWidth: androidx.compose.ui.unit.Dp
+    modifier: Modifier = Modifier
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val maxWidthPx = with(density) { maxWidth.toPx() }
 
-    val fitScale = remember(displayName, arabicName, maxWidthPx, density.fontScale) {
-        val baseNameWidth = textMeasurer.measure(
-            text = displayName,
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
-            ),
-            maxLines = 1,
-            softWrap = false
-        ).size.width
-        val baseArabicWidth = textMeasurer.measure(
-            text = arabicName,
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = AmiriFont,
-                fontSize = 13.sp
-            ),
-            maxLines = 1,
-            softWrap = false
-        ).size.width
-        val basePillTextWidth = textMeasurer.measure(
-            text = "Next",
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp
-            ),
-            maxLines = 1,
-            softWrap = false
-        ).size.width
-        val basePillPaddingPx = with(density) { 14.dp.toPx() } // 7.dp * 2
-        val baseGapsPx = with(density) { 10.dp.toPx() } // 5.dp * 2
-        val totalBasePx = baseNameWidth + baseArabicWidth + basePillTextWidth + basePillPaddingPx + baseGapsPx
-        if (totalBasePx > maxWidthPx && totalBasePx > 0f) {
-            (maxWidthPx / totalBasePx).coerceIn(0.65f, 1.0f)
-        } else {
-            1.0f
-        }
-    }
-
-    val nameFontSize = (15f * fitScale).sp
-    val arabicFontSize = (13f * fitScale).sp
-    val pillFontSize = (10f * fitScale).sp
-    val pillPadH = (7f * fitScale).dp
-    val pillPadV = (2.5f * fitScale).dp
-    val itemGap = (5f * fitScale).dp
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(itemGap, Alignment.CenterHorizontally)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
     ) {
-        AnimatedContent(
-            targetState = Pair(displayName, arabicName),
-            transitionSpec = {
-                fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
-            },
-            label = "hero_title_transition",
-            modifier = Modifier.weight(1f, fill = false)
-        ) { (name, arabic) ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(itemGap)
-            ) {
-                Text(
-                    text = name,
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val safetyBufferPx = with(density) { 4.dp.toPx() }
+
+        val fitScale = remember(displayName, arabicName, maxWidthPx, density.fontScale) {
+            val baseNameWidth = textMeasurer.measure(
+                text = displayName,
+                style = androidx.compose.ui.text.TextStyle(
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
-                    fontSize = nameFontSize,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = arabic,
+                    fontSize = 14.5.sp
+                ),
+                maxLines = 1,
+                softWrap = false
+            ).size.width
+            val baseArabicWidth = textMeasurer.measure(
+                text = arabicName,
+                style = androidx.compose.ui.text.TextStyle(
                     fontFamily = AmiriFont,
-                    fontSize = arabicFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    fontSize = 13.5.sp
+                ),
+                maxLines = 1,
+                softWrap = false
+            ).size.width
+            val basePillTextWidth = textMeasurer.measure(
+                text = "Next",
+                style = androidx.compose.ui.text.TextStyle(
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp
+                ),
+                maxLines = 1,
+                softWrap = false
+            ).size.width
+            val basePillPaddingPx = with(density) { 10.dp.toPx() } // 5.dp * 2
+            val baseGapsPx = with(density) { 8.dp.toPx() } // 4.dp * 2
+            // 1.08x allowance absorbs Amiri cursive overhangs / bold kerning so Arabic never clips.
+            val totalBasePx = (baseNameWidth + baseArabicWidth * 1.08f + basePillTextWidth + basePillPaddingPx + baseGapsPx)
+            val usableWidthPx = (maxWidthPx - safetyBufferPx).coerceAtLeast(1f)
+            if (totalBasePx > usableWidthPx && totalBasePx > 0f) {
+                (usableWidthPx / totalBasePx).coerceIn(0.50f, 1.0f)
+            } else {
+                1.0f
             }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(nextPillBg)
-                .padding(horizontal = pillPadH, vertical = pillPadV)
+        val nameFontSize = (14.5f * fitScale).sp
+        val arabicFontSize = (13.5f * fitScale).sp
+        val pillFontSize = (9.5f * fitScale).sp
+        val pillPadH = (5f * fitScale).dp
+        val pillPadV = (2f * fitScale).dp
+        val itemGap = (4f * fitScale).dp
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(itemGap, Alignment.CenterHorizontally)
         ) {
-            Text(
-                text = "Next",
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = pillFontSize,
-                color = nextPillText,
-                maxLines = 1,
-                softWrap = false
-            )
+            AnimatedContent(
+                targetState = Pair(displayName, arabicName),
+                transitionSpec = {
+                    fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
+                },
+                contentAlignment = Alignment.Center,
+                label = "hero_title_transition"
+            ) { (name, arabic) ->
+                val pairScale = remember(name, arabic, maxWidthPx, density.fontScale) {
+                    val nw = textMeasurer.measure(
+                        text = name,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                    val aw = textMeasurer.measure(
+                        text = arabic,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = AmiriFont,
+                            fontSize = 13.5.sp
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                    val pw = textMeasurer.measure(
+                        text = "Next",
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                    val padPx = with(density) { 10.dp.toPx() }
+                    val gapPx = with(density) { 8.dp.toPx() }
+                    val total = (nw + aw * 1.08f + pw + padPx + gapPx)
+                    val usable = (maxWidthPx - safetyBufferPx).coerceAtLeast(1f)
+                    if (total > usable && total > 0f) (usable / total).coerceIn(0.50f, 1.0f) else 1.0f
+                }
+                val pairGap = (4f * pairScale).dp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(pairGap)
+                ) {
+                    Text(
+                        text = name,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (14.5f * pairScale).sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
+                    )
+                    Text(
+                        text = arabic,
+                        fontFamily = AmiriFont,
+                        fontSize = (13.5f * pairScale).sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(nextPillBg)
+                    .padding(horizontal = pillPadH, vertical = pillPadV)
+            ) {
+                Text(
+                    text = "Next",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = pillFontSize,
+                    color = nextPillText,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -1802,6 +1851,31 @@ private fun HeroPrayerTimeText(
 private const val SECONDS_HAND_SHOW_THRESHOLD_MS = 60L * 60L * 1000L
 private const val SECONDS_HAND_HIDE_THRESHOLD_MS = 61L * 60L * 1000L
 private const val TIME_JUMP_THRESHOLD_MS = 2L * 60L * 1000L
+private const val SECONDS_APPEAR_DURATION_MS = 800
+private const val SECONDS_DISAPPEAR_DURATION_MS = 700
+private const val SECONDS_REDUCED_FADE_MS = 250
+
+private val SecondsSweepEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+
+private enum class SecondsTransitionMode {
+    IDLE_HIDDEN,
+    IDLE_VISIBLE,
+    APPEARING,
+    DISAPPEARING,
+    FADING_IN,
+    FADING_OUT
+}
+
+/**
+ * Survives tab switches (beyondViewportPageCount disposal) and LazyColumn scroll recycling
+ * so returning to Home never replays the second-hand appear/disappear transition.
+ */
+private object HeroClockVisibilityMemory {
+    var initialized: Boolean = false
+    var lastPrayerKey: String? = null
+    var lastPrayerTimeMillis: Long = 0L
+    var wasVisible: Boolean = false
+}
 
 private fun evaluateSecondsHandTarget(
     remainingMillis: Long,
@@ -1873,7 +1947,16 @@ private fun HeroAnalogClock(
     val showArc = hasValidNextPrayer && currentRemainingMillis in 1L..SECONDS_HAND_SHOW_THRESHOLD_MS
     val sweepAngle = if (showArc) (currentRemainingMillis / SECONDS_HAND_SHOW_THRESHOLD_MS.toFloat()) * 360f else 0f
     val latestTargetSweep = rememberUpdatedState(sweepAngle)
-    val arcPrayerKey = stablePrayerKey ?: prayer.name.name
+    val latestMinuteAngleDeg = rememberUpdatedState(minuteAngleDeg)
+
+    // Initial visibility derived synchronously from current remaining time so tab/scroll
+    // re-composition renders at the exact live state with zero flash or instant disappear.
+    val initialVisible = hasValidNextPrayer && evaluateSecondsHandTarget(
+        remainingMillis = currentRemainingMillis,
+        currentlyVisible = HeroClockVisibilityMemory.wasVisible &&
+            HeroClockVisibilityMemory.lastPrayerKey == stablePrayerKey &&
+            HeroClockVisibilityMemory.lastPrayerTimeMillis == prayer.timeMillis
+    )
 
     // Track real lifecycle foreground state immediately without a false->true bounce.
     var isAppInForeground by remember(lifecycleOwner) {
@@ -1892,17 +1975,22 @@ private fun HeroAnalogClock(
     }
 
     // Hysteresis visibility target updated from the single remainingMillis source & time broadcasts.
-    var targetVisible by remember { mutableStateOf(false) }
+    var targetVisible by remember { mutableStateOf(initialVisible) }
     val tickTracker = remember {
         object {
-            var lastPrayerKey: String? = null
-            var lastRemaining: Long? = null
-            var lastElapsedMillis: Long = 0L
+            var lastPrayerKey: String? = stablePrayerKey
+            var lastRemaining: Long? = currentRemainingMillis
+            var lastElapsedMillis: Long = android.os.SystemClock.elapsedRealtime()
         }
     }
 
     // Per-frame timestamp read strictly inside Canvas draw phase (zero recomposition per frame).
-    val smoothNowMillis = remember { androidx.compose.runtime.mutableLongStateOf(nowMillis) }
+    val smoothNowMillis = remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Keep smooth clock synced with 1s ticks even while peeking during a tab swipe.
+    androidx.compose.runtime.LaunchedEffect(nowMillis) {
+        smoothNowMillis.longValue = System.currentTimeMillis()
+    }
 
     // Observe single remainingMillis source via snapshotFlow so effects never restart every second.
     androidx.compose.runtime.LaunchedEffect(stablePrayerKey) {
@@ -1999,57 +2087,137 @@ private fun HeroAnalogClock(
         label = "hero_seconds_hand_color"
     )
 
-    // Single Animatable for seconds hand length & alpha. Always starts at 0f so entering
-    // while already inside the 60-minute window grows in instead of popping.
-    val handProgress = remember { Animatable(0f) }
+    // Choreographed appear/disappear state machine for second hand, shadow lift, knob pulse,
+    // arc, and recessed track. Never reset by tab switches or scroll recycling.
+    val transitionAnim = remember { Animatable(if (initialVisible) 1f else 0f) }
+    var transitionMode by remember {
+        mutableStateOf(if (initialVisible) SecondsTransitionMode.IDLE_VISIBLE else SecondsTransitionMode.IDLE_HIDDEN)
+    }
+    val transitionData = remember {
+        object {
+            var initialized: Boolean = false
+            var lastVisible: Boolean = initialVisible
+            var appearStartWallMillis: Long = 0L
+            var appearStartSecFloat: Float = 0f
+            var appearTargetArcSweep: Float = sweepAngle
+            var disappearStartSweepFrom12: Float = 0f
+            var disappearStartArcSweep: Float = sweepAngle
+            var disappearStartMinuteAngleDeg: Float = minuteAngleDeg
+            var lastLiveArcSweep: Float = sweepAngle
+            var lastLiveMinuteAngleDeg: Float = minuteAngleDeg
+        }
+    }
 
-    // Keyed strictly on stable identity, hysteresis target, visibility, foreground, and reduced motion.
-    androidx.compose.runtime.LaunchedEffect(
-        stablePrayerKey,
-        targetVisible,
-        isCardOnScreen,
-        isAppInForeground,
-        isReducedMotion
-    ) {
+    if (showArc && sweepAngle > 0f && transitionMode == SecondsTransitionMode.IDLE_VISIBLE) {
+        transitionData.lastLiveArcSweep = sweepAngle
+        transitionData.lastLiveMinuteAngleDeg = minuteAngleDeg
+    }
+
+    // Initialize shared memory once on mount without triggering an animation replay on tab/scroll return.
+    if (!transitionData.initialized) {
+        transitionData.initialized = true
+        HeroClockVisibilityMemory.initialized = true
+        HeroClockVisibilityMemory.lastPrayerKey = stablePrayerKey
+        HeroClockVisibilityMemory.lastPrayerTimeMillis = prayer.timeMillis
+        HeroClockVisibilityMemory.wasVisible = initialVisible
+        transitionData.lastVisible = initialVisible
+    }
+
+    // React strictly to true live visibility transitions (entering last hour / prayer time arriving).
+    // Intentionally NOT keyed on isCardOnScreen so switching tabs or scrolling never vanishes or replays.
+    androidx.compose.runtime.LaunchedEffect(targetVisible, isReducedMotion) {
+        val wasVisible = transitionData.lastVisible
+        if (targetVisible == wasVisible) {
+            return@LaunchedEffect
+        }
+        transitionData.lastVisible = targetVisible
+        HeroClockVisibilityMemory.lastPrayerKey = stablePrayerKey
+        HeroClockVisibilityMemory.lastPrayerTimeMillis = latestPrayerTimeMillis.value
+        HeroClockVisibilityMemory.wasVisible = targetVisible
+
         if (isReducedMotion) {
-            handProgress.snapTo(if (targetVisible && isCardOnScreen) 1f else 0f)
-            return@LaunchedEffect
-        }
-
-        if (!isCardOnScreen) {
-            // Reset while off-screen or on another tab so returning always grows in cleanly from 0f.
-            handProgress.snapTo(0f)
-            return@LaunchedEffect
-        }
-
-        if (!isAppInForeground) {
+            transitionMode = if (targetVisible) SecondsTransitionMode.FADING_IN else SecondsTransitionMode.FADING_OUT
+            transitionAnim.snapTo(0f)
+            transitionAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = SECONDS_REDUCED_FADE_MS,
+                    easing = androidx.compose.animation.core.LinearEasing
+                )
+            )
+            transitionMode = if (targetVisible) SecondsTransitionMode.IDLE_VISIBLE else SecondsTransitionMode.IDLE_HIDDEN
             return@LaunchedEffect
         }
 
         if (targetVisible) {
-            if (handProgress.value < 1f) {
-                handProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 500, easing = LinearOutSlowInEasing)
-                )
+            // Capture exact start wall time & second so the clockwise sweep lands seamlessly with zero jump.
+            val startWall = System.currentTimeMillis()
+            val startCal = java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone).apply {
+                timeInMillis = startWall
             }
+            transitionData.appearStartWallMillis = startWall
+            transitionData.appearStartSecFloat =
+                startCal.get(java.util.Calendar.SECOND) + startCal.get(java.util.Calendar.MILLISECOND) / 1000f
+            transitionData.appearTargetArcSweep = latestTargetSweep.value
+            transitionMode = SecondsTransitionMode.APPEARING
+            transitionAnim.snapTo(0f)
+            transitionAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = SECONDS_APPEAR_DURATION_MS,
+                    easing = androidx.compose.animation.core.LinearEasing
+                )
+            )
+            transitionMode = SecondsTransitionMode.IDLE_VISIBLE
         } else {
-            if (handProgress.value > 0f) {
-                handProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                )
+            // Capture live angle & arc sweep so disappear sweeps smoothly clockwise to 12,
+            // retracts into the center, flattens the shadow, and fades arc + track together.
+            val endWall = System.currentTimeMillis()
+            val endCal = java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone).apply {
+                timeInMillis = endWall
             }
+            val secFloat = endCal.get(java.util.Calendar.SECOND) + endCal.get(java.util.Calendar.MILLISECOND) / 1000f
+            transitionData.disappearStartSweepFrom12 = (secFloat * 6f).coerceIn(0f, 359.999f)
+            transitionData.disappearStartArcSweep = if (transitionData.lastLiveArcSweep > 0.5f) {
+                transitionData.lastLiveArcSweep
+            } else {
+                latestTargetSweep.value
+            }
+            transitionData.disappearStartMinuteAngleDeg = if (transitionData.lastLiveArcSweep > 0.5f) {
+                transitionData.lastLiveMinuteAngleDeg
+            } else {
+                latestMinuteAngleDeg.value
+            }
+            transitionMode = SecondsTransitionMode.DISAPPEARING
+            transitionAnim.snapTo(0f)
+            transitionAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = SECONDS_DISAPPEAR_DURATION_MS,
+                    easing = androidx.compose.animation.core.LinearEasing
+                )
+            )
+            transitionData.lastLiveArcSweep = 0f
+            transitionMode = SecondsTransitionMode.IDLE_HIDDEN
         }
     }
 
-    // Single guarded frame loop: runs only while visible or retracting, on screen, foreground, and motion enabled.
-    val shouldRunFrameLoop by remember(isReducedMotion, isCardOnScreen, isAppInForeground) {
+    // Keep visibility memory updated when prayer changes while visible/hidden.
+    androidx.compose.runtime.LaunchedEffect(stablePrayerKey, prayer.timeMillis) {
+        HeroClockVisibilityMemory.lastPrayerKey = stablePrayerKey
+        HeroClockVisibilityMemory.lastPrayerTimeMillis = prayer.timeMillis
+        HeroClockVisibilityMemory.wasVisible = targetVisible
+    }
+
+    val isTransitionActive = transitionMode != SecondsTransitionMode.IDLE_HIDDEN &&
+        transitionMode != SecondsTransitionMode.IDLE_VISIBLE
+
+    // Single guarded frame loop: runs while visible (when on-screen) or actively animating.
+    val shouldRunFrameLoop by remember(isReducedMotion, isCardOnScreen, isAppInForeground, isTransitionActive, targetVisible) {
         androidx.compose.runtime.derivedStateOf {
             !isReducedMotion &&
-                isCardOnScreen &&
                 isAppInForeground &&
-                (targetVisible || handProgress.value > 0f)
+                (isTransitionActive || (isCardOnScreen && targetVisible))
         }
     }
     androidx.compose.runtime.LaunchedEffect(shouldRunFrameLoop) {
@@ -2081,98 +2249,6 @@ private fun HeroAnalogClock(
         }
     }
 
-    // Arc animates only on prayer change (shrink ~300ms, then spring in ~600ms if <= 60 min)
-    // or when crossing into the 60-minute window during normal ticking.
-    val arcSweepAnim = remember { Animatable(sweepAngle) }
-    val arcState = remember {
-        object {
-            var initialized = false
-            var lastPrayerKey: String = ""
-            var wasInWindow: Boolean = false
-            var isAnimating: Boolean = false
-            var lastIdleSweep: Float = sweepAngle
-        }
-    }
-    // Track the live idle sweep for the current prayer only (never overwrite with the new prayer's sweep on change frame).
-    if (arcState.initialized && !arcState.isAnimating && arcPrayerKey == arcState.lastPrayerKey) {
-        arcState.lastIdleSweep = sweepAngle
-    }
-    androidx.compose.runtime.LaunchedEffect(arcPrayerKey, showArc, isReducedMotion) {
-        if (!arcState.initialized) {
-            arcState.initialized = true
-            arcState.lastPrayerKey = arcPrayerKey
-            arcState.wasInWindow = showArc
-            arcState.isAnimating = false
-            arcState.lastIdleSweep = latestTargetSweep.value
-            arcSweepAnim.snapTo(latestTargetSweep.value)
-            return@LaunchedEffect
-        }
-
-        if (isReducedMotion) {
-            arcState.lastPrayerKey = arcPrayerKey
-            arcState.wasInWindow = showArc
-            arcState.isAnimating = false
-            arcState.lastIdleSweep = latestTargetSweep.value
-            arcSweepAnim.snapTo(latestTargetSweep.value)
-            return@LaunchedEffect
-        }
-
-        val prayerChanged = arcPrayerKey != arcState.lastPrayerKey
-        val enteredWindow = !arcState.wasInWindow && showArc
-        val shrinkStartSweep = if (prayerChanged && arcState.isAnimating) arcSweepAnim.value else arcState.lastIdleSweep
-        val hadVisibleArc = arcState.wasInWindow && shrinkStartSweep > 0.5f
-
-        arcState.lastPrayerKey = arcPrayerKey
-        arcState.wasInWindow = showArc
-
-        if (prayerChanged) {
-            arcState.isAnimating = true
-            try {
-                if (hadVisibleArc) {
-                    arcSweepAnim.snapTo(shrinkStartSweep)
-                    arcSweepAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                    )
-                }
-                if (showArc) {
-                    arcSweepAnim.snapTo(0f)
-                    arcSweepAnim.animateTo(
-                        targetValue = latestTargetSweep.value,
-                        animationSpec = androidx.compose.animation.core.spring(
-                            dampingRatio = 0.8f,
-                            stiffness = 140f
-                        )
-                    )
-                } else {
-                    arcSweepAnim.snapTo(0f)
-                }
-                arcState.lastIdleSweep = latestTargetSweep.value
-            } finally {
-                arcState.isAnimating = false
-            }
-        } else if (enteredWindow) {
-            arcState.isAnimating = true
-            try {
-                arcSweepAnim.snapTo(0f)
-                arcSweepAnim.animateTo(
-                    targetValue = latestTargetSweep.value,
-                    animationSpec = androidx.compose.animation.core.spring(
-                        dampingRatio = 0.8f,
-                        stiffness = 140f
-                    )
-                )
-                arcState.lastIdleSweep = latestTargetSweep.value
-            } finally {
-                arcState.isAnimating = false
-            }
-        } else {
-            arcState.isAnimating = false
-            arcState.lastIdleSweep = latestTargetSweep.value
-            arcSweepAnim.snapTo(latestTargetSweep.value)
-        }
-    }
-
     // Reusable Calendar and cached Paints for zero per-frame allocations during 60fps sweep.
     val drawCalendar = remember {
         java.util.Calendar.getInstance(com.example.data.util.PrayerCalc.activeTimeZone)
@@ -2183,7 +2259,7 @@ private fun HeroAnalogClock(
             style = android.graphics.Paint.Style.STROKE
             strokeCap = android.graphics.Paint.Cap.ROUND
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                val blurPx = with(density) { 1.8.dp.toPx() }
+                val blurPx = with(density) { 3.0.dp.toPx() }
                 maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
             }
         }
@@ -2192,14 +2268,14 @@ private fun HeroAnalogClock(
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.FILL
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                val blurPx = with(density) { 1.6.dp.toPx() }
+                val blurPx = with(density) { 3.0.dp.toPx() }
                 maskFilter = android.graphics.BlurMaskFilter(blurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
             }
         }
     }
 
-    // Layer 1: cached static dial (recessed circular well + inner shadows + engraved 12/3/6/9 notches).
-    // Layer 2: dynamic Canvas redrawing ONLY arc track, arc, raised hands (fixed screen-space shadows), and knob.
+    // Layer 1: cached static dial (recessed circular well + inner shadows + bottom-right dark rim + engraved 12/3/6/9 notches).
+    // Layer 2: dynamic Canvas redrawing ONLY arc track, arc, solid raised hands (fixed screen-space shadows + 0.5dp top-left outer edge), and knob.
     Box(
         modifier = modifier
             .neumorphicCircularDialWell(
@@ -2218,102 +2294,211 @@ private fun HeroAnalogClock(
             val radius = (diameter - arcStrokeWidth) / 2f
 
             // Fixed screen-coordinate light offsets (top-left light source, never rotated with hands).
-            val handShadowDx = 1.2.dp.toPx()
-            val handShadowDy = 1.6.dp.toPx()
-            val secShadowDx = 1.8.dp.toPx()
-            val secShadowDy = 2.4.dp.toPx()
-            val edgeHighlightDx = -0.45.dp.toPx()
-            val edgeHighlightDy = -0.45.dp.toPx()
-            val shadowColor = colors.pillOuterShadow.copy(alpha = if (isDark) 0.72f else 0.42f).toArgb()
-            val secShadowColor = colors.pillOuterShadow.copy(alpha = if (isDark) 0.78f else 0.46f).toArgb()
-            val handEdgeColor = if (isDark) {
-                Color.White.copy(alpha = 0.24f)
-            } else {
-                colors.pillOuterHighlight.copy(alpha = 0.78f)
-            }
+            val handShadowDx = 1.8.dp.toPx()
+            val handShadowDy = 2.0.dp.toPx()
+            val secShadowDx = 2.6.dp.toPx()
+            val secShadowDy = 2.8.dp.toPx()
+            val knobShadowDx = 1.6.dp.toPx()
+            val knobShadowDy = 1.8.dp.toPx()
+            // Exact 0.5dp diagonal magnitude toward top-left (drawn BEHIND solid hand body so no white line splits the middle).
+            val edgeHighlightOffsetPx = -0.354.dp.toPx()
+            val handShadowAlpha = if (isDark) 0.70f else 0.25f
+            val shadowColorArgb = colors.pillOuterShadow.copy(alpha = handShadowAlpha).toArgb()
+            val handEdgeColor = Color.White.copy(alpha = if (isDark) 0.90f else 0.85f)
 
-            // Read animated values inside draw scope only so the card does not recompose each frame.
-            val drawnArcSweep = if (arcState.isAnimating) {
-                arcSweepAnim.value.coerceIn(0f, 360f)
-            } else if (showArc) {
-                sweepAngle
-            } else {
-                0f
-            }
             val dialSweepProgress = handSweepProgress.value
-            val sPresence = handProgress.value.coerceIn(0f, 1f)
+            val t = transitionAnim.value.coerceIn(0f, 1f)
+            val mode = transitionMode
 
-            val liveMinuteSweepFrom12: Float
-            val liveHourSweepFrom12: Float
-            val drawnSecondsAngleDeg: Float
-            if ((targetVisible || sPresence > 0f) && !isReducedMotion) {
-                val activeTz = com.example.data.util.PrayerCalc.activeTimeZone
-                if (drawCalendar.timeZone.id != activeTz.id) {
-                    drawCalendar.timeZone = activeTz
-                }
-                drawCalendar.timeInMillis = smoothNowMillis.longValue
-                val dHour = drawCalendar.get(java.util.Calendar.HOUR)
-                val dMinute = drawCalendar.get(java.util.Calendar.MINUTE)
-                val dSecond = drawCalendar.get(java.util.Calendar.SECOND)
-                val dMillis = drawCalendar.get(java.util.Calendar.MILLISECOND)
-                val continuousSec = dSecond + dMillis / 1000f
-                val continuousMin = dMinute + continuousSec / 60f
-                val continuousHour = dHour + continuousMin / 60f
-                liveMinuteSweepFrom12 = (continuousMin / 60f) * 360f
-                liveHourSweepFrom12 = (continuousHour / 12f) * 360f
-                drawnSecondsAngleDeg = continuousSec * 6f - 90f
-            } else {
-                liveMinuteSweepFrom12 = minuteSweepFrom12
-                liveHourSweepFrom12 = hourSweepFrom12
-                drawnSecondsAngleDeg = tickSecondsAngleDeg
+            // Resolve live time inside draw scope for smooth 60fps sweep without recomposition.
+            val liveNow = smoothNowMillis.longValue
+            val activeTz = com.example.data.util.PrayerCalc.activeTimeZone
+            if (drawCalendar.timeZone.id != activeTz.id) {
+                drawCalendar.timeZone = activeTz
             }
+            drawCalendar.timeInMillis = liveNow
+            val dHour = drawCalendar.get(java.util.Calendar.HOUR)
+            val dMinute = drawCalendar.get(java.util.Calendar.MINUTE)
+            val dSecond = drawCalendar.get(java.util.Calendar.SECOND)
+            val dMillis = drawCalendar.get(java.util.Calendar.MILLISECOND)
+            val continuousSec = dSecond + dMillis / 1000f
+            val continuousMin = dMinute + continuousSec / 60f
+            val continuousHour = dHour + continuousMin / 60f
+            val useLiveClock = !isReducedMotion && (mode == SecondsTransitionMode.IDLE_VISIBLE || mode == SecondsTransitionMode.APPEARING)
+            val liveMinuteSweepFrom12 = if (useLiveClock) (continuousMin / 60f) * 360f else minuteSweepFrom12
+            val liveHourSweepFrom12 = if (useLiveClock) (continuousHour / 12f) * 360f else hourSweepFrom12
+            val liveSecondsAngleDeg = if (useLiveClock) continuousSec * 6f - 90f else tickSecondsAngleDeg
 
             val drawnHourAngleDeg = -90f + liveHourSweepFrom12 * dialSweepProgress
             val drawnMinuteAngleDeg = -90f + liveMinuteSweepFrom12 * dialSweepProgress
 
+            // Resolve choreographed parameters for second hand, shadow lift, knob pulse, arc, and track.
+            val secLengthFactor: Float
+            val secAlpha: Float
+            val secShadowLift: Float
+            val drawnSecondsAngleDeg: Float
+            val knobPulseScale: Float
+            val arcTrackSweepDeg: Float
+            val arcTrackAlpha: Float
+            val drawnArcSweep: Float
+            val drawnArcStartAngle: Float
+            val drawnArcAlpha: Float
+
+            when (mode) {
+                SecondsTransitionMode.IDLE_HIDDEN -> {
+                    secLengthFactor = 0f
+                    secAlpha = 0f
+                    secShadowLift = 0f
+                    drawnSecondsAngleDeg = -90f
+                    knobPulseScale = 1f
+                    arcTrackSweepDeg = 0f
+                    arcTrackAlpha = 0f
+                    drawnArcSweep = 0f
+                    drawnArcStartAngle = minuteAngleDeg
+                    drawnArcAlpha = 0f
+                }
+                SecondsTransitionMode.IDLE_VISIBLE -> {
+                    secLengthFactor = 1f
+                    secAlpha = 1f
+                    secShadowLift = 1f
+                    drawnSecondsAngleDeg = liveSecondsAngleDeg
+                    knobPulseScale = 1f
+                    val activeArc = if (showArc) sweepAngle else 0f
+                    arcTrackSweepDeg = if (activeArc > 0.5f) 360f else 0f
+                    arcTrackAlpha = if (activeArc > 0.5f) 1f else 0f
+                    drawnArcSweep = activeArc
+                    drawnArcStartAngle = minuteAngleDeg
+                    drawnArcAlpha = if (activeArc > 0.5f) 1f else 0f
+                }
+                SecondsTransitionMode.APPEARING -> {
+                    // 1. Centre knob gentle pulse (0..0.48)
+                    knobPulseScale = if (t < 0.48f) {
+                        1f + 0.24f * sin((t / 0.48f) * kotlin.math.PI).toFloat()
+                    } else {
+                        1f
+                    }
+                    // 2. Hand grows out from centre at 12 o'clock (0..0.40)
+                    val growEased = FastOutSlowInEasing.transform((t / 0.40f).coerceIn(0f, 1f))
+                    secLengthFactor = growEased
+                    secAlpha = (t / 0.14f).coerceIn(0f, 1f)
+                    // 3. Sweeps smoothly clockwise to the live continuous second with zero jump at t=1
+                    val sweepEased = SecondsSweepEasing.transform(((t - 0.10f) / 0.90f).coerceIn(0f, 1f))
+                    val elapsedSec = ((liveNow - transitionData.appearStartWallMillis).coerceAtLeast(0L)) / 1000f
+                    val targetContinuousSweep = (transitionData.appearStartSecFloat + elapsedSec) * 6f
+                    drawnSecondsAngleDeg = -90f + targetContinuousSweep * sweepEased
+                    // 4. Shadow grows as hand lifts off the dial
+                    secShadowLift = FastOutSlowInEasing.transform(((t - 0.05f) / 0.70f).coerceIn(0f, 1f))
+                    // 5. Arc and its track draw in along with it
+                    val arcEased = FastOutSlowInEasing.transform(t)
+                    val targetArc = if (showArc) sweepAngle else transitionData.appearTargetArcSweep
+                    arcTrackSweepDeg = 360f * arcEased
+                    arcTrackAlpha = arcEased
+                    drawnArcSweep = targetArc * arcEased
+                    drawnArcStartAngle = minuteAngleDeg
+                    drawnArcAlpha = 1f
+                }
+                SecondsTransitionMode.DISAPPEARING -> {
+                    knobPulseScale = 1f
+                    // 1. Sweeps forward clockwise to 12 o'clock (0..0.55)
+                    val sweepFwdEased = FastOutSlowInEasing.transform((t / 0.55f).coerceIn(0f, 1f))
+                    val startSweep = transitionData.disappearStartSweepFrom12
+                    val clockwiseTo12 = if (startSweep <= 0.1f) 0f else (360f - startSweep)
+                    drawnSecondsAngleDeg = -90f + startSweep + clockwiseTo12 * sweepFwdEased
+                    // 2. Retracts into centre while shadow flattens (0.45..1.0)
+                    val retractEased = FastOutSlowInEasing.transform(((t - 0.45f) / 0.55f).coerceIn(0f, 1f))
+                    secLengthFactor = 1f - retractEased
+                    secShadowLift = 1f - retractEased
+                    secAlpha = 1f - ((retractEased - 0.65f) / 0.35f).coerceIn(0f, 1f)
+                    // 3. Arc and track fade out smoothly over the full 700ms
+                    val fadeOut = 1f - FastOutSlowInEasing.transform(t)
+                    val startArc = transitionData.disappearStartArcSweep
+                    arcTrackSweepDeg = if (startArc > 0.5f) 360f else 0f
+                    arcTrackAlpha = fadeOut
+                    drawnArcSweep = startArc
+                    drawnArcStartAngle = transitionData.disappearStartMinuteAngleDeg
+                    drawnArcAlpha = fadeOut
+                }
+                SecondsTransitionMode.FADING_IN -> {
+                    secLengthFactor = 1f
+                    secAlpha = t
+                    secShadowLift = t
+                    drawnSecondsAngleDeg = tickSecondsAngleDeg
+                    knobPulseScale = 1f
+                    val activeArc = if (showArc) sweepAngle else 0f
+                    arcTrackSweepDeg = if (activeArc > 0.5f) 360f else 0f
+                    arcTrackAlpha = if (activeArc > 0.5f) t else 0f
+                    drawnArcSweep = activeArc
+                    drawnArcStartAngle = minuteAngleDeg
+                    drawnArcAlpha = if (activeArc > 0.5f) t else 0f
+                }
+                SecondsTransitionMode.FADING_OUT -> {
+                    val fadeOut = 1f - t
+                    secLengthFactor = 1f
+                    secAlpha = fadeOut
+                    secShadowLift = fadeOut
+                    drawnSecondsAngleDeg = tickSecondsAngleDeg
+                    knobPulseScale = 1f
+                    val startArc = transitionData.disappearStartArcSweep
+                    arcTrackSweepDeg = if (startArc > 0.5f) 360f else 0f
+                    arcTrackAlpha = if (startArc > 0.5f) fadeOut else 0f
+                    drawnArcSweep = startArc
+                    drawnArcStartAngle = transitionData.disappearStartMinuteAngleDeg
+                    drawnArcAlpha = if (startArc > 0.5f) fadeOut else 0f
+                }
+            }
+
             // 1. Countdown arc + shallow recessed track (visible ONLY with the arc in the last hour)
-            if (drawnArcSweep > 0.5f) {
+            if (drawnArcSweep > 0.5f && arcTrackAlpha > 0.005f) {
                 val trackStrokeWidth = arcStrokeWidth * 1.25f
-                val trackColor = if (isDark) {
+                val trackColor = (if (isDark) {
                     Color.Black.copy(alpha = 0.55f)
                 } else {
                     colors.grooveInnerShadow.copy(alpha = 0.45f)
-                }
-                val trackRimColor = if (isDark) {
-                    Color.White.copy(alpha = 0.05f)
+                }).let { it.copy(alpha = it.alpha * arcTrackAlpha) }
+                val trackRimColor = (if (isDark) {
+                    Color(0xFF2E2D36).copy(alpha = 0.65f)
                 } else {
                     colors.grooveInnerHighlight.copy(alpha = 0.55f)
-                }
+                }).let { it.copy(alpha = it.alpha * arcTrackAlpha) }
+                val arcRectTopLeft = Offset(center.x - radius, center.y - radius)
+                val arcRectSize = Size(radius * 2f, radius * 2f)
                 // Subtle bottom-right highlight lip of recessed track
-                drawCircle(
+                drawArc(
                     color = trackRimColor,
-                    radius = radius,
-                    center = Offset(center.x + 0.4.dp.toPx(), center.y + 0.4.dp.toPx()),
-                    style = Stroke(width = trackStrokeWidth)
+                    startAngle = drawnArcStartAngle,
+                    sweepAngle = arcTrackSweepDeg,
+                    useCenter = false,
+                    topLeft = Offset(arcRectTopLeft.x + 0.4.dp.toPx(), arcRectTopLeft.y + 0.4.dp.toPx()),
+                    size = arcRectSize,
+                    style = Stroke(width = trackStrokeWidth, cap = StrokeCap.Round)
                 )
                 // Recessed channel itself
-                drawCircle(
+                drawArc(
                     color = trackColor,
-                    radius = radius,
-                    center = center,
-                    style = Stroke(width = trackStrokeWidth)
+                    startAngle = drawnArcStartAngle,
+                    sweepAngle = arcTrackSweepDeg,
+                    useCenter = false,
+                    topLeft = arcRectTopLeft,
+                    size = arcRectSize,
+                    style = Stroke(width = trackStrokeWidth, cap = StrokeCap.Round)
                 )
 
+                val arcColorWithAlpha = accentColor.copy(alpha = accentColor.alpha * drawnArcAlpha)
                 drawArc(
-                    color = accentColor,
-                    startAngle = minuteAngleDeg,
+                    color = arcColorWithAlpha,
+                    startAngle = drawnArcStartAngle,
                     sweepAngle = drawnArcSweep,
                     useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2f, radius * 2f),
+                    topLeft = arcRectTopLeft,
+                    size = arcRectSize,
                     style = Stroke(
                         width = arcStrokeWidth,
                         cap = StrokeCap.Round
                     )
                 )
-                val arcEndRad = Math.toRadians((minuteAngleDeg + drawnArcSweep).toDouble())
+                val arcEndRad = Math.toRadians((drawnArcStartAngle + drawnArcSweep).toDouble())
                 drawCircle(
-                    color = accentColor,
+                    color = arcColorWithAlpha,
                     radius = diameter * 0.025f,
                     center = Offset(
                         center.x + cos(arcEndRad).toFloat() * radius,
@@ -2322,17 +2507,17 @@ private fun HeroAnalogClock(
                 )
             }
 
-            // 2. Hour hand (raised, rounded ends, fixed screen-space drop shadow & top-left edge)
+            // 2. Hour hand (clearly shorter & thicker, solid body, 0.5dp top-left outer edge, fixed screen-space shadow)
             val hourRad = Math.toRadians(drawnHourAngleDeg.toDouble())
-            val hourLength = radius * 0.50f
+            val hourLength = radius * 0.44f
             val hourEnd = Offset(
                 center.x + cos(hourRad).toFloat() * hourLength,
                 center.y + sin(hourRad).toFloat() * hourLength
             )
-            val hourStrokeWidth = diameter * (2.8f / 88f)
+            val hourStrokeWidth = diameter * (4.0f / 88f)
             drawIntoCanvas { canvas ->
                 handShadowPaint.strokeWidth = hourStrokeWidth
-                handShadowPaint.color = shadowColor
+                handShadowPaint.color = shadowColorArgb
                 canvas.nativeCanvas.drawLine(
                     center.x + handShadowDx,
                     center.y + handShadowDy,
@@ -2341,6 +2526,14 @@ private fun HeroAnalogClock(
                     handShadowPaint
                 )
             }
+            // Top-left 0.5dp edge highlight behind the solid stroke (no center line)
+            drawLine(
+                color = handEdgeColor,
+                start = Offset(center.x + edgeHighlightOffsetPx, center.y + edgeHighlightOffsetPx),
+                end = Offset(hourEnd.x + edgeHighlightOffsetPx, hourEnd.y + edgeHighlightOffsetPx),
+                strokeWidth = hourStrokeWidth,
+                cap = StrokeCap.Round
+            )
             drawLine(
                 color = handColor,
                 start = center,
@@ -2348,25 +2541,18 @@ private fun HeroAnalogClock(
                 strokeWidth = hourStrokeWidth,
                 cap = StrokeCap.Round
             )
-            drawLine(
-                color = handEdgeColor,
-                start = Offset(center.x + edgeHighlightDx, center.y + edgeHighlightDy),
-                end = Offset(hourEnd.x + edgeHighlightDx, hourEnd.y + edgeHighlightDy),
-                strokeWidth = hourStrokeWidth * 0.28f,
-                cap = StrokeCap.Round
-            )
 
-            // 3. Minute hand (raised, rounded ends, fixed screen-space drop shadow & top-left edge)
+            // 3. Minute hand (clearly longer & slimmer, drawn ABOVE hour hand with its own soft drop shadow on it)
             val minuteRad = Math.toRadians(drawnMinuteAngleDeg.toDouble())
-            val minuteLength = radius * 0.72f
+            val minuteLength = radius * 0.74f
             val minuteEnd = Offset(
                 center.x + cos(minuteRad).toFloat() * minuteLength,
                 center.y + sin(minuteRad).toFloat() * minuteLength
             )
-            val minuteStrokeWidth = diameter * (2.0f / 88f)
+            val minuteStrokeWidth = diameter * (2.2f / 88f)
             drawIntoCanvas { canvas ->
                 handShadowPaint.strokeWidth = minuteStrokeWidth
-                handShadowPaint.color = shadowColor
+                handShadowPaint.color = shadowColorArgb
                 canvas.nativeCanvas.drawLine(
                     center.x + handShadowDx,
                     center.y + handShadowDy,
@@ -2376,69 +2562,76 @@ private fun HeroAnalogClock(
                 )
             }
             drawLine(
+                color = handEdgeColor,
+                start = Offset(center.x + edgeHighlightOffsetPx, center.y + edgeHighlightOffsetPx),
+                end = Offset(minuteEnd.x + edgeHighlightOffsetPx, minuteEnd.y + edgeHighlightOffsetPx),
+                strokeWidth = minuteStrokeWidth,
+                cap = StrokeCap.Round
+            )
+            drawLine(
                 color = handColor,
                 start = center,
                 end = minuteEnd,
                 strokeWidth = minuteStrokeWidth,
                 cap = StrokeCap.Round
             )
-            drawLine(
-                color = handEdgeColor,
-                start = Offset(center.x + edgeHighlightDx, center.y + edgeHighlightDy),
-                end = Offset(minuteEnd.x + edgeHighlightDx, minuteEnd.y + edgeHighlightDy),
-                strokeWidth = minuteStrokeWidth * 0.28f,
-                cap = StrokeCap.Round
-            )
 
-            // 4. Smooth-sweeping seconds hand (ONLY when < 1 hour remains), thinner, accent color,
-            // slightly larger fixed screen-space shadow offset + subtle top-left edge.
+            // 4. Smooth-sweeping seconds hand (ONLY when < 1 hour remains), solid body,
+            // slightly larger fixed screen-space shadow offset scaled by lift progress.
             val secColor = secondsHandColorState.value
             val secondsRad = Math.toRadians(drawnSecondsAngleDeg.toDouble())
             val cosS = cos(secondsRad).toFloat()
             val sinS = sin(secondsRad).toFloat()
             val secondsFullLength = radius * 0.88f
-            val secondsLength = secondsFullLength * sPresence
-            val tailLength = secondsFullLength * 0.15f * sPresence
-            if (sPresence > 0f) {
+            val secondsLength = secondsFullLength * secLengthFactor
+            val tailLength = secondsFullLength * 0.15f * secLengthFactor
+            if (secLengthFactor > 0.002f && secAlpha > 0.005f) {
                 val secStart = Offset(center.x - cosS * tailLength, center.y - sinS * tailLength)
                 val secEnd = Offset(center.x + cosS * secondsLength, center.y + sinS * secondsLength)
-                val secStrokeWidth = diameter * (1.3f / 88f)
+                val secStrokeWidth = diameter * (1.35f / 88f)
+                val curSecShadowDx = secShadowDx * secShadowLift
+                val curSecShadowDy = secShadowDy * secShadowLift
                 drawIntoCanvas { canvas ->
                     handShadowPaint.strokeWidth = secStrokeWidth
                     handShadowPaint.color = colors.pillOuterShadow.copy(
-                        alpha = (if (isDark) 0.78f else 0.46f) * sPresence
+                        alpha = handShadowAlpha * secShadowLift * secAlpha
                     ).toArgb()
                     canvas.nativeCanvas.drawLine(
-                        secStart.x + secShadowDx,
-                        secStart.y + secShadowDy,
-                        secEnd.x + secShadowDx,
-                        secEnd.y + secShadowDy,
+                        secStart.x + curSecShadowDx,
+                        secStart.y + curSecShadowDy,
+                        secEnd.x + curSecShadowDx,
+                        secEnd.y + curSecShadowDy,
                         handShadowPaint
                     )
                 }
+                val secEdgeColor = androidx.compose.ui.graphics.lerp(
+                    secColor,
+                    Color.White,
+                    if (isDark) 0.45f else 0.65f
+                ).copy(alpha = secAlpha)
                 drawLine(
-                    color = secColor.copy(alpha = secColor.alpha * sPresence),
+                    color = secEdgeColor,
+                    start = Offset(secStart.x + edgeHighlightOffsetPx, secStart.y + edgeHighlightOffsetPx),
+                    end = Offset(secEnd.x + edgeHighlightOffsetPx, secEnd.y + edgeHighlightOffsetPx),
+                    strokeWidth = secStrokeWidth,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = secColor.copy(alpha = secColor.alpha * secAlpha),
                     start = secStart,
                     end = secEnd,
                     strokeWidth = secStrokeWidth,
                     cap = StrokeCap.Round
                 )
-                drawLine(
-                    color = Color.White.copy(alpha = (if (isDark) 0.28f else 0.45f) * sPresence),
-                    start = Offset(secStart.x + edgeHighlightDx * 0.7f, secStart.y + edgeHighlightDy * 0.7f),
-                    end = Offset(secEnd.x + edgeHighlightDx * 0.7f, secEnd.y + edgeHighlightDy * 0.7f),
-                    strokeWidth = secStrokeWidth * 0.28f,
-                    cap = StrokeCap.Round
-                )
             }
 
-            // 5. Raised centre knob (fixed screen-space shadow + cap + specular highlight)
-            val knobRadius = diameter * (3.6f / 88f)
+            // 5. Raised centre knob (fixed screen-space shadow + gentle pulse on second-hand appear)
+            val knobRadius = diameter * (3.6f / 88f) * knobPulseScale
             drawIntoCanvas { canvas ->
-                knobShadowPaint.color = secShadowColor
+                knobShadowPaint.color = shadowColorArgb
                 canvas.nativeCanvas.drawCircle(
-                    center.x + 1.0.dp.toPx(),
-                    center.y + 1.3.dp.toPx(),
+                    center.x + knobShadowDx,
+                    center.y + knobShadowDy,
                     knobRadius,
                     knobShadowPaint
                 )

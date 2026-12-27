@@ -416,7 +416,15 @@ fun Modifier.neumorphicCircularDialWell(
         val arcStrokeWidth = diameter * (3f / 88f)
         val radius = (diameter - arcStrokeWidth) / 2f
 
-        val shadowMetrics = density.resolveGrooveShadowMetrics(darkForCache)
+        val shadowMetrics = if (darkForCache) {
+            GrooveShadowMetrics(
+                dx = 2.0.dp.toPx(),
+                dy = 2.2.dp.toPx(),
+                blur = 4.5.dp.toPx()
+            )
+        } else {
+            density.resolveGrooveShadowMetrics(false)
+        }
         val dx = shadowMetrics.dx
         val dy = shadowMetrics.dy
         val blur = shadowMetrics.blur
@@ -460,6 +468,9 @@ fun Modifier.neumorphicCircularDialWell(
 
         val ringCornerRadius = radius + halfStroke
         val rimWidthPx = 0.75.dp.toPx()
+        val darkRimWidthPx = 1.dp.toPx()
+        val darkDialFill = Color(0xFF121117)
+        val darkRimColor = Color(0xFF2E2D36)
 
         // Engraved 12 / 3 / 6 / 9 notch geometry (cached once per size/theme).
         val tickStrokeWidth = diameter * (1.7f / 88f)
@@ -494,7 +505,7 @@ fun Modifier.neumorphicCircularDialWell(
 
             // 1. Recessed circular well fill
             drawCircle(
-                color = c.grooveFill,
+                color = if (dark) darkDialFill else c.grooveFill,
                 radius = radius,
                 center = wellCenter
             )
@@ -506,9 +517,9 @@ fun Modifier.neumorphicCircularDialWell(
                 nc.clipPath(clipPath)
 
                 if (dark) {
-                    shadowPaint.color = Color.White.copy(alpha = 0.05f).toArgb()
+                    shadowPaint.color = Color.Black.copy(alpha = 0.85f).toArgb()
                     nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                    highlightPaint.color = Color.White.copy(alpha = 0.025f).toArgb()
+                    highlightPaint.color = darkRimColor.copy(alpha = 0.55f).toArgb()
                     nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
@@ -526,8 +537,24 @@ fun Modifier.neumorphicCircularDialWell(
                 nc.restore()
             }
 
-            // 3. Light-only subtle diagonal rim matching groove
-            if (!dark) {
+            // 3. Recessed rim: dark mode shows subtle #2E2D36 lip on bottom-right inner edge;
+            // light mode preserves the diagonal groove rim unchanged.
+            if (dark) {
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.48f to Color.Transparent,
+                            1.0f to darkRimColor.copy(alpha = 0.85f)
+                        ),
+                        start = Offset(ovalRect.left, ovalRect.top),
+                        end = Offset(ovalRect.right, ovalRect.bottom)
+                    ),
+                    radius = (radius - darkRimWidthPx / 2f).coerceAtLeast(0f),
+                    center = wellCenter,
+                    style = Stroke(width = darkRimWidthPx)
+                )
+            } else {
                 drawCircle(
                     brush = Brush.linearGradient(
                         colors = listOf(
@@ -545,14 +572,14 @@ fun Modifier.neumorphicCircularDialWell(
             }
 
             // 4. Short engraved notches at 12 (accent) and 3 / 6 / 9 (muted)
-            val mutedTickColor = c.text.copy(alpha = if (dark) 0.42f else 0.34f)
+            val mutedTickColor = c.text.copy(alpha = if (dark) 0.45f else 0.34f)
             val engraveShadowColor = if (dark) {
-                Color.Black.copy(alpha = 0.72f)
+                Color.Black.copy(alpha = 0.80f)
             } else {
                 c.grooveInnerShadow.copy(alpha = 0.7f)
             }
             val engraveHighlightColor = if (dark) {
-                Color.White.copy(alpha = 0.08f)
+                darkRimColor.copy(alpha = 0.65f)
             } else {
                 c.grooveInnerHighlight.copy(alpha = 0.85f)
             }
