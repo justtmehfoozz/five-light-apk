@@ -1,9 +1,14 @@
 package com.example.ui.screens
 
+import com.example.ui.components.PrayerCardMenuState
+import com.example.ui.components.PrayerStatusMorphMenuOverlay
+import com.example.ui.components.QuickActionGrooveDefaults
 import com.example.ui.components.RegisterPredictiveBackHandler
 import com.example.ui.components.TopProgressiveBackdropBlurDefaults
 import com.example.ui.components.TopProgressiveBlurContainer
 import com.example.ui.components.fiveLightPopupGlass
+import com.example.ui.components.neumorphicGrooveOverlay
+import com.example.ui.components.neumorphicRaisedSurface
 import com.example.ui.components.rememberPredictiveBackState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -50,6 +55,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,8 +106,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import com.example.data.util.DailyContentProvider
 import androidx.compose.animation.scaleIn
@@ -598,9 +615,15 @@ fun HomeScreen(
     var showPrayerJourneySheet by remember { mutableStateOf(false) }
     var showPersonalLogSheet by remember { mutableStateOf(false) }
     var activeEvidenceNaflType by remember { mutableStateOf<NaflType?>(null) }
+    var prayerCardMenuState by remember { mutableStateOf<PrayerCardMenuState?>(null) }
+    val homeOverlayTopLeftRef = remember {
+        object {
+            var offset: Offset = Offset.Zero
+        }
+    }
 
     val homePredictiveState = rememberPredictiveBackState()
-    val isHomeOverlayActive = showPrayerMode != null || showPrayerJourneySheet || showPersonalLogSheet || showDuaModal || showHadithModal || activeEvidenceNaflType != null
+    val isHomeOverlayActive = showPrayerMode != null || showPrayerJourneySheet || showPersonalLogSheet || showDuaModal || showHadithModal || activeEvidenceNaflType != null || prayerCardMenuState != null
 
     RegisterPredictiveBackHandler(
         enabled = isActiveTab && isHomeOverlayActive,
@@ -618,6 +641,8 @@ fun HomeScreen(
                 showHadithModal = false
             } else if (activeEvidenceNaflType != null) {
                 activeEvidenceNaflType = null
+            } else if (prayerCardMenuState != null) {
+                prayerCardMenuState = null
             }
         }
     )
@@ -690,6 +715,9 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .onGloballyPositioned { coords ->
+                homeOverlayTopLeftRef.offset = coords.positionInRoot()
+            }
     ) {
         TopProgressiveBlurContainer(
             anchorHeight = homeStatusBarTop,
@@ -813,7 +841,8 @@ fun HomeScreen(
                     onSetPrayerStatus = onSetPrayerStatus,
                     isReducedMotion = isReducedMotion,
                     onShowUndoSnackbar = showUndoSnackbar,
-                    onShowMessageSnackbar = showMessageSnackbar
+                    onShowMessageSnackbar = showMessageSnackbar,
+                    onOpenCardMenu = { menuState -> prayerCardMenuState = menuState }
                 )
             }
         }
@@ -1066,6 +1095,15 @@ fun HomeScreen(
             onDismiss = { showHadithModal = false }
         )
     }
+
+    PrayerStatusMorphMenuOverlay(
+        menuState = prayerCardMenuState,
+        overlayTopLeftInRoot = { homeOverlayTopLeftRef.offset },
+        hazeState = homeHazeState,
+        isDark = isAppInDarkTheme(),
+        isReducedMotion = isReducedMotion,
+        onDismiss = { prayerCardMenuState = null }
+    )
     }
 }
 
@@ -2255,6 +2293,14 @@ fun calculateCurrentPrayerContext(
     )
 }
 
+const val SHOW_ZAWAL_STRIP = false
+private const val PREFS_FIVELIGHT = "fivelight_prefs"
+private const val KEY_FIVE_OF_FIVE_GLOW_DATE = "last_five_of_five_glow_date"
+private val PRAYER_GROOVE_CORNER_RADIUS = 34.dp
+private val PRAYER_GROOVE_INNER_PADDING = 10.dp
+private val PRAYER_CARD_CORNER_RADIUS = 24.dp
+private val PRAYER_CARD_GAP = 12.dp
+
 @Composable
 fun DailyPrayersSection(
     prayerTimes: List<PrayerItem>,
@@ -2266,11 +2312,40 @@ fun DailyPrayersSection(
     isReducedMotion: Boolean,
     onShowUndoSnackbar: (message: String, onUndo: () -> Unit) -> Unit = { _, _ -> },
     onShowMessageSnackbar: (message: String) -> Unit = {},
+    onOpenCardMenu: (PrayerCardMenuState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = Color.semanticQuickChipGroove
+    val isDark = isAppInDarkTheme()
+    val context = LocalContext.current
+
     val dailyPrayers = remember(prayerTimes) {
         prayerTimes.filter { it.name != PrayerName.SUNRISE }
     }
+
+    val completedCount = (todayLog?.getCompletedCount() ?: 0).coerceIn(0, 5)
+
+    // Once-per-day 1.2s soft icon-colored glow around the groove when all 5 prayers are Prayed.
+    val fiveOfFiveGlowAlpha = remember { Animatable(0f) }
+    val glowPrefs = remember(context) {
+        context.getSharedPreferences(PREFS_FIVELIGHT, android.content.Context.MODE_PRIVATE)
+    }
+    LaunchedEffect(completedCount, todayStr) {
+        if (completedCount == 5 && glowPrefs.getString(KEY_FIVE_OF_FIVE_GLOW_DATE, null) != todayStr) {
+            glowPrefs.edit().putString(KEY_FIVE_OF_FIVE_GLOW_DATE, todayStr).apply()
+            val peakAlpha = if (isReducedMotion) 0.75f else 1f
+            fiveOfFiveGlowAlpha.snapTo(0f)
+            fiveOfFiveGlowAlpha.animateTo(
+                targetValue = peakAlpha,
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+            )
+            fiveOfFiveGlowAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+    val currentColors by rememberUpdatedState(colors)
 
     // Lifecycle-aware progress calculation updated on ON_RESUME and every 30 seconds
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -2317,14 +2392,17 @@ fun DailyPrayersSection(
         }
     }
 
+    val grooveShape = remember { RoundedCornerShape(PRAYER_GROOVE_CORNER_RADIUS) }
+
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Title row stays outside the groove.
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2336,19 +2414,55 @@ fun DailyPrayersSection(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            Text(
-                text = "Tap circle or long-press",
-                fontFamily = SpaceGrotesk,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = "$completedCount of 5 prayers completed"
+                }
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (i in 0 until 5) {
+                        val isFilled = i < completedCount
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isFilled) {
+                                        Modifier.background(colors.icon)
+                                    } else {
+                                        Modifier.border(
+                                            width = 1.dp,
+                                            color = colors.text.copy(alpha = 0.28f),
+                                            shape = CircleShape
+                                        )
+                                    }
+                                )
+                        )
+                    }
+                }
+                Text(
+                    text = "$completedCount of 5",
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 12.sp,
+                    color = colors.text.copy(alpha = 0.62f)
+                )
+            }
         }
 
-        // Zawal Information Strip (Compact, full-width, conditionally rendered below header)
-        com.example.ui.components.ZawalInformationStrip(
-            zawalInfo = zawalInfo,
-            modifier = Modifier.fillMaxWidth()
-        )
+        // Zawal Information Strip (hidden when SHOW_ZAWAL_STRIP is false, no empty gap)
+        if (SHOW_ZAWAL_STRIP) {
+            com.example.ui.components.ZawalInformationStrip(
+                zawalInfo = zawalInfo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+        }
 
         val gridPairs = remember(dailyPrayers) {
             dailyPrayers.filter { it.name != PrayerName.ISHA }.chunked(2)
@@ -2357,64 +2471,130 @@ fun DailyPrayersSection(
             dailyPrayers.find { it.name == PrayerName.ISHA }
         }
 
-        gridPairs.forEach { pair ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                pair.forEach { prayer ->
-                    val status = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(
-                        todayLog, prayer.name, prayer.timeMillis, todayStr, todayStr
+        // Single recessed groove containing all five cards (16dp outer margin aligned with chip groove).
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = QuickActionGrooveDefaults.GrooveHorizontalMargin)
+                .drawWithCache {
+                    val cornerPx = PRAYER_GROOVE_CORNER_RADIUS.toPx()
+                    val glowBlurPx = 14.dp.toPx()
+                    val glowSpreadPx = 2.dp.toPx()
+                    val glowRect = android.graphics.RectF(
+                        -glowSpreadPx,
+                        -glowSpreadPx,
+                        size.width + glowSpreadPx,
+                        size.height + glowSpreadPx
                     )
-                    val isCurrent = currentPrayerContext.currentPrayerName == prayer.name
-                    val currentProgress = if (isCurrent) currentPrayerContext.progress else 0f
+                    val glowRadius = cornerPx + glowSpreadPx
+                    val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 6.dp.toPx()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                            maskFilter = android.graphics.BlurMaskFilter(
+                                glowBlurPx,
+                                android.graphics.BlurMaskFilter.Blur.NORMAL
+                            )
+                        }
+                    }
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    ) {
-                        PrayerGridCard(
-                            prayer = prayer,
-                            status = status,
-                            onToggle = { onTogglePrayer(prayer.name) },
-                            onSetStatus = { s -> onSetPrayerStatus(prayer.name, s) },
-                            isFriday = isFriday,
-                            isCurrent = isCurrent,
-                            currentProgress = currentProgress,
-                            isReducedMotion = isReducedMotion,
-                            onShowUndoSnackbar = onShowUndoSnackbar,
-                            onShowMessageSnackbar = onShowMessageSnackbar,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    onDrawBehind {
+                        val alpha = fiveOfFiveGlowAlpha.value.coerceIn(0f, 1f)
+                        if (alpha > 0.005f) {
+                            glowPaint.color = currentColors.icon.copy(alpha = 0.55f * alpha).toArgb()
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawRoundRect(
+                                    glowRect,
+                                    glowRadius,
+                                    glowRadius,
+                                    glowPaint
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        }
-
-        if (ishaPrayer != null) {
-            val status = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(
-                todayLog, ishaPrayer.name, ishaPrayer.timeMillis, todayStr, todayStr
-            )
-            val isCurrent = currentPrayerContext.currentPrayerName == ishaPrayer.name
-            val currentProgress = if (isCurrent) currentPrayerContext.progress else 0f
-
-            PrayerGridCard(
-                prayer = ishaPrayer,
-                status = status,
-                onToggle = { onTogglePrayer(ishaPrayer.name) },
-                onSetStatus = { s -> onSetPrayerStatus(ishaPrayer.name, s) },
-                isFriday = isFriday,
-                isCurrent = isCurrent,
-                currentProgress = currentProgress,
-                isReducedMotion = isReducedMotion,
-                onShowUndoSnackbar = onShowUndoSnackbar,
-                onShowMessageSnackbar = onShowMessageSnackbar,
+                .background(colors.grooveFill, grooveShape)
+                .testTag("daily_prayers_groove")
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 160.dp)
+                    .padding(PRAYER_GROOVE_INNER_PADDING),
+                verticalArrangement = Arrangement.spacedBy(PRAYER_CARD_GAP)
+            ) {
+                gridPairs.forEach { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(PRAYER_CARD_GAP)
+                    ) {
+                        pair.forEach { prayer ->
+                            val status = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(
+                                todayLog, prayer.name, prayer.timeMillis, todayStr, todayStr
+                            )
+                            val isCurrent = currentPrayerContext.currentPrayerName == prayer.name
+                            val currentProgress = if (isCurrent) currentPrayerContext.progress else 0f
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                PrayerGridCard(
+                                    prayer = prayer,
+                                    status = status,
+                                    onToggle = { onTogglePrayer(prayer.name) },
+                                    onSetStatus = { s -> onSetPrayerStatus(prayer.name, s) },
+                                    isFriday = isFriday,
+                                    isCurrent = isCurrent,
+                                    currentProgress = currentProgress,
+                                    isReducedMotion = isReducedMotion,
+                                    onShowUndoSnackbar = onShowUndoSnackbar,
+                                    onShowMessageSnackbar = onShowMessageSnackbar,
+                                    onOpenCardMenu = onOpenCardMenu,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (ishaPrayer != null) {
+                    val status = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(
+                        todayLog, ishaPrayer.name, ishaPrayer.timeMillis, todayStr, todayStr
+                    )
+                    val isCurrent = currentPrayerContext.currentPrayerName == ishaPrayer.name
+                    val currentProgress = if (isCurrent) currentPrayerContext.progress else 0f
+
+                    PrayerGridCard(
+                        prayer = ishaPrayer,
+                        status = status,
+                        onToggle = { onTogglePrayer(ishaPrayer.name) },
+                        onSetStatus = { s -> onSetPrayerStatus(ishaPrayer.name, s) },
+                        isFriday = isFriday,
+                        isCurrent = isCurrent,
+                        currentProgress = currentProgress,
+                        isReducedMotion = isReducedMotion,
+                        onShowUndoSnackbar = onShowUndoSnackbar,
+                        onShowMessageSnackbar = onShowMessageSnackbar,
+                        onOpenCardMenu = onOpenCardMenu,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp)
+                    )
+                }
+            }
+
+            // Shared recessed groove overlay (exact inner shading + light-only rim, no chip edge fades).
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .neumorphicGrooveOverlay(
+                        colors = colors,
+                        isDark = isDark,
+                        cornerRadius = PRAYER_GROOVE_CORNER_RADIUS
+                    )
             )
         }
     }
@@ -2495,11 +2675,15 @@ fun PrayerGridCard(
     isReducedMotion: Boolean = false,
     onShowUndoSnackbar: (message: String, onUndo: () -> Unit) -> Unit = { _, _ -> },
     onShowMessageSnackbar: (message: String) -> Unit = {},
+    onOpenCardMenu: (PrayerCardMenuState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = Color.semanticQuickChipGroove
+    val isDark = isAppInDarkTheme()
+    val view = LocalView.current
     val haptic = LocalHapticFeedback.current
+    val isVibrationEnabled = LocalVibrationEnabled.current
     val coroutineScope = rememberCoroutineScope()
-    var showMenu by remember { mutableStateOf(false) }
 
     val nowMillis = System.currentTimeMillis()
     val isFutureByTime = nowMillis < prayer.timeMillis
@@ -2507,13 +2691,66 @@ fun PrayerGridCard(
 
     val isPrayed = status == com.example.data.model.PrayerStatus.PRAYED
     val isMissed = status == com.example.data.model.PrayerStatus.MISSED
+    val isLogged = isPrayed || isMissed
 
     val displayName = getPrayerDisplayName(prayer.name, isFriday)
 
-    // Localized card scale animation (1.0 -> 0.97 -> 1.0)
-    val cardScale = remember { Animatable(1f) }
+    // Store card root bounds without triggering recomposition during scrolling.
+    val cardBoundsRef = remember {
+        object {
+            var rect: Rect = Rect.Zero
+        }
+    }
 
-    // Tiny horizontal shake animation (0 -> -10 -> 10 -> -6 -> 6 -> 0)
+    // Touch press feedback matching quick-action chips (scale 0.97, no ripple).
+    val cardInteractionSource = remember { MutableInteractionSource() }
+    val isPressed by cardInteractionSource.collectIsPressedAsState()
+
+    val touchPressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else {
+            tween(
+                durationMillis = if (isPressed) {
+                    QuickActionGrooveDefaults.PRESS_DOWN_DURATION_MS
+                } else {
+                    QuickActionGrooveDefaults.PRESS_RELEASE_DURATION_MS
+                },
+                easing = FastOutSlowInEasing
+            )
+        },
+        label = "prayer_touch_press_${prayer.name.id}"
+    )
+
+    // Prayed / Missed inset state (0 = raised, 1 = inset) + fill blend over 280ms FastOutSlowInEasing.
+    val stateInsetProgress by animateFloatAsState(
+        targetValue = if (isLogged) 1f else 0f,
+        animationSpec = if (isReducedMotion) {
+            tween(durationMillis = 160)
+        } else {
+            tween(durationMillis = 280, easing = FastOutSlowInEasing)
+        },
+        label = "prayer_inset_${prayer.name.id}"
+    )
+
+    // Checkmark stroke draw-in over 250ms (initialized to current state so scrolling/tab switches never replay).
+    val checkProgress = remember { Animatable(if (isPrayed) 1f else 0f) }
+    LaunchedEffect(isPrayed) {
+        val target = if (isPrayed) 1f else 0f
+        if (checkProgress.value != target) {
+            checkProgress.animateTo(
+                targetValue = target,
+                animationSpec = if (isReducedMotion) {
+                    tween(durationMillis = 160)
+                } else {
+                    tween(durationMillis = 250, easing = FastOutSlowInEasing)
+                }
+            )
+        }
+    }
+
+    // Tiny horizontal shake animation for locked future prayer taps (disabled in reduced motion).
     val shakeOffset = remember { Animatable(0f) }
 
     fun triggerFutureRestriction() {
@@ -2533,18 +2770,7 @@ fun PrayerGridCard(
         val previousStatus = status
         if (targetStatus == previousStatus) return
 
-        // Scale animation 1.0 -> 0.97 -> 1.0
-        if (!isReducedMotion) {
-            coroutineScope.launch {
-                cardScale.animateTo(0.97f, tween(100))
-                cardScale.animateTo(1.0f, tween(150))
-            }
-        }
-
-        // Light haptic feedback
-        try {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        } catch (_: Exception) {}
+        FiveLightHaptics.performLightTap(view, haptic, isVibrationEnabled)
 
         // Write to Personal Log immediately
         onSetStatus(targetStatus)
@@ -2590,32 +2816,25 @@ fun PrayerGridCard(
             return
         }
 
-        try {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        } catch (_: Exception) {}
+        FiveLightHaptics.performLightTap(view, haptic, isVibrationEnabled)
 
-        showMenu = true
+        onOpenCardMenu(
+            PrayerCardMenuState(
+                prayerName = prayer.name,
+                displayName = displayName,
+                currentStatus = status,
+                anchorRectInRoot = cardBoundsRef.rect,
+                onSelectStatus = { selected ->
+                    triggerStatusChange(selected)
+                }
+            )
+        )
     }
 
-    val (targetStart, targetEnd) = getSeasonalPrayerGradientColors(prayer.name, prayer.timeMillis, isFriday)
-    val animStartColorState = animateColorAsState(
-        targetValue = targetStart,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "grid_bg_start"
-    )
-    val animEndColorState = animateColorAsState(
-        targetValue = targetEnd,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "grid_bg_end"
-    )
-    val gradientBrush = remember(animStartColorState.value, animEndColorState.value) {
-        Brush.linearGradient(listOf(animStartColorState.value, animEndColorState.value))
-    }
-
-    // Highlight smooth fade transition when current prayer changes
+    // Current prayer highlight fade (no infinite pulse).
     val highlightProgress by animateFloatAsState(
         targetValue = if (isCurrent) 1f else 0f,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "grid_highlight_fade_${prayer.name.id}"
     )
 
@@ -2626,100 +2845,64 @@ fun PrayerGridCard(
         label = "grid_fill_progress_${prayer.name.id}"
     )
 
-    // Glow pulse: pulses between 0.6f and 1.0f over 2.6s (reverse repeat); only current card pulses
-    val infiniteTransition = rememberInfiniteTransition(label = "grid_pulse_trans_${prayer.name.id}")
-    val rawPulseAlpha = if (!isReducedMotion) {
-        infiniteTransition.animateFloat(
-            initialValue = 0.6f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "grid_pulse_alpha_${prayer.name.id}"
-        ).value
-    } else {
-        0.85f
-    }
-    val pulseAlpha = if (isCurrent) rawPulseAlpha else 0.85f
-    val effectiveGlowAlpha = (if (isCurrent) pulseAlpha else 0f) * highlightProgress
+    val cardShape = remember { RoundedCornerShape(PRAYER_CARD_CORNER_RADIUS) }
+    val currentColors by rememberUpdatedState(colors)
+    val currentStateInset by rememberUpdatedState(stateInsetProgress)
+    val currentTouchPress by rememberUpdatedState(touchPressProgress)
 
-    // Soft active color family derived from prayer name:
-    // Fajr: Blue, Dhuhr: Golden Yellow, Asr: Amber Orange, Maghrib: Rose, Isha: Indigo Violet, Jummah: Emerald Green
-    val activeGlowColor = remember(prayer.name, isFriday) {
-        getActivePrayerGlowColor(prayer.name, isFriday)
-    }
-
-    // Subtle 1.5dp active border using prayer color family
-    val borderBrush = remember(activeGlowColor, highlightProgress) {
-        val tintStart = activeGlowColor.copy(alpha = (0.85f * highlightProgress).coerceIn(0f, 1f))
-        val tintEnd = activeGlowColor.copy(alpha = (0.60f * highlightProgress).coerceIn(0f, 1f))
-        Brush.linearGradient(listOf(tintStart, tintEnd))
-    }
+    // Cached checkmark Path & PathMeasure for 250ms draw-in.
+    val checkPath = remember { Path() }
+    val checkDrawPath = remember { Path() }
+    val checkPathMeasure = remember { PathMeasure() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 160.dp)
+            .onGloballyPositioned { coords ->
+                cardBoundsRef.rect = coords.boundsInRoot()
+            }
+            // Keep alpha = 1f on this outer layer so Compose never clips outer blurred shadows.
             .graphicsLayer {
-                scaleX = cardScale.value
-                scaleY = cardScale.value
+                val sinkScale = if (isReducedMotion) {
+                    1f
+                } else {
+                    androidx.compose.ui.util.lerp(1f, QuickActionGrooveDefaults.PRESS_SCALE, currentTouchPress)
+                }
+                transformOrigin = TransformOrigin.Center
+                scaleX = sinkScale
+                scaleY = sinkScale
                 translationX = shakeOffset.value
             }
-            .drawBehind {
-                if (effectiveGlowAlpha > 0.001f) {
-                    val baseRadiusPx = 24.dp.toPx()
-
-                    // Layer 1: Soft diffused outer halo
-                    val spread1 = 8.dp.toPx()
-                    drawRoundRect(
-                        color = activeGlowColor.copy(alpha = (0.12f * effectiveGlowAlpha).coerceIn(0f, 1f)),
-                        topLeft = Offset(-spread1, -spread1),
-                        size = Size(size.width + spread1 * 2f, size.height + spread1 * 2f),
-                        cornerRadius = CornerRadius(baseRadiusPx + spread1)
-                    )
-
-                    // Layer 2: Medium subtle inner halo
-                    val spread2 = 4.dp.toPx()
-                    drawRoundRect(
-                        color = activeGlowColor.copy(alpha = (0.22f * effectiveGlowAlpha).coerceIn(0f, 1f)),
-                        topLeft = Offset(-spread2, -spread2),
-                        size = Size(size.width + spread2 * 2f, size.height + spread2 * 2f),
-                        cornerRadius = CornerRadius(baseRadiusPx + spread2)
-                    )
+            .neumorphicRaisedSurface(
+                colors = colors,
+                isDark = isDark,
+                pressProgressProvider = {
+                    if (isReducedMotion) currentStateInset else maxOf(currentStateInset, currentTouchPress)
+                },
+                cornerRadius = PRAYER_CARD_CORNER_RADIUS,
+                fillColorProvider = {
+                    lerp(currentColors.pillFill, currentColors.grooveFill, currentStateInset)
                 }
-            }
-            .clip(RoundedCornerShape(24.dp))
-            .background(gradientBrush)
+            )
             .border(
                 border = if (highlightProgress > 0.001f) {
-                    BorderStroke(1.5.dp, borderBrush)
+                    BorderStroke(1.dp, colors.icon.copy(alpha = highlightProgress))
                 } else {
                     BorderStroke(0.dp, Color.Transparent)
                 },
-                shape = RoundedCornerShape(24.dp)
+                shape = cardShape
             )
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.15f), Color.Transparent),
-                        center = Offset(0f, 0f),
-                        radius = size.width * 0.85f
-                    )
-                )
-            }
+            .clip(cardShape)
             .combinedClickable(
+                interactionSource = cardInteractionSource,
+                indication = null,
                 onClick = { handleTickTap() },
                 onLongClick = { handleLongClick() }
             )
             .testTag("prayer_card_${prayer.name.id}")
     ) {
-        val barColors = remember(prayer.name, isFriday) {
-            getPrayerProgressBarColors(prayer.name, isFriday)
-        }
-
-        // Upper-Right Progress Bar positioned with exact equal 20dp top & right insets from card bounds
+        // Upper-Right Progress Bar in colors.icon (track at 0.22 alpha), no rainbow colors, no pulse.
         if (isCurrent && highlightProgress > 0.001f) {
             Box(
                 modifier = Modifier
@@ -2737,64 +2920,17 @@ fun PrayerGridCard(
                     val h = size.height
                     val cornerRadius = CornerRadius(h / 2f, h / 2f)
 
-                    // 1. Draw Empty Track
                     drawRoundRect(
-                        color = barColors.trackColor,
+                        color = colors.icon.copy(alpha = (0.22f * highlightProgress).coerceIn(0f, 1f)),
                         topLeft = Offset.Zero,
                         size = Size(w, h),
                         cornerRadius = cornerRadius
                     )
 
-                    // 2. Draw Filled Segment with Multi-Layer Soft Outer Glow (NO white dot)
-                    val effectiveProgress = animatedProgress.coerceIn(0f, 1f)
-                    val filledWidth = w * effectiveProgress
+                    val filledWidth = w * animatedProgress.coerceIn(0f, 1f)
                     if (filledWidth > 0f) {
-                        // Layer 1: Wide diffused halo
-                        val spread1 = 6.dp.toPx()
                         drawRoundRect(
-                            color = barColors.glowColor.copy(alpha = (0.22f * highlightProgress).coerceIn(0f, 1f)),
-                            topLeft = Offset(-spread1 / 2f, -spread1 / 2f),
-                            size = Size(filledWidth + spread1, h + spread1),
-                            cornerRadius = CornerRadius((h + spread1) / 2f)
-                        )
-
-                        // Layer 2: Medium soft halo
-                        val spread2 = 4.dp.toPx()
-                        drawRoundRect(
-                            color = barColors.glowColor.copy(alpha = (0.38f * highlightProgress).coerceIn(0f, 1f)),
-                            topLeft = Offset(-spread2 / 2f, -spread2 / 2f),
-                            size = Size(filledWidth + spread2, h + spread2),
-                            cornerRadius = CornerRadius((h + spread2) / 2f)
-                        )
-
-                        // Layer 3: Inner intense glow
-                        val spread3 = 2.dp.toPx()
-                        drawRoundRect(
-                            color = barColors.glowColor.copy(alpha = (0.60f * highlightProgress).coerceIn(0f, 1f)),
-                            topLeft = Offset(-spread3 / 2f, -spread3 / 2f),
-                            size = Size(filledWidth + spread3, h + spread3),
-                            cornerRadius = CornerRadius((h + spread3) / 2f)
-                        )
-
-                        // Layer 4: Advancing endpoint soft radial diffusion (NO white dot)
-                        val endGlowRadius = 10.dp.toPx()
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    barColors.glowColor.copy(alpha = (0.90f * highlightProgress).coerceIn(0f, 1f)),
-                                    barColors.glowColor.copy(alpha = (0.30f * highlightProgress).coerceIn(0f, 1f)),
-                                    Color.Transparent
-                                ),
-                                center = Offset(filledWidth, h / 2f),
-                                radius = endGlowRadius
-                            ),
-                            center = Offset(filledWidth, h / 2f),
-                            radius = endGlowRadius
-                        )
-
-                        // Layer 5: Main crisp filled colored bar
-                        drawRoundRect(
-                            color = barColors.filledColor,
+                            color = colors.icon.copy(alpha = highlightProgress.coerceIn(0f, 1f)),
                             topLeft = Offset.Zero,
                             size = Size(filledWidth, h),
                             cornerRadius = cornerRadius
@@ -2816,7 +2952,12 @@ fun PrayerGridCard(
                     modifier = Modifier.size(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    HandDrawnSkyIcon(prayerName = prayer.name, isFriday = isFriday, modifier = Modifier.size(24.dp))
+                    HandDrawnSkyIcon(
+                        prayerName = prayer.name,
+                        isFriday = isFriday,
+                        tint = colors.icon,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2824,7 +2965,7 @@ fun PrayerGridCard(
                 AnimatedContent(
                     targetState = Pair(displayName, getPrayerArabicName(prayer.name, isFriday)),
                     transitionSpec = {
-                        fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
+                        fadeIn(tween(300, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(300, easing = FastOutSlowInEasing))
                     },
                     label = "grid_title_transition"
                 ) { (dispName, arabicName) ->
@@ -2834,7 +2975,7 @@ fun PrayerGridCard(
                             fontFamily = SpaceGrotesk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
-                            color = Color.White
+                            color = colors.text
                         )
 
                         Spacer(modifier = Modifier.width(6.dp))
@@ -2843,7 +2984,7 @@ fun PrayerGridCard(
                             text = arabicName,
                             fontFamily = AmiriFont,
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.62f)
+                            color = colors.text.copy(alpha = 0.62f)
                         )
                     }
                 }
@@ -2853,7 +2994,7 @@ fun PrayerGridCard(
                 AnimatedContent(
                     targetState = getPrayerPoeticSubtext(prayer.name, isFriday),
                     transitionSpec = {
-                        fadeIn(tween(500, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(500, easing = FastOutSlowInEasing))
+                        fadeIn(tween(300, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(300, easing = FastOutSlowInEasing))
                     },
                     label = "grid_subtext_transition"
                 ) { subtext ->
@@ -2862,129 +3003,88 @@ fun PrayerGridCard(
                         fontFamily = SpaceGrotesk,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = colors.text.copy(alpha = 0.62f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Bottom Row: Checkmark Badge + Prayer Time
+            // Bottom Row: Status Circle + Prayer Time
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box {
-                    val targetBgColor = when {
-                        isPrayed -> Color.White
-                        isMissed -> Color.semanticError
-                        else -> Color.Transparent
-                    }
-                    val animatedBgColor by animateColorAsState(
-                        targetValue = targetBgColor,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "grid_status_bg"
-                    )
+                val targetCircleOutline = when {
+                    isPrayed -> Color.Transparent
+                    isFuture -> colors.text.copy(alpha = 0.2f)
+                    else -> colors.text.copy(alpha = 0.5f)
+                }
+                val targetCircleFill = if (isPrayed) colors.icon else Color.Transparent
+                val animatedCircleFill by animateColorAsState(
+                    targetValue = targetCircleFill,
+                    animationSpec = if (isReducedMotion) tween(160) else tween(250, easing = FastOutSlowInEasing),
+                    label = "grid_status_fill_${prayer.name.id}"
+                )
 
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .graphicsLayer { alpha = if (isFuture) 0.35f else 1.0f }
-                            .clip(CircleShape)
-                            .background(animatedBgColor)
-                            .border(
-                                border = when {
-                                    isPrayed || isMissed -> BorderStroke(0.dp, Color.Transparent)
-                                    isFuture -> BorderStroke(1.5.dp, Color.White.copy(alpha = 0.25f))
-                                    else -> BorderStroke(1.5.dp, Color.White.copy(alpha = 0.7f))
-                                },
-                                shape = CircleShape
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(animatedCircleFill)
+                        .border(
+                            border = if (isPrayed) {
+                                BorderStroke(0.dp, Color.Transparent)
+                            } else {
+                                BorderStroke(1.5.dp, targetCircleOutline)
+                            },
+                            shape = CircleShape
+                        )
+                        .semantics {
+                            contentDescription = when (status) {
+                                com.example.data.model.PrayerStatus.PRAYED -> "$displayName prayed"
+                                com.example.data.model.PrayerStatus.MISSED -> "$displayName missed"
+                                com.example.data.model.PrayerStatus.FUTURE -> "$displayName upcoming"
+                                com.example.data.model.PrayerStatus.NEEDS_INPUT -> "Mark $displayName as prayed"
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val currentCheckProgress = checkProgress.value.coerceIn(0f, 1f)
+                    if (currentCheckProgress > 0.01f) {
+                        Canvas(modifier = Modifier.size(16.dp)) {
+                            checkPath.reset()
+                            checkPath.moveTo(size.width * 0.18f, size.height * 0.52f)
+                            checkPath.lineTo(size.width * 0.42f, size.height * 0.76f)
+                            checkPath.lineTo(size.width * 0.84f, size.height * 0.28f)
+
+                            checkPathMeasure.setPath(checkPath, false)
+                            val totalLength = checkPathMeasure.length
+                            checkDrawPath.reset()
+                            checkPathMeasure.getSegment(0f, totalLength * currentCheckProgress, checkDrawPath, true)
+
+                            drawPath(
+                                path = checkDrawPath,
+                                color = colors.pillFill.copy(
+                                    alpha = if (isReducedMotion) currentCheckProgress else 1f
+                                ),
+                                style = Stroke(
+                                    width = 2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
                             )
-                            .clickable(enabled = true) {
-                                handleTickTap()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedContent(
-                            targetState = status,
-                            transitionSpec = {
-                                (fadeIn(tween(250)) + scaleIn(initialScale = 0.8f, animationSpec = tween(250))) togetherWith (fadeOut(tween(200)) + scaleOut(targetScale = 0.8f, animationSpec = tween(200)))
-                            },
-                            label = "grid_status_icon"
-                        ) { targetStatus ->
-                            when (targetStatus) {
-                                com.example.data.model.PrayerStatus.PRAYED -> {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = "Completed",
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                com.example.data.model.PrayerStatus.MISSED -> {
-                                    Text(
-                                        text = "!",
-                                        fontFamily = SpaceGrotesk,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = Color.White
-                                    )
-                                }
-                                else -> {
-                                    Spacer(modifier = Modifier.size(16.dp))
-                                }
-                            }
                         }
-                    }
-
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Prayed") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                triggerStatusChange(com.example.data.model.PrayerStatus.PRAYED)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Missed") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.ErrorOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                triggerStatusChange(com.example.data.model.PrayerStatus.MISSED)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Reset (Needs input)") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                triggerStatusChange(com.example.data.model.PrayerStatus.NEEDS_INPUT)
-                            }
+                    } else if (isMissed) {
+                        Text(
+                            text = "!",
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = colors.text
                         )
                     }
                 }
@@ -2994,7 +3094,7 @@ fun PrayerGridCard(
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
-                    color = Color.White
+                    color = colors.text
                 )
             }
         }
@@ -3006,9 +3106,12 @@ fun HandDrawnSkyIcon(
     prayerName: PrayerName,
     isFriday: Boolean = false,
     modifier: Modifier = Modifier,
-    color: Color = Color.White
+    color: Color = Color.White,
+    tint: Color? = null
 ) {
+    val resolvedColor = tint ?: color
     Canvas(modifier = modifier.size(24.dp)) {
+        val color = resolvedColor
         val w = size.width
         val h = size.height
         val stroke = Stroke(
