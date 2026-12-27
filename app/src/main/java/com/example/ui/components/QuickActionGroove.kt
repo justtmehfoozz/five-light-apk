@@ -354,33 +354,29 @@ fun QuickActionGrooveRow(
                             )
                         }
 
-                        // Real inner shadows/glow clipped to the groove capsule above pills AND edge fades.
-                        drawIntoCanvas { canvas ->
-                            val nc = canvas.nativeCanvas
-                            nc.save()
-                            nc.clipPath(clipPath)
+                        // Light mode only: dark mode draws no edge effects on the groove.
+                        if (!dark) {
+                            drawIntoCanvas { canvas ->
+                                val nc = canvas.nativeCanvas
+                                nc.save()
+                                nc.clipPath(clipPath)
 
-                            if (dark) {
-                                // Dark mode: same soft glow (color, blur, strength) evenly around the entire groove.
-                                highlightPaint.color = c.grooveInnerHighlight.copy(
-                                    alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) 0.65f else 0.35f
-                                ).toArgb()
-                                nc.drawRoundRect(evenGlowRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
-                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
+                                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
-                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                            } else {
-                                // Subtle non-BlurMaskFilter fallback for API 26-27 (light mode)
-                                shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
-                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
-                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
+                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                } else {
+                                    // Subtle non-BlurMaskFilter fallback for API 26-27 (light mode)
+                                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
+                                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
+                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                                }
+
+                                nc.restore()
                             }
-
-                            nc.restore()
                         }
 
                         // Light mode only: dark mode uses no outer rim outline.
