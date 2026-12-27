@@ -207,15 +207,9 @@ fun QuickActionGrooveRow(
     val edgeFadeWidthPx = with(density) { QuickActionGrooveDefaults.EdgeFadeWidth.toPx() }
     val entrySlidePx = with(density) { QuickActionGrooveDefaults.EntrySlideOffset.toPx() }
 
-    val grooveShadowDx = with(density) {
-        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetX).toPx()
-    }
-    val grooveShadowDy = with(density) {
-        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowOffsetY).toPx()
-    }
-    val grooveShadowBlur = with(density) {
-        (if (isDark) 1.dp else QuickActionGrooveDefaults.GrooveShadowBlur).toPx()
-    }
+    val grooveShadowDx = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetX.toPx() }
+    val grooveShadowDy = with(density) { QuickActionGrooveDefaults.GrooveShadowOffsetY.toPx() }
+    val grooveShadowBlur = with(density) { QuickActionGrooveDefaults.GrooveShadowBlur.toPx() }
 
     // Keep latest colors readable in draw lambda without rebuilding BlurMaskFilter / Paths on theme flip.
     val currentColors by rememberUpdatedState(colors)
@@ -354,29 +348,32 @@ fun QuickActionGrooveRow(
                             )
                         }
 
-                        // Light mode only: dark mode draws no edge effects on the groove.
-                        if (!dark) {
-                            drawIntoCanvas { canvas ->
-                                val nc = canvas.nativeCanvas
-                                nc.save()
-                                nc.clipPath(clipPath)
+                        // Real inner shadows clipped to the groove capsule above pills AND edge fades.
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            nc.save()
+                            nc.clipPath(clipPath)
 
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
-                                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                            if (dark) {
+                                shadowPaint.color = Color.White.copy(alpha = 0.06f).toArgb()
+                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                                highlightPaint.color = Color.White.copy(alpha = 0.03f).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.88f).toArgb()
+                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
 
-                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
-                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                                } else {
-                                    // Subtle non-BlurMaskFilter fallback for API 26-27 (light mode)
-                                    shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
-                                    nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
-                                    highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
-                                    nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
-                                }
-
-                                nc.restore()
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.55f).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
+                            } else {
+                                // Subtle non-BlurMaskFilter fallback for API 26-27 (light mode)
+                                shadowPaint.color = c.grooveInnerShadow.copy(alpha = 0.35f).toArgb()
+                                nc.drawRoundRect(tlRect, ringCornerRadius, ringCornerRadius, shadowPaint)
+                                highlightPaint.color = c.grooveInnerHighlight.copy(alpha = 0.40f).toArgb()
+                                nc.drawRoundRect(brRect, ringCornerRadius, ringCornerRadius, highlightPaint)
                             }
+
+                            nc.restore()
                         }
 
                         // Light mode only: dark mode uses no outer rim outline.
