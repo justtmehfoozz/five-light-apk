@@ -275,6 +275,12 @@ fun ExploreScreen(
                     )
                 }
             }
+            "mushaf" -> {
+                MushafScreen(
+                    onBack = { onSubRouteChange("main") },
+                    modifier = modifier
+                )
+            }
         }
     }
 }
@@ -591,6 +597,23 @@ fun ExploreMainContent(
                                 )
                             }
                         }
+
+                        CategoryWideCard(
+                            key = "mushaf",
+                            title = "Mushaf",
+                            subtitle = "15-line IndoPak reading mode",
+                            icon = Icons.Filled.AutoStories,
+                            onClick = { onNavigate("mushaf") },
+                            isDark = isDark,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            accentColor = accentColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("explore_card_mushaf")
+                        )
                     }
                 }
             }

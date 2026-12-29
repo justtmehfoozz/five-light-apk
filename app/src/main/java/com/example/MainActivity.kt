@@ -1000,13 +1000,15 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     }
 
                     // Persistent app-wide Top and Bottom Edge Vignette
-                    val hideDockForAdhkarReader = isAdhkarReaderActive && pagerState.currentPage == 4 && exploreSubRoute == "adhkar"
+                    val hideDockForAdhkarReader =
+                        (isAdhkarReaderActive && pagerState.currentPage == 4 && exploreSubRoute == "adhkar") ||
+                            (pagerState.currentPage == 4 && exploreSubRoute == "mushaf")
                     FiveLightEdgeVignette(
                         showTopVignette = !hideDockForAdhkarReader,
                         showBottomVignette = false
                     )
 
-                    // Floating Dock overlay sitting directly over content (hidden in Adhkar Reader)
+                    // Floating Dock overlay sitting directly over content (hidden in Adhkar Reader and Mushaf)
                     if (!hideDockForAdhkarReader) {
                     SereneBottomNavBar(
                         currentRoute = currentRoute,
