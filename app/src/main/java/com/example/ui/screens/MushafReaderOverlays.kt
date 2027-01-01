@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,22 +17,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,23 +46,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -86,7 +90,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -110,12 +113,10 @@ import com.example.data.model.Surah
 import com.example.data.mushaf.MushafBookmark
 import com.example.data.mushaf.MushafBundle
 import com.example.data.mushaf.MushafSurahIndexItem
-import com.example.ui.components.SegmentedTabs
 import com.example.ui.components.fiveLightDockGlass
 import com.example.ui.components.fiveLightPopupGlass
 import com.example.ui.theme.AmiriFont
 import com.example.ui.theme.FiveLightHaptics
-import com.example.ui.theme.HeroAccentTintDark
 import com.example.ui.theme.LocalVibrationEnabled
 import com.example.ui.theme.QuietEmptyState
 import com.example.ui.theme.SerifHeaderFont
@@ -128,16 +129,16 @@ import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryAccent
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
+import com.example.ui.theme.semanticSurface
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
 /**
- * Accent tint used for icons, active slider ticks, and subtle highlights so contrast stays crisp
- * in both light (warm gold) and dark (soft lavender-slate) themes.
+ * Small-detail FiveLight accent tint (#8D6B1E light, #494556 dark).
  */
 @Composable
 private fun mushafAccentTint(isDark: Boolean): Color {
-    return if (isDark) HeroAccentTintDark else Color.semanticPrimaryAccent
+    return mushafSmallAccent(isDark)
 }
 
 /**
@@ -330,6 +331,7 @@ internal fun MushafFloatingTopBar(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
+    val isReducedMotion = rememberIsReducedMotion()
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
@@ -340,41 +342,18 @@ internal fun MushafFloatingTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Back circle (46dp glass visual inside 48dp touch target, matching CenteredGlassActionHeader)
-            Box(
-                modifier = Modifier.size(48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .fiveLightDockGlass(
-                            hazeState = hazeState,
-                            shape = CircleShape,
-                            isDark = isDark
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(
-                        onClick = {
-                            FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
-                            onBack()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("mushaf_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = primaryText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
+            // Back pill: 48x36dp soft neutral fill inside >= 48dp touch target
+            MushafPillIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                isDark = isDark,
+                tint = primaryText,
+                containerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.78f),
+                onClick = onBack,
+                testTag = "mushaf_back_button"
+            )
 
-            // Right glass pill: Bookmark | Index | Settings
+            // Right glass pill: Bookmark | Index | Settings (rounded 22dp icons with press scale)
             Row(
                 modifier = Modifier
                     .height(48.dp)
@@ -386,56 +365,70 @@ internal fun MushafFloatingTopBar(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = {
-                        FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
-                        onToggleBookmark()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("mushaf_bookmark_button")
+                @Composable
+                fun TopBarAction(
+                    icon: androidx.compose.ui.graphics.vector.ImageVector,
+                    contentDescription: String,
+                    tint: Color,
+                    testTag: String,
+                    onClick: () -> Unit
                 ) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark page",
-                        tint = if (isBookmarked) accentTint else primaryText,
-                        modifier = Modifier.size(21.dp)
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.94f else 1f,
+                        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 550f),
+                        label = "topbar_scale_$testTag"
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                                    onClick()
+                                }
+                            )
+                            .testTag(testTag),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = contentDescription,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
-                IconButton(
-                    onClick = {
-                        FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
-                        onOpenIndex()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("mushaf_index_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                        contentDescription = "Surah index and bookmarks",
-                        tint = primaryText,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
-                        onOpenSettings()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("mushaf_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Reader settings",
-                        tint = primaryText,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
+                TopBarAction(
+                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    contentDescription = if (isBookmarked) "Open bookmarks" else "Bookmarks",
+                    tint = if (isBookmarked) (if (isDark) Color.White else accentTint) else primaryText,
+                    testTag = "mushaf_bookmark_button",
+                    onClick = onToggleBookmark
+                )
+                TopBarAction(
+                    icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                    contentDescription = "Index",
+                    tint = primaryText,
+                    testTag = "mushaf_index_button",
+                    onClick = onOpenIndex
+                )
+                TopBarAction(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    tint = primaryText,
+                    testTag = "mushaf_settings_button",
+                    onClick = onOpenSettings
+                )
             }
         }
     }
@@ -457,11 +450,23 @@ internal fun MushafReturnPill(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
+    val isReducedMotion = rememberIsReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 550f),
+        label = "mushaf_return_scale"
+    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = modifier
                 .heightIn(min = 48.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .fiveLightDockGlass(
                     hazeState = hazeState,
                     shape = CircleShape,
@@ -469,7 +474,7 @@ internal fun MushafReturnPill(
                 )
                 .clip(CircleShape)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = ripple(bounded = true),
                     onClick = {
                         FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
@@ -485,10 +490,10 @@ internal fun MushafReturnPill(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    imageVector = Icons.AutoMirrored.Rounded.Undo,
                     contentDescription = null,
-                    tint = accentTint,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (isDark) Color.White else accentTint,
+                    modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = "Back to $previousPage",
@@ -803,9 +808,12 @@ private fun MushafRtlTickSlider(
 }
 
 /**
- * In-window glass Index sheet with:
+ * Full-screen Index sheet:
+ * - Title "Index" + 48x36dp pill close button
  * - Search bar (page number or surah name; NO ayah text search)
- * - SegmentedTabs: "Surahs" (all 114 with start page from surah_name DB rows) & "Bookmarks"
+ * - Gliding segmented control: "Juz" | "Surahs"
+ * - Surahs: rounded cards with number circle, name, "Page X · N verses · Makkiyah/Medinan", arrow
+ * - Juz: "Coming soon" (Juz and Hizb data will be provided later)
  */
 @Composable
 internal fun MushafIndexSheet(
@@ -821,16 +829,19 @@ internal fun MushafIndexSheet(
     onDismiss: () -> Unit
 ) {
     val isReducedMotion = rememberIsReducedMotion()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    // 0 = Juz, 1 = Surahs (default to Surahs so the 114 surah cards show right away)
+    var selectedTab by remember { mutableIntStateOf(1) }
     var searchQuery by remember { mutableStateOf("") }
 
+    val pageBg = MaterialTheme.colorScheme.background
+    val cardBg = Color.semanticSurface
     val primaryText = Color.semanticPrimaryText
     val secondaryText = Color.semanticSecondaryText
     val mutedText = Color.semanticMutedText
     val borderColor = Color.semanticBorder
     val accentTint = mushafAccentTint(isDark)
-    val accentFill = Color.semanticPrimaryAccent
-    val accentFg = Color.semanticAccentForeground
+    val accentFill = if (isDark) MushafAccentDark else Color(0xFF1D1B22)
+    val accentFg = Color.White
 
     val listState = rememberLazyListState()
 
@@ -841,7 +852,7 @@ internal fun MushafIndexSheet(
     }
 
     LaunchedEffect(visible, selectedTab, currentSurahNumber) {
-        if (visible && selectedTab == 0 && searchQuery.isBlank() && currentSurahNumber != null) {
+        if (visible && selectedTab == 1 && searchQuery.isBlank() && currentSurahNumber != null) {
             val idx = bundle.surahIndex.indexOfFirst { it.surah.number == currentSurahNumber }
             if (idx > 2) {
                 listState.scrollToItem((idx - 2).coerceAtLeast(0))
@@ -882,387 +893,315 @@ internal fun MushafIndexSheet(
         BackHandler(onBack = onDismiss)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Scrim
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(if (isReducedMotion) snap() else tween(200)),
-            exit = fadeOut(if (isReducedMotion) snap() else tween(180))
-        ) {
-            Box(
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (isReducedMotion) {
+            fadeIn(snap())
+        } else {
+            slideInVertically(
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
+            ) { it / 5 } + fadeIn(tween(200))
+        },
+        exit = if (isReducedMotion) {
+            fadeOut(snap())
+        } else {
+            slideOutVertically(tween(200)) { it / 5 } + fadeOut(tween(160))
+        },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isDark) 0.56f else 0.30f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-            )
-        }
-
-        // Slide-up frosted glass sheet
-        AnimatedVisibility(
-            visible = visible,
-            enter = if (isReducedMotion) {
-                fadeIn(snap())
-            } else {
-                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200))
-            },
-            exit = if (isReducedMotion) {
-                fadeOut(snap())
-            } else {
-                slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(160))
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .imePadding()
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                Column(
+                    .background(pageBg)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .testTag("mushaf_index_sheet")
+            ) {
+                // Header: Title "Index" + 48x36dp pill close button
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.84f)
-                        .fiveLightPopupGlass(
-                            hazeState = hazeState,
-                            shape = sheetShape,
-                            isDark = isDark
-                        )
-                        .navigationBarsPadding()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {} // Consume clicks inside sheet
-                        )
-                        .testTag("mushaf_index_sheet")
+                        .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Handle bar
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(mutedText.copy(alpha = 0.45f))
-                        )
-                    }
+                    Text(
+                        text = "Index",
+                        fontFamily = SerifHeaderFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                        color = primaryText
+                    )
+                    MushafPillIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close index",
+                        isDark = isDark,
+                        tint = primaryText,
+                        onClick = onDismiss,
+                        testTag = "mushaf_index_close_button"
+                    )
+                }
 
-                    // Header row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Index",
-                            fontFamily = SerifHeaderFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = primaryText
-                        )
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("mushaf_index_close_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Close index",
-                                tint = primaryText
+                // Search field (page number or surah name; NO ayah text search)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.semanticControl.copy(alpha = if (isDark) 0.60f else 0.88f))
+                        .border(0.75.dp, borderColor.copy(alpha = 0.7f), CircleShape)
+                        .padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = mutedText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Page number or surah name",
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 14.sp,
+                                color = mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    // Search field (page number or surah name; NO ayah text search)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(48.dp)
-                            .clip(CircleShape)
-                            .background(Color.semanticControl.copy(alpha = if (isDark) 0.55f else 0.80f))
-                            .border(0.75.dp, borderColor.copy(alpha = 0.7f), CircleShape)
-                            .padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = null,
-                            tint = mutedText,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Page number or surah name",
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 14.sp,
-                                    color = mutedText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 14.sp,
-                                    color = primaryText
-                                ),
-                                cursorBrush = SolidColor(accentTint),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(
-                                    onGo = {
-                                        val target = parsedPageMatch ?: filteredSurahs.firstOrNull()?.startPage
-                                        if (target != null) {
-                                            onJumpToPage(target)
-                                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 14.sp,
+                                color = primaryText
+                            ),
+                            cursorBrush = SolidColor(if (isDark) Color.White else accentTint),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(
+                                onGo = {
+                                    val target = parsedPageMatch ?: filteredSurahs.firstOrNull()?.startPage
+                                    if (target != null) {
+                                        onJumpToPage(target)
                                     }
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("mushaf_index_search_input")
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("mushaf_index_search_clear")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Clear search",
-                                    tint = secondaryText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (trimmedQuery.isNotEmpty()) {
-                        // Unified search results for page number or surah name
-                        LazyColumn(
+                                }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-                        ) {
-                            if (parsedPageMatch != null) {
-                                item(key = "page_match_$parsedPageMatch") {
-                                    val pageSurah = bundle.getPage(parsedPageMatch)?.headerSurah
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 8.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(accentFill)
-                                            .clickable { onJumpToPage(parsedPageMatch) }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                                            .testTag("mushaf_search_page_result"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Go to Page $parsedPageMatch",
-                                                fontFamily = SpaceGrotesk,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 15.sp,
-                                                color = accentFg
-                                            )
-                                            if (pageSurah != null) {
-                                                Text(
-                                                    text = pageSurah.nameEnglish,
-                                                    fontFamily = SpaceGrotesk,
-                                                    fontSize = 12.sp,
-                                                    color = accentFg.copy(alpha = 0.85f)
-                                                )
-                                            }
-                                        }
+                                .testTag("mushaf_index_search_input")
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        MushafPillIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            isDark = isDark,
+                            tint = secondaryText,
+                            containerColor = Color.Transparent,
+                            onClick = { searchQuery = "" },
+                            testTag = "mushaf_index_search_clear"
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (trimmedQuery.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (parsedPageMatch != null) {
+                            item(key = "page_match_$parsedPageMatch") {
+                                val pageSurah = bundle.getPage(parsedPageMatch)?.headerSurah
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(accentFill)
+                                        .clickable { onJumpToPage(parsedPageMatch) }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                        .testTag("mushaf_search_page_result"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "$parsedPageMatch / ${bundle.totalPages}",
+                                            text = "Go to Page $parsedPageMatch",
+                                            fontFamily = SpaceGrotesk,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            color = accentFg
+                                        )
+                                        if (pageSurah != null) {
+                                            Text(
+                                                text = pageSurah.nameEnglish,
+                                                fontFamily = SpaceGrotesk,
+                                                fontSize = 12.sp,
+                                                color = accentFg.copy(alpha = 0.85f)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "$parsedPageMatch/${bundle.totalPages}",
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 12.sp,
+                                        color = accentFg.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filteredSurahs.isNotEmpty()) {
+                            items(
+                                items = filteredSurahs,
+                                key = { "search_surah_${it.surah.number}" }
+                            ) { item ->
+                                MushafSurahIndexRow(
+                                    item = item,
+                                    isCurrentSurah = item.surah.number == currentSurahNumber,
+                                    isDark = isDark,
+                                    cardBg = cardBg,
+                                    accentTint = accentTint,
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText,
+                                    mutedText = mutedText,
+                                    borderColor = borderColor,
+                                    onClick = { onJumpToPage(item.startPage) }
+                                )
+                            }
+                        } else if (parsedPageMatch == null) {
+                            item(key = "no_search_results") {
+                                QuietEmptyState(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 48.dp)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            tint = mutedText,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = "No matching surah or page",
                                             fontFamily = SpaceGrotesk,
                                             fontWeight = FontWeight.Medium,
+                                            fontSize = 14.sp,
+                                            color = secondaryText
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Try a page number (1–${bundle.totalPages}) or surah name.",
+                                            fontFamily = SpaceGrotesk,
                                             fontSize = 12.sp,
-                                            color = accentFg.copy(alpha = 0.9f)
+                                            color = mutedText
                                         )
                                     }
                                 }
                             }
+                        }
+                    }
+                } else {
+                    // Gliding segmented control: "Juz" | "Surahs"
+                    MushafGlidingSegmentedControl(
+                        options = remember {
+                            listOf(
+                                MushafSegmentOption(label = "Juz"),
+                                MushafSegmentOption(label = "Surahs")
+                            )
+                        },
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        isDark = isDark,
+                        testTagPrefix = "mushaf_index_tab",
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
 
-                            if (filteredSurahs.isNotEmpty()) {
-                                items(
-                                    items = filteredSurahs,
-                                    key = { "search_surah_${it.surah.number}" }
-                                ) { item ->
-                                    MushafSurahIndexRow(
-                                        item = item,
-                                        isCurrentSurah = item.surah.number == currentSurahNumber,
-                                        accentTint = accentTint,
-                                        primaryText = primaryText,
-                                        secondaryText = secondaryText,
-                                        mutedText = mutedText,
-                                        borderColor = borderColor,
-                                        onClick = { onJumpToPage(item.startPage) }
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (selectedTab == 0) {
+                        // Juz tab: placeholder until Juz and Hizb data are provided
+                        QuietEmptyState(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MenuBook,
+                                        contentDescription = null,
+                                        tint = mutedText,
+                                        modifier = Modifier.size(36.dp)
                                     )
-                                }
-                            } else if (parsedPageMatch == null) {
-                                item(key = "no_search_results") {
-                                    QuietEmptyState(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 48.dp)
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Search,
-                                                contentDescription = null,
-                                                tint = mutedText,
-                                                modifier = Modifier.size(32.dp)
-                                            )
-                                            Spacer(modifier = Modifier.height(10.dp))
-                                            Text(
-                                                text = "No matching surah or page",
-                                                fontFamily = SpaceGrotesk,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 14.sp,
-                                                color = secondaryText
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = "Try a page number (1–${bundle.totalPages}) or surah name.",
-                                                fontFamily = SpaceGrotesk,
-                                                fontSize = 12.sp,
-                                                color = mutedText
-                                            )
-                                        }
-                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "Coming soon",
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 16.sp,
+                                        color = primaryText,
+                                        modifier = Modifier.testTag("mushaf_juz_coming_soon")
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Juz and Hizb data will be added later.",
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 13.sp,
+                                        color = secondaryText,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             }
                         }
                     } else {
-                        // Surahs / Bookmarks segmented tabs (FiveLight's own component)
-                        SegmentedTabs(
-                            tabs = listOf("Surahs", "Bookmarks"),
-                            selectedIndex = selectedTab,
-                            onTabSelected = { selectedTab = it },
-                            testTagPrefix = "mushaf_index_tab",
+                        LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        if (selectedTab == 0) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-                            ) {
-                                items(
-                                    items = bundle.surahIndex,
-                                    key = { "surah_${it.surah.number}" }
-                                ) { item ->
-                                    MushafSurahIndexRow(
-                                        item = item,
-                                        isCurrentSurah = item.surah.number == currentSurahNumber,
-                                        accentTint = accentTint,
-                                        primaryText = primaryText,
-                                        secondaryText = secondaryText,
-                                        mutedText = mutedText,
-                                        borderColor = borderColor,
-                                        onClick = { onJumpToPage(item.startPage) }
-                                    )
-                                }
-                            }
-                        } else {
-                            if (bookmarks.isEmpty()) {
-                                QuietEmptyState(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(horizontal = 32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.BookmarkBorder,
-                                                contentDescription = null,
-                                                tint = mutedText,
-                                                modifier = Modifier.size(36.dp)
-                                            )
-                                            Spacer(modifier = Modifier.height(12.dp))
-                                            Text(
-                                                text = "No bookmarks yet",
-                                                fontFamily = SpaceGrotesk,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 15.sp,
-                                                color = primaryText
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = "Tap the bookmark icon in the top bar to save a page.",
-                                                fontFamily = SpaceGrotesk,
-                                                fontSize = 13.sp,
-                                                color = secondaryText,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-                                ) {
-                                    items(
-                                        items = bookmarks,
-                                        key = { "bookmark_${it.pageNumber}" }
-                                    ) { bookmark ->
-                                        val pageSurah = bundle.getPage(bookmark.pageNumber)?.headerSurah
-                                        MushafBookmarkRow(
-                                            bookmark = bookmark,
-                                            surah = pageSurah,
-                                            isCurrentPage = bookmark.pageNumber == currentPage,
-                                            accentTint = accentTint,
-                                            primaryText = primaryText,
-                                            secondaryText = secondaryText,
-                                            mutedText = mutedText,
-                                            borderColor = borderColor,
-                                            onClick = { onJumpToPage(bookmark.pageNumber) },
-                                            onRemove = { onRemoveBookmark(bookmark.pageNumber) }
-                                        )
-                                    }
-                                }
+                                .weight(1f),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(
+                                items = bundle.surahIndex,
+                                key = { "surah_${it.surah.number}" }
+                            ) { item ->
+                                MushafSurahIndexRow(
+                                    item = item,
+                                    isCurrentSurah = item.surah.number == currentSurahNumber,
+                                    isDark = isDark,
+                                    cardBg = cardBg,
+                                    accentTint = accentTint,
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText,
+                                    mutedText = mutedText,
+                                    borderColor = borderColor,
+                                    onClick = { onJumpToPage(item.startPage) }
+                                )
                             }
                         }
                     }
@@ -1272,10 +1211,21 @@ internal fun MushafIndexSheet(
     }
 }
 
+private fun formatRevelationLabel(raw: String): String? {
+    return when (raw.trim().lowercase()) {
+        "meccan", "makkiyah", "makki", "makkah" -> "Makkiyah"
+        "medinan", "madaniyah", "madani", "madinah" -> "Medinan"
+        "" -> null
+        else -> raw.trim()
+    }
+}
+
 @Composable
 private fun MushafSurahIndexRow(
     item: MushafSurahIndexItem,
     isCurrentSurah: Boolean,
+    isDark: Boolean,
+    cardBg: Color,
     accentTint: Color,
     primaryText: Color,
     secondaryText: Color,
@@ -1284,499 +1234,379 @@ private fun MushafSurahIndexRow(
     onClick: () -> Unit
 ) {
     val surah = item.surah
-    Column(
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val vibrationEnabled = LocalVibrationEnabled.current
+    val isReducedMotion = rememberIsReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "surah_card_scale_${surah.number}"
+    )
+
+    val subtitle = remember(item.startPage, surah.versesCount, surah.revelationPlace) {
+        buildList {
+            add("Page ${item.startPage}")
+            if (surah.versesCount > 0) {
+                add("${surah.versesCount} verses")
+            }
+            formatRevelationLabel(surah.revelationPlace)?.let { add(it) }
+        }.joinToString(" · ")
+    }
+
+    val cardShape = RoundedCornerShape(16.dp)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("mushaf_surah_row_${surah.number}")
+            .heightIn(min = 68.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(cardShape)
+            .background(
+                if (isCurrentSurah) {
+                    if (isDark) MushafAccentDark.copy(alpha = 0.55f) else accentTint.copy(alpha = 0.10f)
+                } else {
+                    cardBg
+                }
+            )
+            .border(
+                width = if (isCurrentSurah) 1.dp else 0.75.dp,
+                color = if (isCurrentSurah) {
+                    if (isDark) Color.White.copy(alpha = 0.25f) else accentTint.copy(alpha = 0.55f)
+                } else {
+                    borderColor.copy(alpha = 0.55f)
+                },
+                shape = cardShape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                    onClick()
+                }
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("mushaf_surah_row_${surah.number}"),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        // Number circle
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .then(
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(
                     if (isCurrentSurah) {
-                        Modifier.background(accentTint.copy(alpha = 0.12f))
+                        if (isDark) Color.White.copy(alpha = 0.16f) else accentTint.copy(alpha = 0.14f)
                     } else {
-                        Modifier
+                        mushafNeutralPillFill(isDark)
                     }
                 )
-                .clickable(onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .border(
+                    width = 0.75.dp,
+                    color = if (isCurrentSurah) {
+                        if (isDark) Color.White.copy(alpha = 0.35f) else accentTint.copy(alpha = 0.55f)
+                    } else {
+                        borderColor.copy(alpha = 0.5f)
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .border(
-                        width = 0.75.dp,
-                        color = if (isCurrentSurah) accentTint.copy(alpha = 0.65f) else borderColor,
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
+            Text(
+                text = "${surah.number}",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = if (isCurrentSurah && !isDark) accentTint else primaryText
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "${surah.number}",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = if (isCurrentSurah) accentTint else secondaryText
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = surah.nameEnglish,
                     fontFamily = SpaceGrotesk,
-                    fontWeight = if (isCurrentSurah) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
-                    color = if (isCurrentSurah) accentTint else primaryText,
+                    color = if (isCurrentSurah && !isDark) accentTint else primaryText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Text(
-                    text = "${surah.revelationPlace} · ${surah.versesCount} verses",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    color = mutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = surah.nameArabic,
                     fontFamily = AmiriFont,
-                    fontSize = 18.sp,
-                    color = if (isCurrentSurah) accentTint else primaryText,
+                    fontSize = 17.sp,
+                    color = if (isCurrentSurah && !isDark) accentTint else secondaryText,
                     maxLines = 1
                 )
-                Text(
-                    text = "p. ${item.startPage}",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
-                    color = secondaryText
-                )
             }
-        }
-        HorizontalDivider(
-            color = borderColor.copy(alpha = 0.28f),
-            thickness = 0.5.dp,
-            modifier = Modifier.padding(horizontal = 10.dp)
-        )
-    }
-}
-
-@Composable
-private fun MushafBookmarkRow(
-    bookmark: MushafBookmark,
-    surah: Surah?,
-    isCurrentPage: Boolean,
-    accentTint: Color,
-    primaryText: Color,
-    secondaryText: Color,
-    mutedText: Color,
-    borderColor: Color,
-    onClick: () -> Unit,
-    onRemove: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("mushaf_bookmark_row_${bookmark.pageNumber}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .then(
-                    if (isCurrentPage) {
-                        Modifier.background(accentTint.copy(alpha = 0.12f))
-                    } else {
-                        Modifier
-                    }
-                )
-                .clickable(onClick = onClick)
-                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Bookmark,
-                contentDescription = null,
-                tint = accentTint,
-                modifier = Modifier.size(20.dp)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontFamily = SpaceGrotesk,
+                fontSize = 12.sp,
+                color = mutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = surah?.nameEnglish ?: "Page ${bookmark.pageNumber}",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
-                    color = primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (surah != null) "Page ${bookmark.pageNumber} · ${surah.nameArabic}" else "Page ${bookmark.pageNumber}",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp,
-                    color = secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("mushaf_bookmark_remove_${bookmark.pageNumber}")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Remove bookmark for page ${bookmark.pageNumber}",
-                    tint = mutedText,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
-        HorizontalDivider(
-            color = borderColor.copy(alpha = 0.28f),
-            thickness = 0.5.dp,
-            modifier = Modifier.padding(horizontal = 10.dp)
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = "Open ${surah.nameEnglish}",
+            tint = mutedText,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
 
 /**
- * In-window glass Reader Settings sheet:
- * - Theme (System / Light / Dark) matching FiveLight's AppearanceSegmentedControl
+ * In-window glass Reader Settings bottom sheet:
+ * - Title "Settings" + 48x36dp pill close button
+ * - Label "Scroll direction": full-width gliding segmented control (Horizontal | Vertical)
+ * - Appearance (System / Light / Dark) gliding segmented control
  * - Keep screen on toggle
- * - Credits entry (opens existing CREDITS.txt dialog)
+ * - Credits entry
  */
 @Composable
 internal fun MushafSettingsSheet(
     visible: Boolean,
     themeMode: AppearanceMode,
+    scrollDirection: String,
     keepScreenOn: Boolean,
     hazeState: HazeState,
     isDark: Boolean,
     onSelectThemeMode: (AppearanceMode) -> Unit,
+    onSelectScrollDirection: (String) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onOpenCredits: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isReducedMotion = rememberIsReducedMotion()
     val primaryText = Color.semanticPrimaryText
     val secondaryText = Color.semanticSecondaryText
-    val mutedText = Color.semanticMutedText
     val borderColor = Color.semanticBorder
-    val accentFill = Color.semanticPrimaryAccent
-    val accentFg = Color.semanticAccentForeground
+    val accentFill = if (isDark) MushafAccentDark else MushafAccentLight
+    val accentFg = Color.White
 
     if (visible) {
         BackHandler(onBack = onDismiss)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(if (isReducedMotion) snap() else tween(200)),
-            exit = fadeOut(if (isReducedMotion) snap() else tween(180))
+    MushafDraggableBottomSheet(
+        visible = visible,
+        hazeState = hazeState,
+        isDark = isDark,
+        onDismiss = onDismiss,
+        testTag = "mushaf_settings_sheet"
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isDark) 0.56f else 0.30f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
+            Text(
+                text = "Settings",
+                fontFamily = SerifHeaderFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = primaryText
+            )
+            MushafPillIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Close settings",
+                isDark = isDark,
+                tint = primaryText,
+                onClick = onDismiss,
+                testTag = "mushaf_settings_close_button"
             )
         }
 
-        AnimatedVisibility(
-            visible = visible,
-            enter = if (isReducedMotion) {
-                fadeIn(snap())
-            } else {
-                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200))
-            },
-            exit = if (isReducedMotion) {
-                fadeOut(snap())
-            } else {
-                slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(160))
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fiveLightPopupGlass(
-                            hazeState = hazeState,
-                            shape = sheetShape,
-                            isDark = isDark
-                        )
-                        .navigationBarsPadding()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                        .padding(bottom = 16.dp)
-                        .testTag("mushaf_settings_sheet")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(mutedText.copy(alpha = 0.45f))
-                        )
-                    }
+            // Scroll direction: Horizontal | Vertical
+            Text(
+                text = "Scroll direction",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = secondaryText
+            )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Reader Settings",
-                            fontFamily = SerifHeaderFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = primaryText
-                        )
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("mushaf_settings_close_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Close settings",
-                                tint = primaryText
-                            )
-                        }
-                    }
+            Spacer(modifier = Modifier.height(10.dp))
 
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        Text(
-                            text = "APPEARANCE",
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.2.sp,
-                            color = secondaryText
-                        )
+            val directionIndex = if (scrollDirection.equals("vertical", ignoreCase = true)) 1 else 0
+            MushafGlidingSegmentedControl(
+                options = remember {
+                    listOf(
+                        MushafSegmentOption(label = "Horizontal", icon = Icons.Rounded.SwapHoriz),
+                        MushafSegmentOption(label = "Vertical", icon = Icons.Rounded.SwapVert)
+                    )
+                },
+                selectedIndex = directionIndex,
+                onSelect = { idx ->
+                    onSelectScrollDirection(if (idx == 1) "vertical" else "horizontal")
+                },
+                isDark = isDark,
+                testTagPrefix = "mushaf_scroll_dir"
+            )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            Spacer(modifier = Modifier.height(14.dp))
 
-                        MushafThemeSelector(
-                            selectedMode = themeMode,
-                            onModeSelected = onSelectThemeMode
-                        )
+            Text(
+                text = "Appearance",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = secondaryText
+            )
 
-                        Spacer(modifier = Modifier.height(18.dp))
-                        HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
-                        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                        // Keep screen on row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onToggleKeepScreenOn(!keepScreenOn) }
-                                .padding(vertical = 8.dp)
-                                .testTag("mushaf_keep_screen_on_row"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.WbSunny,
-                                contentDescription = null,
-                                tint = primaryText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Keep screen on",
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 15.sp,
-                                    color = primaryText
-                                )
-                                Text(
-                                    text = "Prevent display from sleeping while reading",
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 12.sp,
-                                    color = secondaryText
-                                )
-                            }
-                            Switch(
-                                checked = keepScreenOn,
-                                onCheckedChange = onToggleKeepScreenOn,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = accentFg,
-                                    checkedTrackColor = accentFill,
-                                    uncheckedThumbColor = secondaryText,
-                                    uncheckedTrackColor = Color.semanticControl
-                                ),
-                                modifier = Modifier.testTag("mushaf_keep_screen_on_switch")
-                            )
-                        }
+            MushafThemeSelector(
+                selectedMode = themeMode,
+                isDark = isDark,
+                onModeSelected = onSelectThemeMode
+            )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            Spacer(modifier = Modifier.height(10.dp))
 
-                        // Credits row
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    onDismiss()
-                                    onOpenCredits()
-                                }
-                                .padding(vertical = 10.dp)
-                                .testTag("mushaf_credits_button"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Info,
-                                contentDescription = null,
-                                tint = secondaryText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Credits & Attributions",
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp,
-                                color = primaryText
-                            )
-                        }
-                    }
+            // Keep screen on row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onToggleKeepScreenOn(!keepScreenOn) }
+                    .padding(vertical = 8.dp)
+                    .testTag("mushaf_keep_screen_on_row"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WbSunny,
+                    contentDescription = null,
+                    tint = primaryText,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Keep screen on",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        color = primaryText
+                    )
+                    Text(
+                        text = "Prevent display from sleeping while reading",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                        color = secondaryText
+                    )
                 }
+                Switch(
+                    checked = keepScreenOn,
+                    onCheckedChange = onToggleKeepScreenOn,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = accentFg,
+                        checkedTrackColor = accentFill,
+                        uncheckedThumbColor = secondaryText,
+                        uncheckedTrackColor = Color.semanticControl
+                    ),
+                    modifier = Modifier.testTag("mushaf_keep_screen_on_switch")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Credits row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismiss()
+                        onOpenCredits()
+                    }
+                    .padding(vertical = 10.dp)
+                    .testTag("mushaf_credits_button"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = secondaryText,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Credits & Attributions",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    color = primaryText
+                )
             }
         }
     }
 }
 
-private data class MushafThemeOption(
-    val mode: AppearanceMode,
-    val label: String,
-    val icon: ImageVector
-)
-
 @Composable
 private fun MushafThemeSelector(
     selectedMode: AppearanceMode,
+    isDark: Boolean,
     onModeSelected: (AppearanceMode) -> Unit
 ) {
     val options = remember {
         listOf(
-            MushafThemeOption(AppearanceMode.SYSTEM, "System", Icons.Outlined.Smartphone),
-            MushafThemeOption(AppearanceMode.LIGHT, "Light", Icons.Outlined.LightMode),
-            MushafThemeOption(AppearanceMode.DARK, "Dark", Icons.Outlined.DarkMode)
+            MushafSegmentOption("System", Icons.Rounded.Smartphone),
+            MushafSegmentOption("Light", Icons.Rounded.LightMode),
+            MushafSegmentOption("Dark", Icons.Rounded.DarkMode)
         )
     }
-    val selectedIndex = options.indexOfFirst { it.mode == selectedMode }.coerceAtLeast(0)
-    val isReducedMotion = rememberIsReducedMotion()
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = if (isReducedMotion) snap() else tween(220, easing = FastOutSlowInEasing),
-        label = "mushaf_theme_selector"
-    )
-
-    val containerBg = Color.semanticControl
-    val activePillBg = Color.semanticPrimaryAccent
-    val activeContentColor = Color.semanticAccentForeground
-    val inactiveContentColor = Color.semanticSecondaryText
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(containerBg)
-            .border(1.dp, Color.semanticBorder, CircleShape)
-            .padding(3.dp)
-    ) {
-        val segmentWidth = maxWidth / options.size
-
-        Box(
-            modifier = Modifier
-                .offset(x = (animatedIndex * segmentWidth.value).dp)
-                .width(segmentWidth)
-                .height(48.dp)
-                .clip(CircleShape)
-                .background(activePillBg)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            options.forEach { opt ->
-                val isSelected = opt.mode == selectedMode
-                val contentColor = if (isSelected) activeContentColor else inactiveContentColor
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(CircleShape)
-                        .clickable { onModeSelected(opt.mode) }
-                        .testTag("mushaf_theme_${opt.label.lowercase()}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = opt.icon,
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = opt.label,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            fontSize = 13.sp,
-                            color = contentColor,
-                            maxLines = 1
-                        )
-                    }
-                }
+    val selectedIndex = when (selectedMode) {
+        AppearanceMode.SYSTEM -> 0
+        AppearanceMode.LIGHT -> 1
+        AppearanceMode.DARK -> 2
+    }
+    MushafGlidingSegmentedControl(
+        options = options,
+        selectedIndex = selectedIndex,
+        onSelect = { idx ->
+            val mode = when (idx) {
+                1 -> AppearanceMode.LIGHT
+                2 -> AppearanceMode.DARK
+                else -> AppearanceMode.SYSTEM
             }
-        }
-    }
+            onModeSelected(mode)
+        },
+        isDark = isDark,
+        testTagPrefix = "mushaf_theme"
+    )
 }
 
 private fun normalizeSearchText(input: String): String {

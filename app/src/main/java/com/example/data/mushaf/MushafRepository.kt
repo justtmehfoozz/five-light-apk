@@ -86,12 +86,16 @@ class MushafBundle(
     private val pages: Array<MushafPageData?>
 ) {
     private val typefaceCacheLock = Any()
-    private val typefaceCache = object : LinkedHashMap<Int, Typeface>(12, 0.75f, true) {
+    private val typefaceCache = object : LinkedHashMap<Int, Typeface>(10, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Typeface>?): Boolean {
-            return size > 18
+            return size > 12
         }
     }
-    private val fontFamilyCache = HashMap<Int, FontFamily>(18)
+    private val fontFamilyCache = object : LinkedHashMap<Int, FontFamily>(10, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, FontFamily>?): Boolean {
+            return size > 12
+        }
+    }
     private val pageMaxLineWidthRatioCache = HashMap<Int, Float>(32)
 
     fun getPage(pageNumber: Int): MushafPageData? {
@@ -197,6 +201,8 @@ object MushafRepository {
     private const val KEY_BOOKMARKS = "mushaf_bookmarks_v1"
     private const val KEY_THEME_MODE = "mushaf_theme_mode"
     private const val KEY_KEEP_SCREEN_ON = "mushaf_keep_screen_on"
+    private const val KEY_SCROLL_DIRECTION = "mushaf_scroll_direction"
+    private const val KEY_AYAH_HIGHLIGHTS = "mushaf_ayah_highlights_v1"
     private const val SURAH_FRAME_ASSET = "mushaf/surah_frame.png"
 
     // Conservative inter-word spacing ratios expressed as multiples of font size.
@@ -466,6 +472,66 @@ object MushafRepository {
     fun saveKeepScreenOn(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    /**
+     * Persists reader scroll direction ("horizontal" | "vertical") in the existing Mushaf preferences.
+     */
+    fun getScrollDirection(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return when (prefs.getString(KEY_SCROLL_DIRECTION, "horizontal")?.lowercase(Locale.US)) {
+            "vertical" -> "vertical"
+            else -> "horizontal"
+        }
+    }
+
+    fun saveScrollDirection(context: Context, direction: String) {
+        val normalized = if (direction.equals("vertical", ignoreCase = true)) "vertical" else "horizontal"
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_SCROLL_DIRECTION, normalized).apply()
+    }
+
+    /**
+     * Persists ayah highlight colours by "surah:ayah" -> colourId in existing local storage
+     * (fivelight_mushaf_qpc_v2_prefs), surviving app restarts without schema changes.
+     */
+    fun getAyahHighlights(context: Context): Map<String, String> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_AYAH_HIGHLIGHTS, null).orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val json = JSONObject(raw)
+            val result = HashMap<String, String>(json.length())
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.optString(key, "").trim()
+                if (value.isNotEmpty() && value != "none") {
+                    result[key] = value
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveAyahHighlight(
+        context: Context,
+        surahNumber: Int,
+        ayahNumber: Int,
+        colorId: String?
+    ): Map<String, String> {
+        val updated = HashMap(getAyahHighlights(context))
+        val key = "$surahNumber:$ayahNumber"
+        if (colorId.isNullOrBlank() || colorId == "none") {
+            updated.remove(key)
+        } else {
+            updated[key] = colorId
+        }
+        val json = JSONObject()
+        updated.forEach { (k, v) -> json.put(k, v) }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_AYAH_HIGHLIGHTS, json.toString()).apply()
+        return updated
     }
 
     private fun readLigatures(ligaturesFile: File): Map<Int, String> {

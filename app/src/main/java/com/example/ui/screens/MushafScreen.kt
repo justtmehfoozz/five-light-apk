@@ -9,12 +9,15 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -35,6 +38,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,8 +62,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,6 +86,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -696,6 +706,11 @@ private fun MushafReaderContent(
     var selectedVerseContent by remember { mutableStateOf<MushafVerseContent?>(null) }
     var isLoadingVerseContent by remember { mutableStateOf(false) }
 
+    // Persisted scroll direction ("horizontal" | "vertical") and ayah highlight colours.
+    var scrollDirection by remember(context) { mutableStateOf(MushafRepository.getScrollDirection(context)) }
+    val isVerticalMode = scrollDirection.equals("vertical", ignoreCase = true)
+    var ayahHighlights by remember(context) { mutableStateOf(MushafRepository.getAyahHighlights(context)) }
+
     // Ensure default bookmark tabs (Recitation, Memorize, Tadabbur) exist in Room (fivelight_db).
     LaunchedEffect(context) {
         MushafBookmarkStore.ensureDefaultTabs(context)
@@ -734,11 +749,49 @@ private fun MushafReaderContent(
         initialPage = (initialPage - 1).coerceIn(0, bundle.totalPages - 1),
         pageCount = { bundle.totalPages }
     )
+    val lazyListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (initialPage - 1).coerceIn(0, bundle.totalPages - 1)
+    )
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage + 1 }
+    // Preserve the exact page when switching between Horizontal and Vertical modes.
+    var pendingSyncPage by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(isVerticalMode) {
+        val syncTarget = pendingSyncPage ?: return@LaunchedEffect
+        val targetIndex = (syncTarget - 1).coerceIn(0, bundle.totalPages - 1)
+        if (isVerticalMode) {
+            lazyListState.scrollToItem(targetIndex)
+        } else {
+            pagerState.scrollToPage(targetIndex)
+        }
+        pendingSyncPage = null
+    }
+
+    val verticalCurrentPage by remember(lazyListState, bundle.totalPages) {
+        derivedStateOf {
+            val layoutInfo = lazyListState.layoutInfo
+            val visible = layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) {
+                (lazyListState.firstVisibleItemIndex + 1).coerceIn(1, bundle.totalPages)
+            } else {
+                val viewportStart = layoutInfo.viewportStartOffset
+                val viewportEnd = layoutInfo.viewportEndOffset
+                val dominant = visible.maxByOrNull { info ->
+                    val visStart = maxOf(info.offset, viewportStart)
+                    val visEnd = minOf(info.offset + info.size, viewportEnd)
+                    (visEnd - visStart).coerceAtLeast(0)
+                }
+                ((dominant?.index ?: lazyListState.firstVisibleItemIndex) + 1).coerceIn(1, bundle.totalPages)
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState, lazyListState, isVerticalMode) {
+        snapshotFlow {
+            if (isVerticalMode) verticalCurrentPage else pagerState.settledPage + 1
+        }
             .distinctUntilChanged()
             .collect { pageNumber ->
+                if (pendingSyncPage != null) return@collect
                 MushafRepository.saveLastPage(context, pageNumber)
                 val targetPage = highlightedAyahPage
                 if (targetPage != null && pageNumber != targetPage && selectedAyahSheet == null) {
@@ -748,7 +801,7 @@ private fun MushafReaderContent(
             }
     }
 
-    val currentPageNumber = pagerState.currentPage + 1
+    val currentPageNumber = pendingSyncPage ?: if (isVerticalMode) verticalCurrentPage else pagerState.currentPage + 1
     val currentPageData = bundle.getPage(currentPageNumber)
     val headerSurah = currentPageData?.headerSurah
     val bookmarkedAyahKeys = remember(allAyahBookmarks) {
@@ -783,7 +836,12 @@ private fun MushafReaderContent(
         if (safeTarget != originPage) {
             returnPage = originPage
             coroutineScope.launch {
-                pagerState.scrollToPage(safeTarget - 1)
+                val targetIndex = safeTarget - 1
+                if (isVerticalMode) {
+                    lazyListState.scrollToItem(targetIndex)
+                } else {
+                    pagerState.scrollToPage(targetIndex)
+                }
             }
         }
     }
@@ -809,110 +867,219 @@ private fun MushafReaderContent(
                     })
                 }
         ) {
-            // Subtle top surah name (first surah on the page), alternating odd/even side.
-            MushafImmersiveTopBar(
-                surah = headerSurah,
-                pageNumber = currentPageNumber,
-                controlsVisible = controlsVisible,
-                horizontalPadding = pageHorizontalPadding
-            )
+            if (!isVerticalMode) {
+                // Subtle top surah name (first surah on the page), alternating odd/even side.
+                MushafImmersiveTopBar(
+                    surah = headerSurah,
+                    pageNumber = currentPageNumber,
+                    controlsVisible = controlsVisible,
+                    horizontalPadding = pageHorizontalPadding
+                )
 
-            // Right-to-left 604-page HorizontalPager
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                val contentWidthPx = with(density) {
-                    (maxWidth - pageHorizontalPadding * 2).toPx().coerceAtLeast(1f)
+                // Right-to-left 604-page HorizontalPager
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val contentWidthPx = with(density) {
+                        (maxWidth - pageHorizontalPadding * 2).toPx().coerceAtLeast(1f)
+                    }
+                    val contentHeight = maxHeight
+
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            key = { index -> index + 1 },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("mushaf_pager")
+                        ) { pageIndex ->
+                            val pageNum = pageIndex + 1
+                            val pageData = bundle.getPage(pageNum)
+                            if (pageData != null) {
+                                val pageTypeface = remember(bundle, pageNum) {
+                                    bundle.getPageTypeface(pageNum)
+                                }
+                                val pageFontFamily = remember(bundle, pageNum) {
+                                    bundle.getPageFontFamily(pageNum)
+                                }
+                                val p1Typeface = remember(bundle) { bundle.getPageTypeface(1) }
+                                val p1FontFamily = remember(bundle) { bundle.getPageFontFamily(1) }
+
+                                // One font size per page, computed from the widest line of THAT page.
+                                val pageFontSizePx = remember(bundle, pageNum, contentWidthPx) {
+                                    val ratio = bundle.getPageMaxLineWidthRatio(pageNum)
+                                    (contentWidthPx / ratio) * 0.96f
+                                }
+                                val pageFontSize = with(density) { pageFontSizePx.toSp() }
+                                val centeredWordGap = with(density) {
+                                    (pageFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO).toDp()
+                                }
+
+                                MushafMadaniPageView(
+                                    pageData = pageData,
+                                    bundle = bundle,
+                                    pageTypeface = pageTypeface,
+                                    pageFontFamily = pageFontFamily,
+                                    p1Typeface = p1Typeface,
+                                    p1FontFamily = p1FontFamily,
+                                    fontSize = pageFontSize,
+                                    centeredWordGap = centeredWordGap,
+                                    horizontalPadding = pageHorizontalPadding,
+                                    availableHeight = contentHeight,
+                                    wordColor = primaryText,
+                                    isDark = isDark,
+                                    isReducedMotion = isReducedMotion,
+                                    ayahHighlights = ayahHighlights,
+                                    selectedAyahSheet = selectedAyahSheet,
+                                    highlightedAyah = highlightedAyah,
+                                    onToggleControls = {
+                                        if (!anyOverlayOpen) {
+                                            controlsVisible = !controlsVisible
+                                        }
+                                    },
+                                    onWordLongPress = { surah, ayah ->
+                                        if (!anyOverlayOpen) {
+                                            FiveLightHaptics.performStrongTap(view, haptic, vibrationEnabled)
+                                            val ref = MushafAyahRef(surah, ayah)
+                                            highlightedAyah = ref
+                                            highlightedAyahPage = pageNum
+                                            selectedAyahSheet = ref
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
-                val contentHeight = maxHeight
 
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 1,
-                        key = { index -> index + 1 },
+                // Subtle bottom page number + empty Hizb placeholder slot, alternating odd/even sides.
+                MushafImmersiveBottomBar(
+                    pageNumber = currentPageNumber,
+                    controlsVisible = controlsVisible,
+                    horizontalPadding = pageHorizontalPadding
+                )
+            } else {
+                // Vertical 604-page LazyColumn: each page renders with its own header and page number.
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val viewportHeight = maxHeight
+                    val contentWidthPx = with(density) {
+                        (maxWidth - pageHorizontalPadding * 2).toPx().coerceAtLeast(1f)
+                    }
+
+                    LazyColumn(
+                        state = lazyListState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .testTag("mushaf_pager")
-                    ) { pageIndex ->
-                        val pageNum = pageIndex + 1
-                        val pageData = bundle.getPage(pageNum)
-                        if (pageData != null) {
-                            val pageTypeface = remember(bundle, pageNum) {
-                                bundle.getPageTypeface(pageNum)
-                            }
-                            val pageFontFamily = remember(bundle, pageNum) {
-                                bundle.getPageFontFamily(pageNum)
-                            }
-                            val p1Typeface = remember(bundle) { bundle.getPageTypeface(1) }
-                            val p1FontFamily = remember(bundle) { bundle.getPageFontFamily(1) }
-
-                            // One font size per page, computed from the widest line of THAT page.
-                            val pageFontSizePx = remember(bundle, pageNum, contentWidthPx) {
-                                val ratio = bundle.getPageMaxLineWidthRatio(pageNum)
-                                (contentWidthPx / ratio) * 0.96f
-                            }
-                            val pageFontSize = with(density) { pageFontSizePx.toSp() }
-                            val centeredWordGap = with(density) {
-                                (pageFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO).toDp()
-                            }
-
-                            MushafMadaniPageView(
-                                pageData = pageData,
-                                bundle = bundle,
-                                pageTypeface = pageTypeface,
-                                pageFontFamily = pageFontFamily,
-                                p1Typeface = p1Typeface,
-                                p1FontFamily = p1FontFamily,
-                                fontSize = pageFontSize,
-                                centeredWordGap = centeredWordGap,
-                                horizontalPadding = pageHorizontalPadding,
-                                availableHeight = contentHeight,
-                                wordColor = primaryText,
-                                isDark = isDark,
-                                highlightedAyah = highlightedAyah,
-                                onToggleControls = {
-                                    if (!anyOverlayOpen) {
-                                        controlsVisible = !controlsVisible
-                                    }
-                                },
-                                onWordLongPress = { surah, ayah ->
-                                    if (!anyOverlayOpen) {
-                                        FiveLightHaptics.performStrongTap(view, haptic, vibrationEnabled)
-                                        val ref = MushafAyahRef(surah, ayah)
-                                        highlightedAyah = ref
-                                        highlightedAyahPage = pageNum
-                                        selectedAyahSheet = ref
-                                    }
+                            .testTag("mushaf_vertical_list")
+                    ) {
+                        items(
+                            count = bundle.totalPages,
+                            key = { index -> index + 1 }
+                        ) { pageIndex ->
+                            val pageNum = pageIndex + 1
+                            val pageData = bundle.getPage(pageNum)
+                            if (pageData != null) {
+                                val pageTypeface = remember(bundle, pageNum) {
+                                    bundle.getPageTypeface(pageNum)
                                 }
-                            )
+                                val pageFontFamily = remember(bundle, pageNum) {
+                                    bundle.getPageFontFamily(pageNum)
+                                }
+                                val p1Typeface = remember(bundle) { bundle.getPageTypeface(1) }
+                                val p1FontFamily = remember(bundle) { bundle.getPageFontFamily(1) }
+
+                                val pageFontSizePx = remember(bundle, pageNum, contentWidthPx) {
+                                    val ratio = bundle.getPageMaxLineWidthRatio(pageNum)
+                                    (contentWidthPx / ratio) * 0.96f
+                                }
+                                val pageFontSize = with(density) { pageFontSizePx.toSp() }
+                                val centeredWordGap = with(density) {
+                                    (pageFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO).toDp()
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillParentMaxWidth()
+                                        .height(viewportHeight)
+                                ) {
+                                    MushafImmersiveTopBar(
+                                        surah = pageData.headerSurah,
+                                        pageNumber = pageNum,
+                                        controlsVisible = controlsVisible,
+                                        horizontalPadding = pageHorizontalPadding
+                                    )
+
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    ) {
+                                        MushafMadaniPageView(
+                                            pageData = pageData,
+                                            bundle = bundle,
+                                            pageTypeface = pageTypeface,
+                                            pageFontFamily = pageFontFamily,
+                                            p1Typeface = p1Typeface,
+                                            p1FontFamily = p1FontFamily,
+                                            fontSize = pageFontSize,
+                                            centeredWordGap = centeredWordGap,
+                                            horizontalPadding = pageHorizontalPadding,
+                                            availableHeight = maxHeight,
+                                            wordColor = primaryText,
+                                            isDark = isDark,
+                                            isReducedMotion = isReducedMotion,
+                                            ayahHighlights = ayahHighlights,
+                                            selectedAyahSheet = selectedAyahSheet,
+                                            highlightedAyah = highlightedAyah,
+                                            onToggleControls = {
+                                                if (!anyOverlayOpen) {
+                                                    controlsVisible = !controlsVisible
+                                                }
+                                            },
+                                            onWordLongPress = { surah, ayah ->
+                                                if (!anyOverlayOpen) {
+                                                    FiveLightHaptics.performStrongTap(view, haptic, vibrationEnabled)
+                                                    val ref = MushafAyahRef(surah, ayah)
+                                                    highlightedAyah = ref
+                                                    highlightedAyahPage = pageNum
+                                                    selectedAyahSheet = ref
+                                                }
+                                            }
+                                        )
+                                    }
+
+                                    MushafImmersiveBottomBar(
+                                        pageNumber = pageNum,
+                                        controlsVisible = controlsVisible,
+                                        horizontalPadding = pageHorizontalPadding
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-
-            // Subtle bottom page number + empty Hizb placeholder slot, alternating odd/even sides.
-            MushafImmersiveBottomBar(
-                pageNumber = currentPageNumber,
-                controlsVisible = controlsVisible,
-                horizontalPadding = pageHorizontalPadding
-            )
         }
 
-        // LAYER 2: Floating glass top bar (slide + fade animation, overlaid without resizing page).
+        // LAYER 2: Floating glass top bar (250ms slide + fade animation, overlaid without resizing page).
         AnimatedVisibility(
             visible = controlsVisible,
             enter = if (isReducedMotion) {
                 fadeIn(snap())
             } else {
-                slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(200))
+                slideInVertically(tween(250, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(250))
             },
             exit = if (isReducedMotion) {
                 fadeOut(snap())
             } else {
-                slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(160))
+                slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(250))
             },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
@@ -930,7 +1097,7 @@ private fun MushafReaderContent(
         // LAYER 3: Floating bottom stack (Return pill, drag popup, and glass bottom panel).
         val bottomOverlayPadding by animateDpAsState(
             targetValue = if (controlsVisible) 12.dp else 36.dp,
-            animationSpec = if (isReducedMotion) snap() else tween(220, easing = FastOutSlowInEasing),
+            animationSpec = if (isReducedMotion) snap() else tween(250, easing = FastOutSlowInEasing),
             label = "mushaf_bottom_overlay_padding"
         )
         Column(
@@ -942,11 +1109,19 @@ private fun MushafReaderContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Slider drag popup: "Surah name  N/604"
+            // Slider drag popup: "Surah name  N/604" (fades and scales in while dragging)
             AnimatedVisibility(
                 visible = controlsVisible && isDraggingSlider,
-                enter = if (isReducedMotion) fadeIn(snap()) else fadeIn(tween(120)),
-                exit = if (isReducedMotion) fadeOut(snap()) else fadeOut(tween(140))
+                enter = if (isReducedMotion) {
+                    fadeIn(snap())
+                } else {
+                    fadeIn(tween(150)) + scaleIn(tween(150, easing = FastOutSlowInEasing), initialScale = 0.90f)
+                },
+                exit = if (isReducedMotion) {
+                    fadeOut(snap())
+                } else {
+                    fadeOut(tween(130)) + scaleOut(tween(130, easing = FastOutSlowInEasing), targetScale = 0.92f)
+                }
             ) {
                 MushafSliderDragPopup(
                     surahName = previewSurahName,
@@ -980,7 +1155,12 @@ private fun MushafReaderContent(
                             returnPage = null
                             if (target != null && target != currentPageNumber) {
                                 coroutineScope.launch {
-                                    pagerState.scrollToPage((target - 1).coerceIn(0, bundle.totalPages - 1))
+                                    val targetIndex = (target - 1).coerceIn(0, bundle.totalPages - 1)
+                                    if (isVerticalMode) {
+                                        lazyListState.scrollToItem(targetIndex)
+                                    } else {
+                                        pagerState.scrollToPage(targetIndex)
+                                    }
                                 }
                             }
                         }
@@ -988,18 +1168,18 @@ private fun MushafReaderContent(
                 }
             }
 
-            // Bottom glass panel with RTL tick-mark page slider (slide + fade animation).
+            // Bottom glass panel with RTL tick-mark page slider (250ms slide + fade together with top bar).
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = if (isReducedMotion) {
                     fadeIn(snap())
                 } else {
-                    slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200))
+                    slideInVertically(tween(250, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(250))
                 },
                 exit = if (isReducedMotion) {
                     fadeOut(snap())
                 } else {
-                    slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(160))
+                    slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(250))
                 }
             ) {
                 MushafFloatingBottomPanel(
@@ -1029,7 +1209,7 @@ private fun MushafReaderContent(
             }
         }
 
-        // LAYER 4: In-window glass Index / Search sheet (untouched).
+        // LAYER 4: In-window glass Index / Search sheet.
         MushafIndexSheet(
             visible = showIndexSheet,
             bundle = bundle,
@@ -1050,16 +1230,25 @@ private fun MushafReaderContent(
         MushafSettingsSheet(
             visible = showSettingsSheet,
             themeMode = themeMode,
+            scrollDirection = scrollDirection,
             keepScreenOn = keepScreenOn,
             hazeState = mushafHazeState,
             isDark = isDark,
             onSelectThemeMode = onSelectThemeMode,
+            onSelectScrollDirection = { newDir ->
+                val normalized = if (newDir.equals("vertical", ignoreCase = true)) "vertical" else "horizontal"
+                if (!normalized.equals(scrollDirection, ignoreCase = true)) {
+                    pendingSyncPage = currentPageNumber
+                    scrollDirection = normalized
+                    MushafRepository.saveScrollDirection(context, normalized)
+                }
+            },
             onToggleKeepScreenOn = onToggleKeepScreenOn,
             onOpenCredits = { showCreditsDialog = true },
             onDismiss = { showSettingsSheet = false }
         )
 
-        // LAYER 6: Ayah selection action sheet (Bookmark tabs, Share, Copy, Translation).
+        // LAYER 6: Ayah selection action sheet (Highlight colours, Bookmark tabs, Share, Copy, Translation).
         MushafAyahActionSheet(
             visible = selectedAyahSheet != null,
             ayahRef = selectedAyahSheet,
@@ -1067,8 +1256,22 @@ private fun MushafReaderContent(
             isLoadingVerse = isLoadingVerseContent,
             tabs = bookmarkTabs,
             savedTabIds = selectedAyahSavedTabIds,
+            savedHighlightColorId = selectedAyahSheet?.let { ayahHighlights["${it.surah}:${it.ayah}"] },
             hazeState = mushafHazeState,
             isDark = isDark,
+            onSelectHighlightColor = { colorId ->
+                val ref = selectedAyahSheet ?: return@MushafAyahActionSheet
+                val key = "${ref.surah}:${ref.ayah}"
+                val nextMap = HashMap(ayahHighlights)
+                if (colorId == "none") {
+                    nextMap.remove(key)
+                    MushafRepository.saveAyahHighlight(context, ref.surah, ref.ayah, null)
+                } else {
+                    nextMap[key] = colorId
+                    MushafRepository.saveAyahHighlight(context, ref.surah, ref.ayah, colorId)
+                }
+                ayahHighlights = nextMap
+            },
             onToggleTab = { tabId ->
                 val ref = selectedAyahSheet ?: return@MushafAyahActionSheet
                 coroutineScope.launch {
@@ -1193,6 +1396,9 @@ private fun MushafMadaniPageView(
     availableHeight: Dp,
     wordColor: Color,
     isDark: Boolean,
+    isReducedMotion: Boolean,
+    ayahHighlights: Map<String, String>,
+    selectedAyahSheet: MushafAyahRef?,
     highlightedAyah: MushafAyahRef?,
     onToggleControls: () -> Unit,
     onWordLongPress: (surah: Int, ayah: Int) -> Unit
@@ -1236,7 +1442,10 @@ private fun MushafMadaniPageView(
                         forceCentered = true,
                         wordColor = wordColor,
                         isDark = isDark,
+                        isReducedMotion = isReducedMotion,
                         enableAyahSelection = false,
+                        ayahHighlights = emptyMap(),
+                        selectedAyahSheet = null,
                         highlightedAyah = null,
                         onToggleControls = onToggleControls,
                         onWordLongPress = onWordLongPress
@@ -1253,7 +1462,10 @@ private fun MushafMadaniPageView(
                         forceCentered = isOpeningPage || line.isCentered,
                         wordColor = wordColor,
                         isDark = isDark,
+                        isReducedMotion = isReducedMotion,
                         enableAyahSelection = true,
+                        ayahHighlights = ayahHighlights,
+                        selectedAyahSheet = selectedAyahSheet,
                         highlightedAyah = highlightedAyah,
                         onToggleControls = onToggleControls,
                         onWordLongPress = onWordLongPress
@@ -1393,7 +1605,10 @@ private fun MushafWordLine(
     forceCentered: Boolean,
     wordColor: Color,
     isDark: Boolean,
+    isReducedMotion: Boolean,
     enableAyahSelection: Boolean,
+    ayahHighlights: Map<String, String>,
+    selectedAyahSheet: MushafAyahRef?,
     highlightedAyah: MushafAyahRef?,
     onToggleControls: () -> Unit,
     onWordLongPress: (surah: Int, ayah: Int) -> Unit
@@ -1403,7 +1618,7 @@ private fun MushafWordLine(
     } else {
         Arrangement.SpaceBetween
     }
-    val highlightColor = if (isDark) {
+    val tempSelectionColor = if (isDark) {
         HeroAccentTintDark.copy(alpha = 0.22f)
     } else {
         Color.semanticPrimaryAccent.copy(alpha = 0.14f)
@@ -1411,34 +1626,109 @@ private fun MushafWordLine(
     val currentOnToggleControls by rememberUpdatedState(onToggleControls)
     val currentOnWordLongPress by rememberUpdatedState(onWordLongPress)
 
+    // Record horizontal bounds [left, right] of each word inside the Row to draw continuous 6dp highlight blocks.
+    val wordBounds = remember(line.lineNumber, line.words.firstOrNull()?.id, line.words.size) {
+        mutableStateMapOf<Int, Pair<Float, Float>>()
+    }
+
+    // Animate each distinct ayah's highlight colour on this line with a 200ms fade (instant if reduced motion).
+    val distinctAyahKeys = remember(line.words, enableAyahSelection) {
+        if (!enableAyahSelection) {
+            emptyList()
+        } else {
+            line.words
+                .asSequence()
+                .filter { it.surah > 0 && it.ayah > 0 }
+                .map { (it.surah shl 16) or it.ayah }
+                .distinct()
+                .toList()
+        }
+    }
+    val animatedColorsByAyah = HashMap<Int, Color>(distinctAyahKeys.size)
+    for (ayahKey in distinctAyahKeys) {
+        key(ayahKey) {
+            val surah = ayahKey ushr 16
+            val ayah = ayahKey and 0xFFFF
+            val savedColor = findMushafHighlightColor(ayahHighlights["$surah:$ayah"], isDark)
+            val isTempSelected = (selectedAyahSheet?.surah == surah && selectedAyahSheet.ayah == ayah) ||
+                (selectedAyahSheet == null && highlightedAyah?.surah == surah && highlightedAyah.ayah == ayah)
+            val targetColor = savedColor ?: if (isTempSelected) tempSelectionColor else Color.Transparent
+            val animatedColor by animateColorAsState(
+                targetValue = targetColor,
+                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                label = "mushaf_ayah_hl_${surah}_${ayah}"
+            )
+            animatedColorsByAyah[ayahKey] = animatedColor
+        }
+    }
+
     // Explicit RTL Row with one Text per word; never wraps.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    if (!enableAyahSelection || line.words.isEmpty()) return@drawBehind
+                    val bleedPx = 2.dp.toPx()
+                    val radiusPx = 6.dp.toPx()
+
+                    var runAyahKey = 0
+                    var runMinX = Float.POSITIVE_INFINITY
+                    var runMaxX = Float.NEGATIVE_INFINITY
+                    var runColor = Color.Transparent
+
+                    fun flushRun() {
+                        if (runAyahKey != 0 && runColor.alpha > 0.005f && runMinX <= runMaxX) {
+                            drawRoundRect(
+                                color = runColor,
+                                topLeft = Offset(runMinX - bleedPx, 0f),
+                                size = Size((runMaxX - runMinX) + bleedPx * 2f, size.height),
+                                cornerRadius = CornerRadius(radiusPx, radiusPx)
+                            )
+                        }
+                        runAyahKey = 0
+                        runMinX = Float.POSITIVE_INFINITY
+                        runMaxX = Float.NEGATIVE_INFINITY
+                        runColor = Color.Transparent
+                    }
+
+                    line.words.forEachIndexed { idx, word ->
+                        val bounds = wordBounds[idx]
+                        val key = if (word.surah > 0 && word.ayah > 0) {
+                            (word.surah shl 16) or word.ayah
+                        } else {
+                            0
+                        }
+                        val color = if (key != 0) animatedColorsByAyah[key] ?: Color.Transparent else Color.Transparent
+
+                        if (key == 0 || bounds == null || color.alpha <= 0.005f) {
+                            flushRun()
+                        } else if (key == runAyahKey) {
+                            runMinX = minOf(runMinX, bounds.first)
+                            runMaxX = maxOf(runMaxX, bounds.second)
+                        } else {
+                            flushRun()
+                            runAyahKey = key
+                            runMinX = bounds.first
+                            runMaxX = bounds.second
+                            runColor = color
+                        }
+                    }
+                    flushRun()
+                },
             horizontalArrangement = arrangement,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            line.words.forEach { word ->
-                val isHighlighted = enableAyahSelection &&
-                    highlightedAyah != null &&
-                    word.surah > 0 &&
-                    word.ayah > 0 &&
-                    word.surah == highlightedAyah.surah &&
-                    word.ayah == highlightedAyah.ayah
-
-                // Draw-only highlight + long-press detector: zero change to word size or spacing.
+            line.words.forEachIndexed { idx, word ->
+                // Draw-only bounds tracking + long-press detector: zero change to word size or spacing.
                 val wordModifier = if (enableAyahSelection && word.surah > 0 && word.ayah > 0) {
                     Modifier
-                        .drawBehind {
-                            if (isHighlighted) {
-                                val bleedPx = 2.dp.toPx()
-                                val radiusPx = 4.dp.toPx()
-                                drawRoundRect(
-                                    color = highlightColor,
-                                    topLeft = Offset(-bleedPx, 0f),
-                                    size = Size(size.width + bleedPx * 2f, size.height),
-                                    cornerRadius = CornerRadius(radiusPx, radiusPx)
-                                )
+                        .onPlaced { coords ->
+                            val left = coords.positionInParent().x
+                            val right = left + coords.size.width.toFloat()
+                            val prev = wordBounds[idx]
+                            if (prev == null || kotlin.math.abs(prev.first - left) > 0.5f || kotlin.math.abs(prev.second - right) > 0.5f) {
+                                wordBounds[idx] = left to right
                             }
                         }
                         .pointerInput(word.id, word.surah, word.ayah) {
