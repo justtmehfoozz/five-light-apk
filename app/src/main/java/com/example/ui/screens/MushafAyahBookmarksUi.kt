@@ -106,7 +106,6 @@ import com.example.ui.theme.semanticError
 import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
-import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 
 @Immutable
@@ -133,7 +132,6 @@ internal fun MushafAyahActionSheet(
     tabs: List<MushafBookmarkTabEntity>,
     savedTabIds: Set<String>,
     savedHighlightColorId: String?,
-    hazeState: HazeState,
     isDark: Boolean,
     onSelectHighlightColor: (colorId: String) -> Unit,
     onToggleTab: (tabId: String) -> Unit,
@@ -198,7 +196,6 @@ internal fun MushafAyahActionSheet(
 
     MushafDraggableBottomSheet(
         visible = visible,
-        hazeState = hazeState,
         isDark = isDark,
         onDismiss = onDismiss,
         sheetModifier = Modifier.heightIn(max = 580.dp),
@@ -915,7 +912,6 @@ internal fun MushafBookmarkTabsSheet(
     bundle: MushafBundle,
     tabs: List<MushafBookmarkTabEntity>,
     allBookmarks: List<MushafAyahBookmarkEntity>,
-    hazeState: HazeState,
     isDark: Boolean,
     onOpenAyah: (surah: Int, ayah: Int, page: Int) -> Unit,
     onDeleteAyah: (tabId: String, surah: Int, ayah: Int) -> Unit,
@@ -956,7 +952,6 @@ internal fun MushafBookmarkTabsSheet(
 
     MushafDraggableBottomSheet(
         visible = visible,
-        hazeState = hazeState,
         isDark = isDark,
         onDismiss = onDismiss,
         sheetModifier = Modifier.fillMaxHeight(0.80f),

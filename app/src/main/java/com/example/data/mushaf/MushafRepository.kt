@@ -65,12 +65,6 @@ data class MushafSurahIndexItem(
     val startPage: Int
 )
 
-@Immutable
-data class MushafBookmark(
-    val pageNumber: Int,
-    val savedAtMillis: Long
-)
-
 class MushafBundle(
     val totalPages: Int,
     val mushafDir: File,
@@ -198,7 +192,6 @@ class MushafBundle(
 object MushafRepository {
     private const val PREFS_NAME = "fivelight_mushaf_qpc_v2_prefs"
     private const val KEY_LAST_PAGE = "last_mushaf_page"
-    private const val KEY_BOOKMARKS = "mushaf_bookmarks_v1"
     private const val KEY_THEME_MODE = "mushaf_theme_mode"
     private const val KEY_KEEP_SCREEN_ON = "mushaf_keep_screen_on"
     private const val KEY_SCROLL_DIRECTION = "mushaf_scroll_direction"
@@ -394,55 +387,6 @@ object MushafRepository {
     fun saveLastPage(context: Context, pageNumber: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putInt(KEY_LAST_PAGE, pageNumber.coerceAtLeast(1)).apply()
-    }
-
-    fun getBookmarks(context: Context, totalPages: Int = MushafDownloader.TOTAL_FONTS): List<MushafBookmark> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_BOOKMARKS, "").orEmpty()
-        if (raw.isBlank()) return emptyList()
-        return raw.split(',')
-            .mapNotNull { entry ->
-                val parts = entry.split(':')
-                val page = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
-                if (page !in 1..totalPages) return@mapNotNull null
-                val ts = parts.getOrNull(1)?.toLongOrNull() ?: 0L
-                MushafBookmark(pageNumber = page, savedAtMillis = ts)
-            }
-            .distinctBy { it.pageNumber }
-            .sortedByDescending { it.savedAtMillis }
-    }
-
-    fun saveBookmarks(context: Context, bookmarks: List<MushafBookmark>) {
-        val serialized = bookmarks.joinToString(",") { "${it.pageNumber}:${it.savedAtMillis}" }
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_BOOKMARKS, serialized).apply()
-    }
-
-    fun toggleBookmark(
-        context: Context,
-        pageNumber: Int,
-        totalPages: Int = MushafDownloader.TOTAL_FONTS
-    ): List<MushafBookmark> {
-        val current = getBookmarks(context, totalPages)
-        val exists = current.any { it.pageNumber == pageNumber }
-        val updated = if (exists) {
-            current.filterNot { it.pageNumber == pageNumber }
-        } else {
-            (listOf(MushafBookmark(pageNumber = pageNumber, savedAtMillis = System.currentTimeMillis())) + current)
-                .distinctBy { it.pageNumber }
-        }
-        saveBookmarks(context, updated)
-        return updated
-    }
-
-    fun removeBookmark(
-        context: Context,
-        pageNumber: Int,
-        totalPages: Int = MushafDownloader.TOTAL_FONTS
-    ): List<MushafBookmark> {
-        val updated = getBookmarks(context, totalPages).filterNot { it.pageNumber == pageNumber }
-        saveBookmarks(context, updated)
-        return updated
     }
 
     fun getThemeMode(context: Context): AppearanceMode {

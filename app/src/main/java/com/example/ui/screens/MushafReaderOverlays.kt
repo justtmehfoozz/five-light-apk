@@ -2,8 +2,10 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -26,14 +28,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -50,11 +55,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MenuBook
@@ -75,10 +78,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,12 +91,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -105,32 +114,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppearanceMode
 import com.example.data.model.Surah
-import com.example.data.mushaf.MushafBookmark
 import com.example.data.mushaf.MushafBundle
 import com.example.data.mushaf.MushafSurahIndexItem
+import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.fiveLightDockGlass
-import com.example.ui.components.fiveLightPopupGlass
 import com.example.ui.theme.AmiriFont
+import com.example.ui.theme.AppBackground
 import com.example.ui.theme.FiveLightHaptics
 import com.example.ui.theme.LocalVibrationEnabled
 import com.example.ui.theme.QuietEmptyState
 import com.example.ui.theme.SerifHeaderFont
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.rememberIsReducedMotion
-import com.example.ui.theme.semanticAccentForeground
 import com.example.ui.theme.semanticBorder
 import com.example.ui.theme.semanticControl
+import com.example.ui.theme.semanticDockBackground
+import com.example.ui.theme.semanticDockBorder
 import com.example.ui.theme.semanticMutedText
-import com.example.ui.theme.semanticPrimaryAccent
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
 import com.example.ui.theme.semanticSurface
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -141,222 +154,98 @@ private fun mushafAccentTint(isDark: Boolean): Color {
     return mushafSmallAccent(isDark)
 }
 
-/**
- * Always-present subtle top chrome showing the first surah on the current page.
- * Alternates sides by page parity (odd = right, even = left) and keeps constant height
- * so the Mushaf page never resizes or jumps when overlay bars toggle.
- */
-@Composable
-internal fun MushafImmersiveTopBar(
-    surah: Surah?,
-    pageNumber: Int,
-    controlsVisible: Boolean,
-    horizontalPadding: androidx.compose.ui.unit.Dp
-) {
-    val isOddPage = pageNumber % 2 == 1
-    val mutedText = Color.semanticMutedText
-    val alpha by animateFloatAsState(
-        targetValue = if (controlsVisible) 0f else 1f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "mushaf_immersive_top_alpha"
-    )
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp)
-                .padding(horizontal = horizontalPadding + 4.dp)
-                .graphicsLayer { this.alpha = alpha },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (isOddPage) Arrangement.End else Arrangement.Start
-        ) {
-            if (surah != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (!isOddPage) {
-                        Text(
-                            text = surah.nameArabic,
-                            fontFamily = AmiriFont,
-                            fontSize = 13.sp,
-                            color = mutedText.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = surah.nameEnglish,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            color = mutedText.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("mushaf_immersive_surah_name")
-                        )
-                    } else {
-                        Text(
-                            text = surah.nameEnglish,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            color = mutedText.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("mushaf_immersive_surah_name")
-                        )
-                        Text(
-                            text = surah.nameArabic,
-                            fontFamily = AmiriFont,
-                            fontSize = 13.sp,
-                            color = mutedText.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
+internal val MUSHAF_TOP_BAR_HEIGHT = 68.dp
 
 /**
- * Always-present subtle bottom chrome showing the page number and an empty Hizb placeholder area.
- * Alternates sides for odd and even pages (odd = page on right / Hizb slot on left;
- * even = page on left / Hizb slot on right). Hizb text is intentionally left empty.
- */
-@Composable
-internal fun MushafImmersiveBottomBar(
-    pageNumber: Int,
-    controlsVisible: Boolean,
-    horizontalPadding: androidx.compose.ui.unit.Dp
-) {
-    val isOddPage = pageNumber % 2 == 1
-    val mutedText = Color.semanticMutedText
-    val alpha by animateFloatAsState(
-        targetValue = if (controlsVisible) 0f else 1f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "mushaf_immersive_bottom_alpha"
-    )
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .padding(horizontal = horizontalPadding + 4.dp)
-                .graphicsLayer { this.alpha = alpha },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (isOddPage) {
-                // Empty Hizb placeholder slot (left side on odd pages).
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 56.dp)
-                        .testTag("mushaf_hizb_placeholder"),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Text(
-                        text = "",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 11.sp,
-                        color = mutedText.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                }
-
-                Text(
-                    text = "$pageNumber",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = mutedText.copy(alpha = 0.9f),
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .widthIn(min = 40.dp)
-                        .testTag("mushaf_page_number")
-                )
-            } else {
-                Text(
-                    text = "$pageNumber",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = mutedText.copy(alpha = 0.9f),
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier
-                        .widthIn(min = 40.dp)
-                        .testTag("mushaf_page_number")
-                )
-
-                // Empty Hizb placeholder slot (right side on even pages).
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 56.dp)
-                        .testTag("mushaf_hizb_placeholder"),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Text(
-                        text = "",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 11.sp,
-                        color = mutedText.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Floating glass top bar using FiveLight's dock glass style:
- * Circular Back button on the left and a glass action pill (Bookmark, Index, Settings) on the right.
+ * Floating glass top bar reusing the exact same modifier as the Dua Library header
+ * ([CenteredGlassActionHeader] -> [fiveLightDockGlass]): 46dp circular back button
+ * and 46dp stadium icon pill inside 48dp touch targets.
+ * Bookmark icon only opens the Bookmarks list and never changes icon or state.
  */
 @Composable
 internal fun MushafFloatingTopBar(
     hazeState: HazeState,
     isDark: Boolean,
-    isBookmarked: Boolean,
     onBack: () -> Unit,
-    onToggleBookmark: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onOpenIndex: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val primaryText = Color.semanticPrimaryText
-    val accentTint = mushafAccentTint(isDark)
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
     val isReducedMotion = rememberIsReducedMotion()
+    val backInteractionSource = remember { MutableInteractionSource() }
+    val backPressed by backInteractionSource.collectIsPressedAsState()
+    val backScale by animateFloatAsState(
+        targetValue = if (backPressed) 0.96f else 1f,
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "mushaf_back_scale"
+    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .height(MUSHAF_TOP_BAR_HEIGHT)
                 .padding(horizontal = 15.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Back pill: 48x36dp soft neutral fill inside >= 48dp touch target
-            MushafPillIconButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                isDark = isDark,
-                tint = primaryText,
-                containerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.78f),
-                onClick = onBack,
-                testTag = "mushaf_back_button"
-            )
+            // Circular glass back button matching CenteredGlassActionHeader's GlassHeaderCircleButton
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .graphicsLayer {
+                        scaleX = backScale
+                        scaleY = backScale
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .fiveLightDockGlass(
+                            hazeState = hazeState,
+                            shape = CircleShape,
+                            isDark = isDark
+                        )
+                        .indication(
+                            interactionSource = backInteractionSource,
+                            indication = ripple(bounded = true)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = primaryText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
 
-            // Right glass pill: Bookmark | Index | Settings (rounded 22dp icons with press scale)
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = backInteractionSource,
+                            indication = null,
+                            onClick = {
+                                FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                                onBack()
+                            }
+                        )
+                        .testTag("mushaf_back_button")
+                )
+            }
+
+            // Right stadium glass icon pill matching Dua Library header (fiveLightDockGlass)
             Row(
                 modifier = Modifier
-                    .height(48.dp)
+                    .height(46.dp)
                     .fiveLightDockGlass(
                         hazeState = hazeState,
                         shape = CircleShape,
@@ -369,15 +258,14 @@ internal fun MushafFloatingTopBar(
                 fun TopBarAction(
                     icon: androidx.compose.ui.graphics.vector.ImageVector,
                     contentDescription: String,
-                    tint: Color,
                     testTag: String,
                     onClick: () -> Unit
                 ) {
                     val interactionSource = remember { MutableInteractionSource() }
                     val pressed by interactionSource.collectIsPressedAsState()
                     val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.94f else 1f,
-                        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 550f),
+                        targetValue = if (pressed) 0.96f else 1f,
+                        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 120, easing = FastOutSlowInEasing),
                         label = "topbar_scale_$testTag"
                     )
                     Box(
@@ -402,30 +290,27 @@ internal fun MushafFloatingTopBar(
                         Icon(
                             imageVector = icon,
                             contentDescription = contentDescription,
-                            tint = tint,
+                            tint = primaryText,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
                 TopBarAction(
-                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = if (isBookmarked) "Open bookmarks" else "Bookmarks",
-                    tint = if (isBookmarked) (if (isDark) Color.White else accentTint) else primaryText,
+                    icon = Icons.Rounded.BookmarkBorder,
+                    contentDescription = "Bookmarks",
                     testTag = "mushaf_bookmark_button",
-                    onClick = onToggleBookmark
+                    onClick = onOpenBookmarks
                 )
                 TopBarAction(
                     icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                     contentDescription = "Index",
-                    tint = primaryText,
                     testTag = "mushaf_index_button",
                     onClick = onOpenIndex
                 )
                 TopBarAction(
                     icon = Icons.Rounded.Settings,
                     contentDescription = "Settings",
-                    tint = primaryText,
                     testTag = "mushaf_settings_button",
                     onClick = onOpenSettings
                 )
@@ -435,82 +320,8 @@ internal fun MushafFloatingTopBar(
 }
 
 /**
- * Floating glass return pill displayed only after a slider, index, or search jump.
- */
-@Composable
-internal fun MushafReturnPill(
-    previousPage: Int,
-    hazeState: HazeState,
-    isDark: Boolean,
-    onReturn: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val primaryText = Color.semanticPrimaryText
-    val accentTint = mushafAccentTint(isDark)
-    val view = LocalView.current
-    val haptic = LocalHapticFeedback.current
-    val vibrationEnabled = LocalVibrationEnabled.current
-    val isReducedMotion = rememberIsReducedMotion()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 550f),
-        label = "mushaf_return_scale"
-    )
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = modifier
-                .heightIn(min = 48.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .fiveLightDockGlass(
-                    hazeState = hazeState,
-                    shape = CircleShape,
-                    isDark = isDark
-                )
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = ripple(bounded = true),
-                    onClick = {
-                        FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
-                        onReturn()
-                    }
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("mushaf_return_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = null,
-                    tint = if (isDark) Color.White else accentTint,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = "Back to $previousPage",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    color = primaryText,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-/**
- * Glass popup shown directly above the bottom panel while dragging the page slider.
- * Exact text format: "Surah name  N/604"
+ * Floating dock-glass drag popup reusing [fiveLightDockGlass] shown directly above the bottom
+ * panel while touching/dragging the ruler. Two centred lines: surah name and "N/604".
  */
 @Composable
 internal fun MushafSliderDragPopup(
@@ -522,52 +333,68 @@ internal fun MushafSliderDragPopup(
     modifier: Modifier = Modifier
 ) {
     val primaryText = Color.semanticPrimaryText
-    val label = if (surahName.isNotBlank()) {
-        "$surahName  $previewPage/$totalPages"
-    } else {
-        "$previewPage/$totalPages"
-    }
+    val secondaryText = Color.semanticSecondaryText
+    val shape = RoundedCornerShape(18.dp)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
+        Column(
             modifier = modifier
-                .fiveLightPopupGlass(
+                .fiveLightDockGlass(
                     hazeState = hazeState,
-                    shape = CircleShape,
+                    shape = shape,
                     isDark = isDark
                 )
-                .padding(horizontal = 18.dp, vertical = 10.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
                 .testTag("mushaf_slider_popup"),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            if (surahName.isNotBlank()) {
+                Text(
+                    text = surahName,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = primaryText,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
-                text = label,
+                text = "$previewPage/$totalPages",
                 fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                color = primaryText,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                color = secondaryText,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false
             )
         }
     }
 }
 
 /**
- * Floating glass bottom panel containing the RTL tick-mark page slider (1 at right, 604 at left).
+ * Full-width bottom slider panel attached to the screen bottom (no side margins,
+ * top corners 24dp, bottom corners square), reusing the main dock's exact [LiquidGlassSurface].
+ * Forced to [LayoutDirection.Ltr] so positions stay physically left/right regardless of RTL page.
  */
 @Composable
 internal fun MushafFloatingBottomPanel(
     currentPage: Int,
     totalPages: Int,
-    surahName: String,
+    savedPage: Int?,
     isDragging: Boolean,
     previewPage: Int,
     hazeState: HazeState,
     isDark: Boolean,
+    onReturn: () -> Unit,
+    onOpenSearch: () -> Unit,
     onDragStart: (originPage: Int, initialTargetPage: Int) -> Unit,
     onDragPageChange: (targetPage: Int) -> Unit,
+    onDragRelease: () -> Unit,
     onDragEnd: (targetPage: Int) -> Unit,
     onDragCancel: () -> Unit,
     modifier: Modifier = Modifier
@@ -576,233 +403,470 @@ internal fun MushafFloatingBottomPanel(
     val secondaryText = Color.semanticSecondaryText
     val mutedText = Color.semanticMutedText
     val displayedPage = if (isDragging) previewPage else currentPage
-    val shape = RoundedCornerShape(26.dp)
+
+    val spotShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.45f)
+    } else {
+        AppBackground.copy(alpha = 0.22f)
+    }
+    val ambientShadowColor = if (isDark) {
+        Color.Black.copy(alpha = 0.20f)
+    } else {
+        AppBackground.copy(alpha = 0.09f)
+    }
+
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val vibrationEnabled = LocalVibrationEnabled.current
+    val isReducedMotion = rememberIsReducedMotion()
+    var returnIconFlipped by remember { mutableStateOf(false) }
+    val returnIconRotationY by animateFloatAsState(
+        targetValue = if (returnIconFlipped) 180f else 0f,
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "mushaf_return_icon_turn"
+    )
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val panelHeight = 16.dp + 20.dp + 36.dp + 48.dp + 8.dp + navBarBottom
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(
+        LiquidGlassSurface(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .fiveLightDockGlass(
-                    hazeState = hazeState,
-                    shape = shape,
-                    isDark = isDark
-                )
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-                .testTag("mushaf_bottom_panel")
+                .height(panelHeight)
+                .testTag("mushaf_bottom_panel"),
+            hazeState = hazeState,
+            backgroundColor = Color.semanticDockBackground,
+            borderColor = Color.semanticDockBorder,
+            cornerRadius = 24.dp,
+            bottomCornerRadius = 0.dp,
+            borderWidth = 1.5.dp,
+            elevation = 16.dp,
+            spotShadowColor = spotShadowColor,
+            ambientShadowColor = ambientShadowColor,
+            isDark = isDark
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "$totalPages",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 11.sp,
-                    color = mutedText,
-                    maxLines = 1
-                )
-
-                Text(
-                    text = if (surahName.isNotBlank()) "$surahName · $displayedPage" else "$displayedPage",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = if (isDragging) primaryText else secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
-
-                Text(
-                    text = "1",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 11.sp,
-                    color = mutedText,
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            MushafRtlTickSlider(
-                currentPage = displayedPage,
-                originPage = currentPage,
-                totalPages = totalPages,
-                isDragging = isDragging,
-                isDark = isDark,
-                onDragStart = onDragStart,
-                onDragPageChange = onDragPageChange,
-                onDragEnd = onDragEnd,
-                onDragCancel = onDragCancel,
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            )
+                    .fillMaxSize()
+                    .padding(top = 16.dp, bottom = 8.dp + navBarBottom)
+            ) {
+                // Row 1 (top padding 16dp): page number LEFT (20dp), Hizb area RIGHT (20dp).
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "$displayedPage",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = primaryText,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("mushaf_panel_page_number")
+                    )
+
+                    Text(
+                        text = "",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                        color = mutedText,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("mushaf_panel_hizb")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(36.dp))
+
+                // Row 2 (36dp below row 1, height 48dp):
+                // return button (centre 28dp from left), 16dp gap, ruler (handle at screen centre),
+                // 16dp gap, search button (centre 28dp from right).
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val returnInteraction = remember { MutableInteractionSource() }
+                    val hasSavedPage = savedPage != null
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = hasSavedPage,
+                                interactionSource = returnInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                                    returnIconFlipped = !returnIconFlipped
+                                    onReturn()
+                                }
+                            )
+                            .testTag("mushaf_return_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = if (savedPage != null) {
+                                    "Return to page $savedPage"
+                                } else {
+                                    "No saved page"
+                                },
+                                tint = if (hasSavedPage) primaryText else primaryText.copy(alpha = 0.40f),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationY = returnIconRotationY }
+                            )
+                            if (savedPage != null) {
+                                Text(
+                                    text = "$savedPage",
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    lineHeight = 10.sp,
+                                    color = secondaryText,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("mushaf_return_page_number")
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    MushafPageRuler(
+                        currentPage = currentPage,
+                        totalPages = totalPages,
+                        isDark = isDark,
+                        onDragStart = onDragStart,
+                        onDragPageChange = onDragPageChange,
+                        onDragRelease = onDragRelease,
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    val searchInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = searchInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = {
+                                    FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                                    onOpenSearch()
+                                }
+                            )
+                            .testTag("mushaf_panel_search_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search pages or surahs",
+                            tint = primaryText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * Custom RTL tick-mark scrubber for pages 1..604:
- * - Page 1 is at the RIGHT edge.
- * - Page 604 is at the LEFT edge.
- * - Dragging left advances pages; dragging right goes back.
- * - Light soft-tick haptics fire when crossing page boundaries during scrub.
+ * Centered-handle tick ruler for pages 1..604:
+ * - Handle ALWAYS fixed at the horizontal center (12.dp x 34.dp, rounded bottom, pointed top).
+ * - Only ticks move: one tick per page, 8.dp apart, 1.5.dp wide, ~18 visible on each side.
+ * - Left of handle = following pages (pageNum > p); right = previous pages (pageNum < p).
+ *   Page 1: ticks only on the left. Page 604: ticks only on the right.
+ * - Height/alpha fall smoothly from 24.dp/100% beside the handle to 6.dp/15% at the ends.
+ * - Drag RIGHT increases page 1:1 and fractionally with no jumping (synchronous float state).
+ * - Momentum continues in the drag direction only, then springs to the nearest tick.
+ * - Popup opens on touch down and fades out immediately on release; page changes only on release.
  */
 @Composable
-private fun MushafRtlTickSlider(
+private fun MushafPageRuler(
     currentPage: Int,
-    originPage: Int,
     totalPages: Int,
-    isDragging: Boolean,
     isDark: Boolean,
     onDragStart: (originPage: Int, initialTargetPage: Int) -> Unit,
     onDragPageChange: (targetPage: Int) -> Unit,
+    onDragRelease: () -> Unit,
     onDragEnd: (targetPage: Int) -> Unit,
     onDragCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accentColor = mushafAccentTint(isDark)
-    val inactiveTickColor = if (isDark) {
-        Color.White.copy(alpha = 0.24f)
-    } else {
-        Color.semanticBorder.copy(alpha = 0.95f)
-    }
-    val thumbColor = if (isDark) Color.White else accentColor
+    val safeTotal = totalPages.coerceAtLeast(2)
+    val density = LocalDensity.current
+    val tickSpacingPx = with(density) { 8.dp.toPx() }
+    val tickWidthPx = with(density) { 1.dp.toPx() }
+    val maxTickHeightPx = with(density) { 24.dp.toPx() }
+    val minTickHeightPx = with(density) { 6.dp.toPx() }
+    val handleWidthPx = with(density) { 12.dp.toPx() }
+    val handleHeightPx = with(density) { 36.dp.toPx() }
+    val handlePeakHeightPx = with(density) { 8.dp.toPx() }
+    val handleBottomRadiusPx = with(density) { 3.dp.toPx() }
+    val handleControlOffsetYPx = with(density) { 2.dp.toPx() }
+
+    val handleColor = if (isDark) Color.White else Color.semanticPrimaryText
+    val tickBaseColor = Color.semanticPrimaryText
+    val handlePath = remember { Path() }
+
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
+    val coroutineScope = rememberCoroutineScope()
 
-    val thumbScale by animateFloatAsState(
-        targetValue = if (isDragging) 1.24f else 1f,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-        label = "mushaf_thumb_scale"
-    )
+    // Synchronous fractional page value for zero-jitter 1:1 drag tracking.
+    var rulerPage by remember { mutableFloatStateOf(currentPage.coerceIn(1, safeTotal).toFloat()) }
+    var isInteracting by remember { mutableStateOf(false) }
+    var activeSettleJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(currentPage, isInteracting) {
+        if (!isInteracting && activeSettleJob?.isActive != true) {
+            val target = currentPage.coerceIn(1, safeTotal).toFloat()
+            if (abs(rulerPage - target) > 0.01f) {
+                rulerPage = target
+            }
+        }
+    }
 
     var lastTickTimeMs by remember { mutableLongStateOf(0L) }
     var lastHapticPage by remember { mutableIntStateOf(currentPage) }
-    val latestOriginPage by rememberUpdatedState(originPage)
+    val latestCurrentPage by rememberUpdatedState(currentPage)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragPageChange by rememberUpdatedState(onDragPageChange)
+    val latestOnDragRelease by rememberUpdatedState(onDragRelease)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+    val latestOnDragCancel by rememberUpdatedState(onDragCancel)
 
-    val safeTotal = totalPages.coerceAtLeast(2)
-    val fraction = ((currentPage - 1).toFloat() / (safeTotal - 1).toFloat()).coerceIn(0f, 1f)
-
-    fun mapXToPage(x: Float, widthPx: Float): Int {
-        if (widthPx <= 0f) return 1
-        // RTL: right edge = page 1 (progress 0f), left edge = page totalPages (progress 1f).
-        val progress = ((widthPx - x) / widthPx).coerceIn(0f, 1f)
-        return (1 + (progress * (safeTotal - 1)).roundToInt()).coerceIn(1, safeTotal)
+    fun maybeHapticForPage(page: Int) {
+        if (page != lastHapticPage) {
+            lastHapticPage = page
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastTickTimeMs >= 24L) {
+                FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
+                lastTickTimeMs = now
+            }
+        }
     }
 
-    Box(
-        modifier = modifier
-            .semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = currentPage.toFloat(),
-                    range = 1f..safeTotal.toFloat()
-                )
-                stateDescription = "Page $currentPage of $safeTotal"
-            }
-            .pointerInput(safeTotal, vibrationEnabled) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val widthPx = size.width.toFloat()
-                    val startOrigin = latestOriginPage
-                    var activePage = mapXToPage(down.position.x, widthPx)
-                    down.consume()
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .semantics {
+                    val intPage = rulerPage.roundToInt().coerceIn(1, safeTotal)
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = intPage.toFloat(),
+                        range = 1f..safeTotal.toFloat()
+                    )
+                    stateDescription = "Page $intPage of $safeTotal"
+                }
+                .pointerInput(safeTotal, tickSpacingPx, vibrationEnabled) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
 
-                    onDragStart(startOrigin, activePage)
-                    FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
-                    lastHapticPage = activePage
-                    lastTickTimeMs = android.os.SystemClock.elapsedRealtime()
+                        activeSettleJob?.cancel()
+                        activeSettleJob = null
+                        isInteracting = true
 
-                    var pointerId = down.id
-                    var releasedNormally = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) {
-                            releasedNormally = true
-                            change.consume()
-                            break
+                        val startOrigin = latestCurrentPage.coerceIn(1, safeTotal)
+                        var dragPage = rulerPage.coerceIn(1f, safeTotal.toFloat())
+                        val initialPreview = dragPage.roundToInt().coerceIn(1, safeTotal)
+                        var lastReportedPage = initialPreview
+                        lastHapticPage = initialPreview
+                        lastTickTimeMs = android.os.SystemClock.elapsedRealtime()
+
+                        latestOnDragStart(startOrigin, initialPreview)
+                        FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
+
+                        val velocityTracker = VelocityTracker()
+                        velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                        val pointerId = down.id
+                        var releasedNormally = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            if (!change.pressed) {
+                                releasedNormally = true
+                                change.consume()
+                                break
+                            }
+                            val dx = change.positionChange().x
+                            if (dx != 0f) {
+                                change.consume()
+                                // Physical LTR drag: dragging RIGHT (+dx) pulls following pages from left -> page increases 1:1.
+                                dragPage = (dragPage + dx / tickSpacingPx)
+                                    .coerceIn(1f, safeTotal.toFloat())
+                                rulerPage = dragPage
+                                val nextInt = dragPage.roundToInt().coerceIn(1, safeTotal)
+                                if (nextInt != lastReportedPage) {
+                                    lastReportedPage = nextInt
+                                    latestOnDragPageChange(nextInt)
+                                    maybeHapticForPage(nextInt)
+                                }
+                            }
                         }
-                        if (change.positionChange() != Offset.Zero) {
-                            val nextPage = mapXToPage(change.position.x, widthPx)
-                            change.consume()
-                            if (nextPage != activePage) {
-                                activePage = nextPage
-                                onDragPageChange(activePage)
-                                val now = android.os.SystemClock.elapsedRealtime()
-                                if (now - lastTickTimeMs >= 24L) {
-                                    FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
-                                    lastTickTimeMs = now
-                                    lastHapticPage = activePage
+
+                        if (releasedNormally) {
+                            // Dismiss popup immediately on release so it fades out within 150ms.
+                            latestOnDragRelease()
+
+                            // Positive velocityX (fling RIGHT) -> positive pages/sec (increases page in drag direction).
+                            val velocityX = velocityTracker.calculateVelocity().x
+                            val velocityPagesPerSec = (velocityX / tickSpacingPx).coerceIn(-65f, 65f)
+                            val settleAnim = Animatable(dragPage).apply {
+                                updateBounds(lowerBound = 1f, upperBound = safeTotal.toFloat())
+                            }
+                            activeSettleJob = coroutineScope.launch {
+                                try {
+                                    if (abs(velocityPagesPerSec) > 3f) {
+                                        val decaySpec = exponentialDecay<Float>(frictionMultiplier = 3.2f)
+                                        settleAnim.animateDecay(velocityPagesPerSec, decaySpec) {
+                                            rulerPage = value
+                                            val liveInt = value.roundToInt().coerceIn(1, safeTotal)
+                                            if (liveInt != lastReportedPage) {
+                                                lastReportedPage = liveInt
+                                                latestOnDragPageChange(liveInt)
+                                                maybeHapticForPage(liveInt)
+                                            }
+                                        }
+                                    }
+                                    val finalPage = settleAnim.value.roundToInt().coerceIn(1, safeTotal)
+                                    if (finalPage != lastReportedPage) {
+                                        lastReportedPage = finalPage
+                                        latestOnDragPageChange(finalPage)
+                                        maybeHapticForPage(finalPage)
+                                    }
+                                    settleAnim.animateTo(
+                                        targetValue = finalPage.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 540f)
+                                    ) {
+                                        rulerPage = value
+                                    }
+                                    rulerPage = finalPage.toFloat()
+                                    latestOnDragEnd(finalPage)
+                                } finally {
+                                    isInteracting = false
+                                    activeSettleJob = null
+                                }
+                            }
+                        } else {
+                            latestOnDragRelease()
+                            isInteracting = false
+                            latestOnDragCancel()
+                            val cancelAnim = Animatable(dragPage)
+                            coroutineScope.launch {
+                                cancelAnim.animateTo(
+                                    targetValue = startOrigin.toFloat(),
+                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f)
+                                ) {
+                                    rulerPage = value
                                 }
                             }
                         }
                     }
-
-                    if (releasedNormally) {
-                        onDragEnd(activePage)
-                    } else {
-                        onDragCancel()
-                    }
                 }
-            }
-            .testTag("mushaf_page_slider"),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
+                .testTag("mushaf_page_slider"),
+            contentAlignment = Alignment.Center
         ) {
-            val w = size.width
-            val h = size.height
-            val centerY = h / 2f
-            val tickCount = 76 // 77 evenly spaced vertical tick marks (0..76)
-            val edgePadding = 3.dp.toPx()
-            val usableW = (w - edgePadding * 2f).coerceAtLeast(1f)
-            val activeX = edgePadding + usableW * (1f - fraction)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@Canvas
 
-            val normalTickWidth = 1.15.dp.toPx()
-            val majorTickWidth = 1.7.dp.toPx()
-            val smallTickH = 8.dp.toPx()
-            val mediumTickH = 13.dp.toPx()
-            val majorTickH = 19.dp.toPx()
+                val centerY = h / 2f
+                val centerX = w / 2f
+                val p = rulerPage.coerceIn(1f, safeTotal.toFloat())
 
-            for (i in 0..tickCount) {
-                val t = i.toFloat() / tickCount.toFloat()
-                // Draw from left (604) to right (1); ticks at x >= activeX are visited (active).
-                val x = edgePadding + usableW * t
-                val isMajor = i == 0 || i == tickCount || i % 19 == 0
-                val isMedium = !isMajor && i % 4 == 0
-                val tickH = when {
-                    isMajor -> majorTickH
-                    isMedium -> mediumTickH
-                    else -> smallTickH
+                // About 18 ticks visible on each side of the fixed center handle.
+                val visibleHalfCount = 18f
+                val maxDist = minOf(visibleHalfCount, (w / 2f - tickWidthPx) / tickSpacingPx)
+                    .coerceAtLeast(1f)
+                val minPage = (p - maxDist - 1f).toInt().coerceAtLeast(1)
+                val maxPage = (p + maxDist + 1f).toInt().coerceAtMost(safeTotal)
+
+                for (pageNum in minPage..maxPage) {
+                    // Left of handle = following pages (pageNum > p -> tickX < centerX).
+                    // Right of handle = previous pages (pageNum < p -> tickX > centerX).
+                    val d = abs(pageNum - p)
+                    if (d > maxDist) continue
+                    val tickX = centerX + (p - pageNum) * tickSpacingPx
+                    val t = (d / maxDist).coerceIn(0f, 1f)
+                    val tickH = maxTickHeightPx + (minTickHeightPx - maxTickHeightPx) * t
+                    val tickAlpha = 1.0f + (0.15f - 1.0f) * t
+
+                    drawRoundRect(
+                        color = tickBaseColor.copy(alpha = tickAlpha),
+                        topLeft = Offset(tickX - tickWidthPx / 2f, centerY - tickH / 2f),
+                        size = Size(tickWidthPx, tickH),
+                        cornerRadius = CornerRadius(tickWidthPx / 2f, tickWidthPx / 2f)
+                    )
                 }
-                val tickW = if (isMajor) majorTickWidth else normalTickWidth
-                val isActive = x >= activeX - 0.5f
 
-                drawRoundRect(
-                    color = if (isActive) accentColor else inactiveTickColor,
-                    topLeft = Offset(x - tickW / 2f, centerY - tickH / 2f),
-                    size = Size(tickW, tickH),
-                    cornerRadius = CornerRadius(tickW / 2f, tickW / 2f)
+                // Handle ALWAYS fixed at centerX: 12.dp x 36.dp, flat bottom with 3.dp rounded corners,
+                // straight sides for 28.dp, top 8.dp curving smoothly to a soft point via two quadratics.
+                val hw = handleWidthPx / 2f
+                val topY = centerY - handleHeightPx / 2f
+                val bottomY = centerY + handleHeightPx / 2f
+                val shoulderY = topY + handlePeakHeightPx
+                val r = handleBottomRadiusPx
+
+                handlePath.reset()
+                handlePath.moveTo(centerX, topY)
+                handlePath.quadraticTo(centerX + hw, topY + handleControlOffsetYPx, centerX + hw, shoulderY)
+                handlePath.lineTo(centerX + hw, bottomY - r)
+                handlePath.arcTo(
+                    rect = Rect(
+                        left = centerX + hw - r * 2f,
+                        top = bottomY - r * 2f,
+                        right = centerX + hw,
+                        bottom = bottomY
+                    ),
+                    startAngleDegrees = 0f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                handlePath.lineTo(centerX - hw + r, bottomY)
+                handlePath.arcTo(
+                    rect = Rect(
+                        left = centerX - hw,
+                        top = bottomY - r * 2f,
+                        right = centerX - hw + r * 2f,
+                        bottom = bottomY
+                    ),
+                    startAngleDegrees = 90f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false
+                )
+                handlePath.lineTo(centerX - hw, shoulderY)
+                handlePath.quadraticTo(centerX - hw, topY + handleControlOffsetYPx, centerX, topY)
+                handlePath.close()
+
+                drawPath(
+                    path = handlePath,
+                    color = handleColor
                 )
             }
-
-            // Crisp scrubber indicator needle at active page position
-            val needleW = 3.4.dp.toPx() * (if (isDragging) 1.18f else 1f)
-            val needleH = (26.dp.toPx() * thumbScale).coerceAtMost(h)
-            drawRoundRect(
-                color = thumbColor,
-                topLeft = Offset(activeX - needleW / 2f, centerY - needleH / 2f),
-                size = Size(needleW, needleH),
-                cornerRadius = CornerRadius(needleW / 2f, needleW / 2f)
-            )
         }
     }
 }
@@ -821,11 +885,8 @@ internal fun MushafIndexSheet(
     bundle: MushafBundle,
     currentPage: Int,
     currentSurahNumber: Int?,
-    bookmarks: List<MushafBookmark>,
-    hazeState: HazeState,
     isDark: Boolean,
     onJumpToPage: (Int) -> Unit,
-    onRemoveBookmark: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val isReducedMotion = rememberIsReducedMotion()
@@ -1387,7 +1448,6 @@ internal fun MushafSettingsSheet(
     themeMode: AppearanceMode,
     scrollDirection: String,
     keepScreenOn: Boolean,
-    hazeState: HazeState,
     isDark: Boolean,
     onSelectThemeMode: (AppearanceMode) -> Unit,
     onSelectScrollDirection: (String) -> Unit,
@@ -1407,7 +1467,6 @@ internal fun MushafSettingsSheet(
 
     MushafDraggableBottomSheet(
         visible = visible,
-        hazeState = hazeState,
         isDark = isDark,
         onDismiss = onDismiss,
         testTag = "mushaf_settings_sheet"

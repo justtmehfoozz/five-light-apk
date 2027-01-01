@@ -51,7 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,11 +72,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.fiveLightPopupGlass
 import com.example.ui.theme.FiveLightHaptics
 import com.example.ui.theme.LocalVibrationEnabled
 import com.example.ui.theme.SpaceGrotesk
@@ -80,7 +86,7 @@ import com.example.ui.theme.semanticControl
 import com.example.ui.theme.semanticMutedText
 import com.example.ui.theme.semanticPrimaryText
 import com.example.ui.theme.semanticSecondaryText
-import dev.chrisbanes.haze.HazeState
+import com.example.ui.theme.semanticSurface
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -295,6 +301,8 @@ internal data class MushafSegmentOption(
 /**
  * Full-width segmented control with optional icons and a dark selected pill that glides smoothly
  * between options using a spring (instant when system animations are reduced/disabled).
+ * Uses a dual-layer clipped label overlay so every label stays 100% visible & high-contrast
+ * throughout the entire pill glide.
  */
 @Composable
 internal fun MushafGlidingSegmentedControl(
@@ -309,6 +317,7 @@ internal fun MushafGlidingSegmentedControl(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
+    val density = LocalDensity.current
 
     val containerBg = Color.semanticControl.copy(alpha = if (isDark) 0.72f else 0.90f)
     val pillBg = if (isDark) MushafAccentDark else Color(0xFF1D1B22)
@@ -336,7 +345,29 @@ internal fun MushafGlidingSegmentedControl(
     ) {
         val count = options.size.coerceAtLeast(1)
         val segmentWidth = maxWidth / count
+        val segmentWidthPx = with(density) { segmentWidth.toPx() }
         val pillOffset = (animatedIndex * segmentWidth.value).dp
+        val pillOffsetPx = animatedIndex * segmentWidthPx
+
+        val pillClipShape = remember(pillOffsetPx, segmentWidthPx) {
+            object : Shape {
+                override fun createOutline(
+                    size: Size,
+                    layoutDirection: LayoutDirection,
+                    density: Density
+                ): Outline {
+                    val left = pillOffsetPx.coerceIn(0f, size.width)
+                    val right = (pillOffsetPx + segmentWidthPx).coerceIn(0f, size.width)
+                    val r = size.height / 2f
+                    return Outline.Rounded(
+                        RoundRect(
+                            rect = Rect(left, 0f, right, size.height),
+                            cornerRadius = CornerRadius(r, r)
+                        )
+                    )
+                }
+            }
+        }
 
         // Gliding dark pill
         Box(
@@ -355,29 +386,62 @@ internal fun MushafGlidingSegmentedControl(
                 )
         )
 
+        // Base inactive labels (always rendered beneath the white clipped layer)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { index, opt ->
-                val isSelected = index == safeIndex
-                val contentColor = if (isSelected) activeContentColor else inactiveContentColor
-                val interactionSource = remember { MutableInteractionSource() }
-                val pressed by interactionSource.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.94f else 1f,
-                    animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 550f),
-                    label = "mushaf_seg_press_$index"
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MushafSegmentLabelContent(
+                        option = opt,
+                        isBold = index == safeIndex,
+                        color = inactiveContentColor
+                    )
+                }
+            }
+        }
 
+        // Crisp white labels clipped strictly to the gliding pill's live bounds
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(pillClipShape),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEachIndexed { index, opt ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MushafSegmentLabelContent(
+                        option = opt,
+                        isBold = index == safeIndex,
+                        color = activeContentColor
+                    )
+                }
+            }
+        }
+
+        // Transparent interactive hit layer (>= 48dp touch targets with ripple)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEachIndexed { index, _ ->
+                val isSelected = index == safeIndex
+                val interactionSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = interactionSource,
@@ -393,40 +457,47 @@ internal fun MushafGlidingSegmentedControl(
                             role = Role.Tab
                             this.selected = isSelected
                         }
-                        .testTag("${testTagPrefix}_$index"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        if (opt.icon != null) {
-                            Icon(
-                                imageVector = opt.icon,
-                                contentDescription = null,
-                                tint = contentColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Text(
-                            text = opt.label,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                        .testTag("${testTagPrefix}_$index")
+                )
             }
         }
     }
 }
 
+@Composable
+private fun MushafSegmentLabelContent(
+    option: MushafSegmentOption,
+    isBold: Boolean,
+    color: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        if (option.icon != null) {
+            Icon(
+                imageVector = option.icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            text = option.label,
+            fontFamily = SpaceGrotesk,
+            fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 14.sp,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /**
- * Shared Mushaf bottom sheet container:
+ * Shared Mushaf bottom sheet container (NO blur):
  * - Fading background dim
+ * - Fully opaque solid surface throughout open/close (no fadeIn/fadeOut on sheet body)
  * - Spring entrance (dampingRatio = 0.85), instant when animations are off
  * - 28dp top corners + drag handle
  * - Swipe down anywhere on the handle/header to close
@@ -434,7 +505,6 @@ internal fun MushafGlidingSegmentedControl(
 @Composable
 internal fun MushafDraggableBottomSheet(
     visible: Boolean,
-    hazeState: HazeState,
     isDark: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -469,6 +539,9 @@ internal fun MushafDraggableBottomSheet(
         dragOffsetPx = next
     }
 
+    val solidSheetBg = if (isDark) Color(0xFF17161C) else Color(0xFFFFFFFF)
+    val sheetBorderColor = Color.semanticBorder.copy(alpha = if (isDark) 0.55f else 0.70f)
+
     Box(modifier = modifier.fillMaxSize()) {
         // Background dim fades cleanly
         AnimatedVisibility(
@@ -488,22 +561,22 @@ internal fun MushafDraggableBottomSheet(
             )
         }
 
-        // Spring-in bottom sheet with 28dp top corners and swipe-down-to-close
+        // Solid opaque spring-in bottom sheet with 28dp top corners and swipe-down-to-close
         AnimatedVisibility(
             visible = visible,
             enter = if (isReducedMotion) {
-                fadeIn(snap())
+                slideInVertically(snap()) { 0 }
             } else {
                 slideInVertically(
                     animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
-                ) { it } + fadeIn(tween(180))
+                ) { it }
             },
             exit = if (isReducedMotion) {
-                fadeOut(snap())
+                slideOutVertically(snap()) { it }
             } else {
                 slideOutVertically(
                     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
-                ) { it } + fadeOut(tween(160))
+                ) { it }
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -515,11 +588,15 @@ internal fun MushafDraggableBottomSheet(
                     modifier = sheetModifier
                         .fillMaxWidth()
                         .offset { IntOffset(0, animatedDragOffset.roundToInt()) }
-                        .fiveLightPopupGlass(
-                            hazeState = hazeState,
+                        .shadow(
+                            elevation = 16.dp,
                             shape = sheetShape,
-                            isDark = isDark
+                            spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.20f),
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.10f)
                         )
+                        .clip(sheetShape)
+                        .background(solidSheetBg)
+                        .border(width = 0.75.dp, color = sheetBorderColor, shape = sheetShape)
                         .navigationBarsPadding()
                         .draggable(
                             orientation = Orientation.Vertical,

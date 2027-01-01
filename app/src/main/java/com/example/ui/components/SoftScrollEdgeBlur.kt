@@ -29,17 +29,19 @@ fun BottomScrollEdgeProgressiveBlur(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .progressiveEdge(
-                atTop = false,
-                heightPx = {
-                    if (enabled) {
-                        (regionHeight + SoftScrollEdgeBlurDefaults.HeightBoost).toPx()
-                    } else {
-                        0f
-                    }
-                },
-                radiusPx = { maxBlurRadius.toPx() },
-                backgroundColor = backgroundColor
+            .then(
+                if (enabled) {
+                    Modifier.progressiveEdge(
+                        atTop = false,
+                        heightPx = {
+                            (regionHeight + SoftScrollEdgeBlurDefaults.HeightBoost).toPx()
+                        },
+                        radiusPx = { maxBlurRadius.toPx() },
+                        backgroundColor = backgroundColor
+                    )
+                } else {
+                    Modifier
+                }
             )
             .testTag("bottom_scroll_edge_blur"),
         content = content

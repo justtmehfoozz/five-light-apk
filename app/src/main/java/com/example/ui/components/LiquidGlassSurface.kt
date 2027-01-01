@@ -75,6 +75,7 @@ fun LiquidGlassSurface(
     backgroundColor: Color,
     borderColor: Color,
     cornerRadius: Dp,
+    bottomCornerRadius: Dp = cornerRadius,
     borderWidth: Dp = 1.5.dp,
     elevation: Dp = 16.dp,
     spotShadowColor: Color = Color.Black.copy(alpha = 0.25f),
@@ -84,7 +85,12 @@ fun LiquidGlassSurface(
     isDark: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(
+        topStart = cornerRadius,
+        topEnd = cornerRadius,
+        bottomStart = bottomCornerRadius,
+        bottomEnd = bottomCornerRadius
+    )
 
     // Dynamic morph-aware refraction boost
     val targetRefractionBoost = if (isMorphing) 1.0f else 0.0f
@@ -116,7 +122,8 @@ fun LiquidGlassSurface(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val radiusPx = cornerRadius.toPx().coerceAtMost(h / 2f).coerceAtMost(w / 2f)
+                val topRadiusPx = cornerRadius.toPx().coerceAtMost(h / 2f).coerceAtMost(w / 2f)
+                val bottomRadiusPx = bottomCornerRadius.toPx().coerceAtMost(h / 2f).coerceAtMost(w / 2f)
 
                 val refractionStrength = 0.14f + (refractionAnim * 0.18f)
                 val specularStrength = if (isDark) {
@@ -132,7 +139,10 @@ fun LiquidGlassSurface(
                             top = 0f,
                             right = w,
                             bottom = h,
-                            cornerRadius = CornerRadius(radiusPx, radiusPx)
+                            topLeftCornerRadius = CornerRadius(topRadiusPx, topRadiusPx),
+                            topRightCornerRadius = CornerRadius(topRadiusPx, topRadiusPx),
+                            bottomRightCornerRadius = CornerRadius(bottomRadiusPx, bottomRadiusPx),
+                            bottomLeftCornerRadius = CornerRadius(bottomRadiusPx, bottomRadiusPx)
                         )
                     )
                 }
@@ -165,6 +175,8 @@ fun LiquidGlassSurface(
                         Color.White.copy(alpha = specularStrength * 0.85f)
                     }
 
+                    val specularTopR = (topRadiusPx - 1f).coerceAtLeast(0f)
+                    val specularBottomR = (bottomRadiusPx - 1f).coerceAtLeast(0f)
                     val specularStroke = Path().apply {
                         addRoundRect(
                             RoundRect(
@@ -172,7 +184,10 @@ fun LiquidGlassSurface(
                                 top = 1f,
                                 right = w - 1f,
                                 bottom = h - 1f,
-                                cornerRadius = CornerRadius((radiusPx - 1f).coerceAtLeast(0f), (radiusPx - 1f).coerceAtLeast(0f))
+                                topLeftCornerRadius = CornerRadius(specularTopR, specularTopR),
+                                topRightCornerRadius = CornerRadius(specularTopR, specularTopR),
+                                bottomRightCornerRadius = CornerRadius(specularBottomR, specularBottomR),
+                                bottomLeftCornerRadius = CornerRadius(specularBottomR, specularBottomR)
                             )
                         )
                     }

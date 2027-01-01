@@ -548,10 +548,11 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     // Smooth progressive backdrop blur starting at the dock's vertical centreline and
                     // deepening toward the bottom screen edge. Drawn behind the dock so LiquidGlassSurface
                     // stays completely crisp in the foreground.
+                    val isMushafReaderActive = pagerState.currentPage == 4 && exploreSubRoute == "mushaf"
                     BottomScrollEdgeProgressiveBlur(
                         regionHeight = dockCenterToBottomDp,
                         backgroundColor = MaterialTheme.colorScheme.background,
-                        enabled = !showSearchOverlay && !isAdhkarReaderActive,
+                        enabled = !showSearchOverlay && !isAdhkarReaderActive && !isMushafReaderActive,
                         modifier = Modifier.fillMaxSize()
                     ) {
                     HorizontalPager(
@@ -971,7 +972,8 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         label = "maghrib_ambient_alpha"
                     )
 
-                    if (animatedMaghribAlpha > 0.0005f) {
+                    val isMushafActiveForGlow = pagerState.currentPage == 4 && exploreSubRoute == "mushaf"
+                    if (animatedMaghribAlpha > 0.0005f && !isMushafActiveForGlow) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
