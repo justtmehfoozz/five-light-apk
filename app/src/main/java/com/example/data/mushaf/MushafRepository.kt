@@ -3,20 +3,23 @@ package com.example.data.mushaf
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.text.TextPaint
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.font.FontFamily
+import com.example.data.model.AppearanceMode
 import com.example.data.model.Surah
 import com.example.data.util.QuranData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.BufferedInputStream
+import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.ZipInputStream
+import java.util.Locale
 
 enum class MushafLineType {
     AYAH,
@@ -25,11 +28,21 @@ enum class MushafLineType {
 }
 
 @Immutable
+data class MushafWordItem(
+    val id: Int,
+    val text: String,
+    val isAyahEnd: Boolean,
+    val surah: Int = 0,
+    val ayah: Int = 0
+)
+
+@Immutable
 data class MushafLine(
     val lineNumber: Int,
     val type: MushafLineType,
     val isCentered: Boolean,
-    val words: List<String>,
+    val words: List<MushafWordItem>,
+    val surahNumber: Int?,
     val surah: Surah?
 )
 
@@ -40,46 +53,155 @@ data class MushafPageData(
     val headerSurah: Surah?
 )
 
+@Immutable
+data class SurahFrameAsset(
+    val bitmap: Bitmap,
+    val isCenterTransparent: Boolean
+)
+
+@Immutable
+data class MushafSurahIndexItem(
+    val surah: Surah,
+    val startPage: Int
+)
+
+@Immutable
+data class MushafBookmark(
+    val pageNumber: Int,
+    val savedAtMillis: Long
+)
+
 class MushafBundle(
     val totalPages: Int,
-    val fontFamily: FontFamily,
+    val mushafDir: File,
+    val surahTypeface: Typeface,
+    val surahFontFamily: FontFamily,
+    val surahLigatures: Map<Int, String>,
+    val surahIconLigature: String,
     val creditsText: String,
-    val maxNormalizedLineWidth: Float,
+    val surahFrame: SurahFrameAsset?,
+    val surahIndex: List<MushafSurahIndexItem>,
+    private val surahStartPages: Map<Int, Int>,
+    private val ayahStartPages: Map<Int, Int>,
     private val pages: Array<MushafPageData?>
 ) {
+    private val typefaceCacheLock = Any()
+    private val typefaceCache = object : LinkedHashMap<Int, Typeface>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Typeface>?): Boolean {
+            return size > 18
+        }
+    }
+    private val fontFamilyCache = HashMap<Int, FontFamily>(18)
+    private val pageMaxLineWidthRatioCache = HashMap<Int, Float>(32)
+
     fun getPage(pageNumber: Int): MushafPageData? {
         if (pageNumber !in 1..totalPages) return null
         return pages[pageNumber]
     }
+
+    fun getSurahStartPage(surahNumber: Int): Int? = surahStartPages[surahNumber]
+
+    fun getAyahStartPage(surahNumber: Int, ayahNumber: Int): Int? {
+        val key = (surahNumber shl 16) or ayahNumber
+        return ayahStartPages[key]
+    }
+
+    fun getSurahLigature(surahNumber: Int): String {
+        return surahLigatures[surahNumber]
+            ?: String.format(Locale.US, "surah%03d", surahNumber)
+    }
+
+    fun getPageTypeface(pageNumber: Int): Typeface {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        synchronized(typefaceCacheLock) {
+            typefaceCache[safePage]?.let { return it }
+            val loaded = Typeface.createFromFile(File(mushafDir, "fonts/p$safePage.ttf"))
+            typefaceCache[safePage] = loaded
+            fontFamilyCache[safePage] = FontFamily(loaded)
+            return loaded
+        }
+    }
+
+    fun getPageFontFamily(pageNumber: Int): FontFamily {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        synchronized(typefaceCacheLock) {
+            fontFamilyCache[safePage]?.let { return it }
+            val tf = getPageTypeface(safePage)
+            return fontFamilyCache.getOrPut(safePage) { FontFamily(tf) }
+        }
+    }
+
+    /**
+     * Calculates the widest line of THIS specific page using its exact page font (pN.ttf,
+     * and p1.ttf for any basmallah line), expressed as a multiple of font size (1f).
+     */
+    fun getPageMaxLineWidthRatio(pageNumber: Int): Float {
+        synchronized(typefaceCacheLock) {
+            pageMaxLineWidthRatioCache[pageNumber]?.let { return it }
+        }
+        val pageData = getPage(pageNumber) ?: return 1f
+        val referencePx = 100f
+        val pagePaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+            typeface = getPageTypeface(pageNumber)
+            textSize = referencePx
+        }
+        val basmallahPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+            typeface = getPageTypeface(1)
+            textSize = referencePx
+        }
+
+        val isOpeningPage = pageNumber == 1 || pageNumber == 2
+        var maxRatio = 1f
+        for (line in pageData.lines) {
+            when (line.type) {
+                MushafLineType.SURAH_NAME -> continue
+                MushafLineType.BASMALLAH -> {
+                    var sum = 0f
+                    for (word in line.words) {
+                        sum += basmallahPaint.measureText(word.text) / referencePx
+                    }
+                    if (line.words.size > 1) {
+                        sum += MushafRepository.CENTERED_WORD_GAP_RATIO * (line.words.size - 1)
+                    }
+                    if (sum > maxRatio) maxRatio = sum
+                }
+
+                MushafLineType.AYAH -> {
+                    var sum = 0f
+                    for (word in line.words) {
+                        sum += pagePaint.measureText(word.text) / referencePx
+                    }
+                    if (line.words.size > 1) {
+                        val gap = if (line.isCentered || isOpeningPage) {
+                            MushafRepository.CENTERED_WORD_GAP_RATIO
+                        } else {
+                            MushafRepository.MIN_SPACE_BETWEEN_GAP_RATIO
+                        }
+                        sum += gap * (line.words.size - 1)
+                    }
+                    if (sum > maxRatio) maxRatio = sum
+                }
+            }
+        }
+
+        synchronized(typefaceCacheLock) {
+            pageMaxLineWidthRatioCache[pageNumber] = maxRatio
+        }
+        return maxRatio
+    }
 }
 
 object MushafRepository {
-    private const val ASSET_DIR = "mushaf"
-    private const val ASSET_ZIP = "mushaf/indopak15-v1.zip"
-    private const val TARGET_DIR_NAME = "mushaf"
-
-    private const val FILE_WORDS_DB = "indopak-nastaleeq.db"
-    private const val FILE_LAYOUT_DB = "qudratullah-indopak-15-lines.db"
-    private const val FILE_FONT = "font.ttf"
-    private const val FILE_CREDITS = "CREDITS.txt"
-    private const val MARKER_FILE = ".ready_v1"
-
-    private const val PREFS_NAME = "fivelight_mushaf_prefs"
+    private const val PREFS_NAME = "fivelight_mushaf_qpc_v2_prefs"
     private const val KEY_LAST_PAGE = "last_mushaf_page"
-    private const val KEY_CACHED_MAX_LINE_WIDTH = "max_normalized_line_width"
-    private const val KEY_CACHED_WIDTH_SIGNATURE = "max_normalized_line_width_sig"
+    private const val KEY_BOOKMARKS = "mushaf_bookmarks_v1"
+    private const val KEY_THEME_MODE = "mushaf_theme_mode"
+    private const val KEY_KEEP_SCREEN_ON = "mushaf_keep_screen_on"
+    private const val SURAH_FRAME_ASSET = "mushaf/surah_frame.png"
 
-    // Width estimation constants expressed as ratios of font size (1f).
-    // Chosen conservatively so every SpaceBetween and centered line fits without wrapping.
-    const val MIN_SPACE_BETWEEN_GAP_RATIO = 0.14f
-    const val CENTERED_WORD_GAP_RATIO = 0.18f
-
-    private val ALLOWED_FILES = setOf(
-        FILE_WORDS_DB,
-        FILE_LAYOUT_DB,
-        FILE_FONT,
-        FILE_CREDITS
-    )
+    // Conservative inter-word spacing ratios expressed as multiples of font size.
+    const val MIN_SPACE_BETWEEN_GAP_RATIO = 0.08f
+    const val CENTERED_WORD_GAP_RATIO = 0.14f
 
     private val loadMutex = Mutex()
 
@@ -91,52 +213,94 @@ object MushafRepository {
         loadMutex.withLock {
             cachedBundle?.let { return@withLock it }
             val appContext = context.applicationContext
-            val mushafDir = ensureFilesExtracted(appContext)
-            val wordsDbFile = File(mushafDir, FILE_WORDS_DB)
-            val layoutDbFile = File(mushafDir, FILE_LAYOUT_DB)
-            val fontFile = File(mushafDir, FILE_FONT)
-            val creditsFile = File(mushafDir, FILE_CREDITS)
+            if (!MushafDownloader.isComplete(appContext)) {
+                throw IllegalStateException("Mushaf files are incomplete.")
+            }
 
-            val creditsText = creditsFile.readText(Charsets.UTF_8).trimEnd()
-            val typeface = Typeface.createFromFile(fontFile)
-            val fontFamily = FontFamily(typeface)
+            val mushafDir = MushafDownloader.getMushafDir(appContext)
+            val wordsDbFile = File(mushafDir, "db/qpc-v2.db")
+            val layoutDbFile = File(mushafDir, "db/qpc-v2-15-lines.db")
+            val surahFontFile = File(mushafDir, "surah/surah-name-v4.ttf")
+            val ligaturesFile = File(mushafDir, "surah/ligatures.json")
+            val creditsFile = File(mushafDir, "CREDITS.txt")
 
-            val (wordTexts, wordSurahs) = readAllWords(wordsDbFile)
+            val surahTypeface = Typeface.createFromFile(surahFontFile)
+            val surahFontFamily = FontFamily(surahTypeface)
+            val creditsText = if (creditsFile.exists()) {
+                creditsFile.readText(Charsets.UTF_8).trimEnd()
+            } else {
+                ""
+            }
+            val surahLigatures = readLigatures(ligaturesFile)
+            val surahFrame = loadSurahFrame(appContext)
+
+            // Note: QUL surah/ligatures.json maps "surah_icon" -> "surah", whereas the actual
+            // OpenType GSUB ligature in surah-name-v4.ttf is "surah-icon" (glyph 24).
+            val surahIconLigature = "surah-icon"
+
+            val wordTable = readAllWords(wordsDbFile)
             val basmallahWords = buildList {
                 for (id in 1..4) {
-                    if (id < wordTexts.size && wordTexts[id].isNotEmpty()) {
-                        add(wordTexts[id])
+                    if (id in 1..wordTable.maxId && wordTable.texts[id].isNotEmpty()) {
+                        add(
+                            MushafWordItem(
+                                id = id,
+                                text = wordTable.texts[id],
+                                isAyahEnd = false
+                            )
+                        )
                     }
                 }
             }
 
             val surahMap = QuranData.SURAHS_DIRECTORY.associateBy { it.number }
             val rawPages = readAllPages(layoutDbFile)
-            val totalPages = rawPages.keys.maxOrNull() ?: 610
+            val totalPages = (rawPages.keys.maxOrNull() ?: MushafDownloader.TOTAL_FONTS)
+                .coerceAtMost(MushafDownloader.TOTAL_FONTS)
             val pageArray = arrayOfNulls<MushafPageData>(totalPages + 1)
+            val surahStartPages = HashMap<Int, Int>(114)
+            val ayahStartPages = HashMap<Int, Int>(6400)
 
             for (pageNum in 1..totalPages) {
                 val rawLines = rawPages[pageNum].orEmpty()
+                val isOpeningPage = pageNum == 1 || pageNum == 2
                 val resolvedLines = rawLines.map { row ->
                     when (row.lineType) {
                         MushafLineType.AYAH -> {
-                            val words = ArrayList<String>(
-                                ((row.lastWordId ?: 0) - (row.firstWordId ?: 0) + 1).coerceAtLeast(0)
-                            )
                             val firstId = row.firstWordId
                             val lastId = row.lastWordId
+                            val words = ArrayList<MushafWordItem>(
+                                ((lastId ?: 0) - (firstId ?: 0) + 1).coerceAtLeast(0)
+                            )
                             if (firstId != null && lastId != null && firstId <= lastId) {
                                 for (id in firstId..lastId) {
-                                    if (id in 1 until wordTexts.size) {
-                                        words.add(wordTexts[id])
+                                    if (id in 1..wordTable.maxId) {
+                                        val wSurah = wordTable.surahs[id].toInt() and 0xFF
+                                        val wAyah = wordTable.ayahs[id].toInt() and 0xFFFF
+                                        if (wSurah > 0 && wAyah > 0) {
+                                            val ayahKey = (wSurah shl 16) or wAyah
+                                            if (!ayahStartPages.containsKey(ayahKey)) {
+                                                ayahStartPages[ayahKey] = pageNum
+                                            }
+                                        }
+                                        words.add(
+                                            MushafWordItem(
+                                                id = id,
+                                                text = wordTable.texts[id],
+                                                isAyahEnd = wordTable.isAyahEnd[id],
+                                                surah = wSurah,
+                                                ayah = wAyah
+                                            )
+                                        )
                                     }
                                 }
                             }
                             MushafLine(
                                 lineNumber = row.lineNumber,
                                 type = MushafLineType.AYAH,
-                                isCentered = row.isCentered,
+                                isCentered = row.isCentered || isOpeningPage,
                                 words = words,
+                                surahNumber = null,
                                 surah = null
                             )
                         }
@@ -147,35 +311,39 @@ object MushafRepository {
                                 type = MushafLineType.BASMALLAH,
                                 isCentered = true,
                                 words = basmallahWords,
+                                surahNumber = null,
                                 surah = null
                             )
                         }
 
                         MushafLineType.SURAH_NAME -> {
+                            val sNum = row.surahNumber
+                            if (sNum != null && !surahStartPages.containsKey(sNum)) {
+                                surahStartPages[sNum] = pageNum
+                            }
                             MushafLine(
                                 lineNumber = row.lineNumber,
                                 type = MushafLineType.SURAH_NAME,
                                 isCentered = true,
                                 words = emptyList(),
-                                surah = row.surahNumber?.let { surahMap[it] }
+                                surahNumber = sNum,
+                                surah = sNum?.let { surahMap[it] }
                             )
                         }
                     }
                 }
 
-                // Header surah: use the surah_name line if present at the top, otherwise derive
-                // from the first word's surah column on that page.
                 val firstLine = rawLines.firstOrNull()
-                val headerSurahNumber = when {
+                val headerSurahNum = when {
                     firstLine?.lineType == MushafLineType.SURAH_NAME && firstLine.surahNumber != null ->
                         firstLine.surahNumber
                     else -> {
                         val firstAyah = rawLines.firstOrNull {
                             it.lineType == MushafLineType.AYAH && it.firstWordId != null
                         }
-                        val firstId = firstAyah?.firstWordId
-                        if (firstId != null && firstId in 1 until wordSurahs.size) {
-                            wordSurahs[firstId].toInt() and 0xFF
+                        val firstWordId = firstAyah?.firstWordId
+                        if (firstWordId != null && firstWordId in 1..wordTable.maxId) {
+                            wordTable.surahs[firstWordId].toInt() and 0xFF
                         } else {
                             rawLines.firstNotNullOfOrNull { it.surahNumber }
                         }
@@ -185,29 +353,34 @@ object MushafRepository {
                 pageArray[pageNum] = MushafPageData(
                     pageNumber = pageNum,
                     lines = resolvedLines,
-                    headerSurah = headerSurahNumber?.let { surahMap[it] }
+                    headerSurah = headerSurahNum?.let { surahMap[it] }
                 )
             }
 
-            val maxNormalizedLineWidth = resolveMaxNormalizedLineWidth(
-                context = appContext,
-                signature = "${fontFile.length()}_${wordsDbFile.length()}_${layoutDbFile.length()}_v1",
-                typeface = typeface,
-                wordTexts = wordTexts,
-                rawPages = rawPages
-            )
+            val surahIndex = (1..114).mapNotNull { num ->
+                val surah = surahMap[num] ?: return@mapNotNull null
+                val startPage = surahStartPages[num] ?: return@mapNotNull null
+                MushafSurahIndexItem(surah = surah, startPage = startPage)
+            }
 
             MushafBundle(
                 totalPages = totalPages,
-                fontFamily = fontFamily,
+                mushafDir = mushafDir,
+                surahTypeface = surahTypeface,
+                surahFontFamily = surahFontFamily,
+                surahLigatures = surahLigatures,
+                surahIconLigature = surahIconLigature,
                 creditsText = creditsText,
-                maxNormalizedLineWidth = maxNormalizedLineWidth,
+                surahFrame = surahFrame,
+                surahIndex = surahIndex,
+                surahStartPages = surahStartPages,
+                ayahStartPages = ayahStartPages,
                 pages = pageArray
             ).also { cachedBundle = it }
         }
     }
 
-    fun getLastPage(context: Context, totalPages: Int = 610): Int {
+    fun getLastPage(context: Context, totalPages: Int = MushafDownloader.TOTAL_FONTS): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getInt(KEY_LAST_PAGE, 1).coerceIn(1, totalPages.coerceAtLeast(1))
     }
@@ -217,74 +390,127 @@ object MushafRepository {
         prefs.edit().putInt(KEY_LAST_PAGE, pageNumber.coerceAtLeast(1)).apply()
     }
 
-    /**
-     * Ensures the 4 exact Mushaf files exist in internal storage without modifying anything
-     * inside app/src/main/assets/mushaf/. Prefers loose files if present, otherwise extracts
-     * them once from assets/mushaf/indopak15-v1.zip using a strict filename allowlist.
-     */
-    private fun ensureFilesExtracted(context: Context): File {
-        val dir = File(context.filesDir, TARGET_DIR_NAME)
-        val marker = File(dir, MARKER_FILE)
-        val allPresent = marker.exists() && ALLOWED_FILES.all { File(dir, it).let { f -> f.exists() && f.length() > 0L } }
-        if (allPresent) return dir
-
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw IllegalStateException("Could not create Mushaf storage directory.")
-        }
-
-        val assetManager = context.assets
-        val rootEntries = assetManager.list(ASSET_DIR).orEmpty().toSet()
-        val hasLooseAssets = ALLOWED_FILES.all { it in rootEntries }
-
-        if (hasLooseAssets) {
-            for (name in ALLOWED_FILES) {
-                val dest = File(dir, name)
-                val tmp = File(dir, "$name.tmp")
-                assetManager.open("$ASSET_DIR/$name").use { input ->
-                    FileOutputStream(tmp).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                if (dest.exists()) dest.delete()
-                if (!tmp.renameTo(dest)) {
-                    throw IllegalStateException("Failed to finalize Mushaf file: $name")
-                }
+    fun getBookmarks(context: Context, totalPages: Int = MushafDownloader.TOTAL_FONTS): List<MushafBookmark> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_BOOKMARKS, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(',')
+            .mapNotNull { entry ->
+                val parts = entry.split(':')
+                val page = parts.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                if (page !in 1..totalPages) return@mapNotNull null
+                val ts = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+                MushafBookmark(pageNumber = page, savedAtMillis = ts)
             }
-        } else {
-            val extracted = mutableSetOf<String>()
-            assetManager.open(ASSET_ZIP).use { raw ->
-                ZipInputStream(BufferedInputStream(raw)).use { zis ->
-                    var entry = zis.nextEntry
-                    while (entry != null) {
-                        val safeName = entry.name.substringAfterLast('/')
-                        if (!entry.isDirectory && safeName in ALLOWED_FILES) {
-                            val dest = File(dir, safeName)
-                            val tmp = File(dir, "$safeName.tmp")
-                            FileOutputStream(tmp).use { output ->
-                                zis.copyTo(output)
-                            }
-                            if (dest.exists()) dest.delete()
-                            if (!tmp.renameTo(dest)) {
-                                throw IllegalStateException("Failed to extract Mushaf file: $safeName")
-                            }
-                            extracted.add(safeName)
-                        }
-                        zis.closeEntry()
-                        entry = zis.nextEntry
-                    }
-                }
-            }
-            val missing = ALLOWED_FILES - extracted
-            if (missing.isNotEmpty()) {
-                throw IllegalStateException("Missing Mushaf files in $ASSET_ZIP: ${missing.joinToString()}")
-            }
-        }
-
-        marker.writeText("ok", Charsets.UTF_8)
-        return dir
+            .distinctBy { it.pageNumber }
+            .sortedByDescending { it.savedAtMillis }
     }
 
-    private fun readAllWords(dbFile: File): Pair<Array<String>, ByteArray> {
+    fun saveBookmarks(context: Context, bookmarks: List<MushafBookmark>) {
+        val serialized = bookmarks.joinToString(",") { "${it.pageNumber}:${it.savedAtMillis}" }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_BOOKMARKS, serialized).apply()
+    }
+
+    fun toggleBookmark(
+        context: Context,
+        pageNumber: Int,
+        totalPages: Int = MushafDownloader.TOTAL_FONTS
+    ): List<MushafBookmark> {
+        val current = getBookmarks(context, totalPages)
+        val exists = current.any { it.pageNumber == pageNumber }
+        val updated = if (exists) {
+            current.filterNot { it.pageNumber == pageNumber }
+        } else {
+            (listOf(MushafBookmark(pageNumber = pageNumber, savedAtMillis = System.currentTimeMillis())) + current)
+                .distinctBy { it.pageNumber }
+        }
+        saveBookmarks(context, updated)
+        return updated
+    }
+
+    fun removeBookmark(
+        context: Context,
+        pageNumber: Int,
+        totalPages: Int = MushafDownloader.TOTAL_FONTS
+    ): List<MushafBookmark> {
+        val updated = getBookmarks(context, totalPages).filterNot { it.pageNumber == pageNumber }
+        saveBookmarks(context, updated)
+        return updated
+    }
+
+    fun getThemeMode(context: Context): AppearanceMode {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return when (prefs.getString(KEY_THEME_MODE, "system")?.lowercase(Locale.US)) {
+            "light" -> AppearanceMode.LIGHT
+            "dark" -> AppearanceMode.DARK
+            else -> AppearanceMode.SYSTEM
+        }
+    }
+
+    fun saveThemeMode(context: Context, mode: AppearanceMode) {
+        val value = when (mode) {
+            AppearanceMode.LIGHT -> "light"
+            AppearanceMode.DARK -> "dark"
+            AppearanceMode.SYSTEM -> "system"
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_THEME_MODE, value).apply()
+    }
+
+    fun getKeepScreenOn(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
+    }
+
+    fun saveKeepScreenOn(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    private fun readLigatures(ligaturesFile: File): Map<Int, String> {
+        if (!ligaturesFile.exists()) return emptyMap()
+        return runCatching {
+            val json = JSONObject(ligaturesFile.readText(Charsets.UTF_8))
+            val result = HashMap<Int, String>(114)
+            for (s in 1..114) {
+                val key = "surah-$s"
+                if (json.has(key)) {
+                    result[s] = json.getString(key)
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun loadSurahFrame(context: Context): SurahFrameAsset? {
+        return runCatching {
+            val opts = BitmapFactory.Options().apply {
+                // Downsample 6400x800 PNG to 1600x200 (~1.2 MB instead of ~20.5 MB) while staying crisp.
+                inSampleSize = 4
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val bitmap = context.assets.open(SURAH_FRAME_ASSET).use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            } ?: return@runCatching null
+
+            val centerAlpha = AndroidColor.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+            SurahFrameAsset(
+                bitmap = bitmap,
+                isCenterTransparent = centerAlpha < 40
+            )
+        }.getOrNull()
+    }
+
+    private class WordTable(
+        val maxId: Int,
+        val texts: Array<String>,
+        val surahs: ByteArray,
+        val ayahs: ShortArray,
+        val isAyahEnd: BooleanArray
+    )
+
+    private fun readAllWords(dbFile: File): WordTable {
         val db = SQLiteDatabase.openDatabase(
             dbFile.absolutePath,
             null,
@@ -296,21 +522,50 @@ object MushafRepository {
             }
             val texts = Array(maxId + 1) { "" }
             val surahs = ByteArray(maxId + 1)
-            it.rawQuery("SELECT id, surah, text FROM words ORDER BY id ASC", null).use { c ->
+            val ayahs = ShortArray(maxId + 1)
+            val maxWordIdByAyah = HashMap<Int, Int>(6400)
+
+            it.rawQuery("SELECT id, surah, ayah, text FROM words ORDER BY id ASC", null).use { c ->
                 val idIdx = c.getColumnIndexOrThrow("id")
                 val surahIdx = c.getColumnIndexOrThrow("surah")
+                val ayahIdx = c.getColumnIndexOrThrow("ayah")
                 val textIdx = c.getColumnIndexOrThrow("text")
+
                 while (c.moveToNext()) {
                     val id = c.getIntOrNull(idIdx) ?: continue
                     if (id !in 1..maxId) continue
                     val surah = c.getIntOrNull(surahIdx) ?: 0
+                    val ayah = c.getIntOrNull(ayahIdx) ?: 0
                     val rawText = if (c.isNull(textIdx)) "" else c.getString(textIdx)
-                    // Store word text verbatim: never trim, normalize, or alter Arabic characters.
+                    // Store glyph text verbatim without altering or normalizing.
                     texts[id] = rawText
                     surahs[id] = surah.toByte()
+                    ayahs[id] = ayah.toShort()
+
+                    if (surah > 0 && ayah > 0) {
+                        val key = (surah shl 16) or ayah
+                        val prev = maxWordIdByAyah[key]
+                        if (prev == null || id > prev) {
+                            maxWordIdByAyah[key] = id
+                        }
+                    }
                 }
             }
-            texts to surahs
+
+            val isAyahEnd = BooleanArray(maxId + 1)
+            for (endId in maxWordIdByAyah.values) {
+                if (endId in 1..maxId) {
+                    isAyahEnd[endId] = true
+                }
+            }
+
+            WordTable(
+                maxId = maxId,
+                texts = texts,
+                surahs = surahs,
+                ayahs = ayahs,
+                isAyahEnd = isAyahEnd
+            )
         }
     }
 
@@ -351,7 +606,7 @@ object MushafRepository {
                 while (c.moveToNext()) {
                     val pageNumber = c.getIntOrNull(pageIdx) ?: continue
                     val lineNumber = c.getIntOrNull(lineIdx) ?: continue
-                    val lineType = when (c.getString(typeIdx)?.trim()?.lowercase()) {
+                    val lineType = when (c.getString(typeIdx)?.trim()?.lowercase(Locale.US)) {
                         "surah_name" -> MushafLineType.SURAH_NAME
                         "basmallah" -> MushafLineType.BASMALLAH
                         else -> MushafLineType.AYAH
@@ -376,86 +631,10 @@ object MushafRepository {
             grouped
         }
     }
-
-    /**
-     * Measures every word once at a reference size of 100px, then scans all lines across all
-     * 610 pages to find the widest line expressed as a multiple of font size. Cached in prefs.
-     */
-    private fun resolveMaxNormalizedLineWidth(
-        context: Context,
-        signature: String,
-        typeface: Typeface,
-        wordTexts: Array<String>,
-        rawPages: Map<Int, List<RawPageLine>>
-    ): Float {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getString(KEY_CACHED_WIDTH_SIGNATURE, null) == signature) {
-            val cached = prefs.getFloat(KEY_CACHED_MAX_LINE_WIDTH, -1f)
-            if (cached > 1f) return cached
-        }
-
-        val referencePx = 100f
-        val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = referencePx
-        }
-        val normalizedWordWidths = FloatArray(wordTexts.size)
-        for (id in 1 until wordTexts.size) {
-            val text = wordTexts[id]
-            if (text.isNotEmpty()) {
-                normalizedWordWidths[id] = paint.measureText(text) / referencePx
-            }
-        }
-
-        var maxLineRatio = 1f
-        // Include basmallah (word IDs 1..4) in width check as well.
-        var basmallahSum = 0f
-        for (id in 1..4) {
-            if (id < normalizedWordWidths.size) basmallahSum += normalizedWordWidths[id]
-        }
-        basmallahSum += CENTERED_WORD_GAP_RATIO * 3f
-        if (basmallahSum > maxLineRatio) maxLineRatio = basmallahSum
-
-        for (lines in rawPages.values) {
-            for (line in lines) {
-                if (line.lineType != MushafLineType.AYAH) continue
-                val first = line.firstWordId ?: continue
-                val last = line.lastWordId ?: continue
-                if (first > last) continue
-
-                var sum = 0f
-                var count = 0
-                for (id in first..last) {
-                    if (id in 1 until normalizedWordWidths.size) {
-                        sum += normalizedWordWidths[id]
-                        count++
-                    }
-                }
-                if (count > 1) {
-                    val gapRatio = if (line.isCentered) {
-                        CENTERED_WORD_GAP_RATIO
-                    } else {
-                        MIN_SPACE_BETWEEN_GAP_RATIO
-                    }
-                    sum += gapRatio * (count - 1)
-                }
-                if (sum > maxLineRatio) {
-                    maxLineRatio = sum
-                }
-            }
-        }
-
-        prefs.edit()
-            .putString(KEY_CACHED_WIDTH_SIGNATURE, signature)
-            .putFloat(KEY_CACHED_MAX_LINE_WIDTH, maxLineRatio)
-            .apply()
-
-        return maxLineRatio
-    }
 }
 
 /**
- * Safe integer reader for SQLite columns where unused values are stored as empty string ('').
+ * Safe integer parser for SQLite columns where unused values are stored as empty string ('').
  */
 private fun Cursor.getIntOrNull(columnIndex: Int): Int? {
     if (columnIndex < 0 || isNull(columnIndex)) return null

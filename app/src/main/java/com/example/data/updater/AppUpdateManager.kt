@@ -301,15 +301,24 @@ class AppUpdateManager(private val context: Context) {
                     XmlPullParser.END_TAG -> {
                         val localName = name ?: ""
                         if (localName.equals("entry", ignoreCase = true)) {
-                            // We only care about the first entry in the feed (the latest release). Stop parsing.
-                            break
+                            if (tagName.equals("mushaf-v1", ignoreCase = true)) {
+                                // Ignore the Mushaf asset release and inspect the next entry.
+                                inEntry = false
+                                title = ""
+                                tagName = ""
+                                publishedAt = ""
+                                unescapedContent = ""
+                            } else {
+                                // Stop at the first non-Mushaf release entry (the latest app release).
+                                break
+                            }
                         }
                     }
                 }
                 eventType = parser.next()
             }
 
-            if (tagName.isBlank()) return null
+            if (tagName.isBlank() || tagName.equals("mushaf-v1", ignoreCase = true)) return null
 
             // Extract remote versionCode using strict patterns
             var extractedVersionCode: Long = -1L
@@ -591,6 +600,7 @@ class AppUpdateManager(private val context: Context) {
             if (isDraft || isPrerelease) return null
 
             val tagName = json.optString("tag_name", "")
+            if (tagName.equals("mushaf-v1", ignoreCase = true)) return null
             val name = json.optString("name", tagName)
             val body = json.optString("body", "")
             val publishedAt = json.optString("published_at", "")

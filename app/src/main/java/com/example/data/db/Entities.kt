@@ -209,6 +209,27 @@ data class BookmarkEntity(
     val isDeleted: Boolean = false
 )
 
+@Entity(tableName = "mushaf_bookmark_tabs")
+data class MushafBookmarkTabEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val colorHex: Long,
+    val sortOrder: Int,
+    val isDefault: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "mushaf_ayah_bookmarks",
+    primaryKeys = ["tabId", "surahNumber", "ayahNumber"]
+)
+data class MushafAyahBookmarkEntity(
+    val tabId: String,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val savedAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "dua_categories")
 data class DuaCategoryEntity(
     @PrimaryKey val id: String, // e.g. "Protection", "Anxiety & Sorrow", etc.

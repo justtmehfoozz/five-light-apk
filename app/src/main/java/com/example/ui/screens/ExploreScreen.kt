@@ -601,7 +601,7 @@ fun ExploreMainContent(
                         CategoryWideCard(
                             key = "mushaf",
                             title = "Mushaf",
-                            subtitle = "15-line IndoPak reading mode",
+                            subtitle = "604-page Madani reading mode",
                             icon = Icons.Filled.AutoStories,
                             onClick = { onNavigate("mushaf") },
                             isDark = isDark,

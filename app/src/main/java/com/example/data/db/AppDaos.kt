@@ -78,6 +78,36 @@ interface BookmarkDao {
 }
 
 @Dao
+interface MushafBookmarkDao {
+    @Query("SELECT * FROM mushaf_bookmark_tabs ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeTabs(): Flow<List<MushafBookmarkTabEntity>>
+
+    @Query("SELECT * FROM mushaf_bookmark_tabs ORDER BY sortOrder ASC, createdAt ASC")
+    suspend fun getTabsDirect(): List<MushafBookmarkTabEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTab(tab: MushafBookmarkTabEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTabs(tabs: List<MushafBookmarkTabEntity>)
+
+    @Query("SELECT * FROM mushaf_ayah_bookmarks ORDER BY savedAt DESC")
+    fun observeAllAyahBookmarks(): Flow<List<MushafAyahBookmarkEntity>>
+
+    @Query("SELECT * FROM mushaf_ayah_bookmarks WHERE tabId = :tabId AND surahNumber = :surahNumber AND ayahNumber = :ayahNumber LIMIT 1")
+    suspend fun getAyahBookmark(tabId: String, surahNumber: Int, ayahNumber: Int): MushafAyahBookmarkEntity?
+
+    @Query("SELECT COUNT(*) FROM mushaf_ayah_bookmarks WHERE surahNumber = :surahNumber AND ayahNumber = :ayahNumber")
+    suspend fun countTabsForAyah(surahNumber: Int, ayahNumber: Int): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAyahBookmark(entry: MushafAyahBookmarkEntity)
+
+    @Query("DELETE FROM mushaf_ayah_bookmarks WHERE tabId = :tabId AND surahNumber = :surahNumber AND ayahNumber = :ayahNumber")
+    suspend fun deleteAyahBookmark(tabId: String, surahNumber: Int, ayahNumber: Int)
+}
+
+@Dao
 interface DuaDao {
     @Transaction
     @Query("SELECT * FROM dua_categories ORDER BY displayOrder ASC")
