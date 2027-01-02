@@ -185,7 +185,7 @@ fun SmartPrayerNotificationsSubScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                     ),
                     border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -227,7 +227,7 @@ fun SmartPrayerNotificationsSubScreen(
                                 checkedTrackColor = if (isDark) Color(0xFF4A4556) else Color.semanticPrimaryAccent,
                                 checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                 uncheckedThumbColor = Color.semanticSecondaryText,
-                                uncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color.semanticBorder,
+                                uncheckedTrackColor = if (isDark) Color(0xFF23222A) else Color.semanticBorder,
                                 uncheckedBorderColor = Color.semanticBorder
                             ),
                             checked = isSmartEnabled,
@@ -246,7 +246,7 @@ fun SmartPrayerNotificationsSubScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                     ),
                     border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -341,7 +341,7 @@ fun SmartPrayerNotificationsSubScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
                     ),
                     border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                 ) {
@@ -368,7 +368,7 @@ fun SmartPrayerNotificationsSubScreen(
                                 android.widget.Toast.makeText(context, "Test notification sent", android.widget.Toast.LENGTH_SHORT).show()
                             },
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (isDark) Color(0xFF2C2C2E) else Color.Transparent,
+                                containerColor = if (isDark) Color(0xFF23222A) else Color.Transparent,
                                 contentColor = if (isDark) Color(0xFFF2F2EE) else MaterialTheme.colorScheme.primary
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outline),
@@ -397,7 +397,7 @@ fun SmartPrayerNotificationsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -426,7 +426,7 @@ fun SmartPrayerNotificationsSubScreen(
                                         checkedTrackColor = if (isDark) Color(0xFF4A4556) else Color.semanticPrimaryAccent,
                                         checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                         uncheckedThumbColor = Color.semanticSecondaryText,
-                                        uncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color.semanticBorder,
+                                        uncheckedTrackColor = if (isDark) Color(0xFF23222A) else Color.semanticBorder,
                                         uncheckedBorderColor = Color.semanticBorder
                                     ),
                                     checked = isPrayerTimeEnabled,
@@ -443,7 +443,7 @@ fun SmartPrayerNotificationsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -471,7 +471,7 @@ fun SmartPrayerNotificationsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -500,7 +500,7 @@ fun SmartPrayerNotificationsSubScreen(
                                         checkedTrackColor = if (isDark) Color(0xFF4A4556) else Color.semanticPrimaryAccent,
                                         checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                         uncheckedThumbColor = Color.semanticSecondaryText,
-                                        uncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color.semanticBorder,
+                                        uncheckedTrackColor = if (isDark) Color(0xFF23222A) else Color.semanticBorder,
                                         uncheckedBorderColor = Color.semanticBorder
                                     ),
                                     checked = isContextualEnabled,
@@ -517,7 +517,7 @@ fun SmartPrayerNotificationsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -546,7 +546,7 @@ fun SmartPrayerNotificationsSubScreen(
                                         checkedTrackColor = if (isDark) Color(0xFF4A4556) else Color.semanticPrimaryAccent,
                                         checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                         uncheckedThumbColor = Color.semanticSecondaryText,
-                                        uncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color.semanticBorder,
+                                        uncheckedTrackColor = if (isDark) Color(0xFF23222A) else Color.semanticBorder,
                                         uncheckedBorderColor = Color.semanticBorder
                                     ),
                                     checked = isNaflEnabled,
@@ -563,7 +563,7 @@ fun SmartPrayerNotificationsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
                             border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -608,7 +608,7 @@ fun SmartPrayerNotificationsSubScreen(
                                                 checkedTrackColor = if (isDark) Color(0xFF4A4556) else Color.semanticPrimaryAccent,
                                                 checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                                                 uncheckedThumbColor = Color.semanticSecondaryText,
-                                                uncheckedTrackColor = if (isDark) Color(0xFF2C2C2E) else Color.semanticBorder,
+                                                uncheckedTrackColor = if (isDark) Color(0xFF23222A) else Color.semanticBorder,
                                                 uncheckedBorderColor = Color.semanticBorder
                                             ),
                                             checked = enabled,

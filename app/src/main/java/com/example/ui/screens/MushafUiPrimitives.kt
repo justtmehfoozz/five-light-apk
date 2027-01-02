@@ -108,8 +108,8 @@ internal fun mushafDarkPillContent(isDark: Boolean): Color {
 }
 
 // Clean dark mode bottom sheet palette (light mode unchanged)
-internal val MushafDarkSheetBg = Color(0xFF17161A)
-internal val MushafDarkControlBg = Color(0xFF232227)
+internal val MushafDarkSheetBg = Color(0xFF17161D)
+internal val MushafDarkControlBg = Color(0xFF23222A)
 internal val MushafDarkControlBorder = Color.White.copy(alpha = 0.08f)
 internal val MushafDarkSelectedFill = Color(0xFFEDEAF2)
 internal val MushafDarkSelectedContent = Color(0xFF1C1B20)

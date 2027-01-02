@@ -333,6 +333,23 @@ fun SereneBottomNavBar(
     val isPlaybackMode = isPlaybackModeProvider()
     val playingSurahNumber = playingSurahNumberProvider()
     val playingVerseNumber = playingVerseNumberProvider()
+    var lastPlayingSurahNumber by remember { mutableStateOf(playingSurahNumber) }
+    var lastPlayingVerseNumber by remember { mutableStateOf(playingVerseNumber) }
+    if (playingSurahNumber != null) {
+        if (playingSurahNumber != lastPlayingSurahNumber && playingVerseNumber == null) {
+            lastPlayingVerseNumber = null
+        }
+        lastPlayingSurahNumber = playingSurahNumber
+    }
+    if (playingVerseNumber != null) {
+        lastPlayingVerseNumber = playingVerseNumber
+    }
+    val displaySurahNumber = playingSurahNumber ?: lastPlayingSurahNumber
+    val displayVerseNumber = if (playingSurahNumber != null) {
+        playingVerseNumber ?: lastPlayingVerseNumber
+    } else {
+        lastPlayingVerseNumber
+    }
     val currentIsPlaying = isPlayingFlow?.collectAsStateWithLifecycle()?.value ?: isPlayingProvider()
     val currentIsLoading = isLoadingFlow?.collectAsStateWithLifecycle()?.value ?: isLoadingProvider()
     val isPlaying = currentIsPlaying
@@ -609,46 +626,76 @@ fun SereneBottomNavBar(
         0f
     }
 
+    val musicFraction by animateFloatAsState(
+        targetValue = if (morphState == DockMorphState.MUSIC) 1f else 0f,
+        animationSpec = if (isReducedMotion) tween(100) else spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "dockMusicMorph"
+    )
+    val musicContentAlpha = (kotlin.math.abs(musicFraction - 0.5f) * 2f).coerceIn(0f, 1f)
+    val showMusicPlayer = musicFraction >= 0.5f
+    val currentMusicContentAlpha by rememberUpdatedState(musicContentAlpha)
+
+    val musicMorphWidth = lerp(
+        lerp(276.dp, 262.dp, effectiveCompact),
+        lerp(330.dp, 313.5.dp, effectiveCompact),
+        musicFraction
+    )
+    val musicMorphHeight = lerp(
+        lerp(60.dp, 57.dp, effectiveCompact),
+        lerp(76.dp, 72.2.dp, effectiveCompact),
+        musicFraction
+    )
+    val musicMorphCornerRadius = musicMorphHeight / 2
+
     // Base Dimensions for the shared surface
     val targetBaseWidth = when (morphState) {
         DockMorphState.SEARCH -> 340.dp
-        DockMorphState.MUSIC -> androidx.compose.ui.unit.lerp(330.dp, 313.5.dp, effectiveCompact)
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(276.dp, 262.dp, effectiveCompact)
+        DockMorphState.MUSIC, DockMorphState.DOCK -> musicMorphWidth
     }
     val targetBaseHeight = when (morphState) {
         DockMorphState.SEARCH -> 60.dp
-        DockMorphState.MUSIC -> androidx.compose.ui.unit.lerp(76.dp, 72.2.dp, effectiveCompact)
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(60.dp, 57.dp, effectiveCompact)
+        DockMorphState.MUSIC, DockMorphState.DOCK -> musicMorphHeight
     }
-    val targetCornerRadius = targetBaseHeight / 2
+    val targetCornerRadius = when (morphState) {
+        DockMorphState.SEARCH -> targetBaseHeight / 2
+        DockMorphState.MUSIC, DockMorphState.DOCK -> musicMorphCornerRadius
+    }
 
-    val dockRowWidth = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(256.dp, 243.2.dp, effectiveCompact)
-        else -> 256.dp
+    val useDockCompact = morphState == DockMorphState.DOCK || (morphState == DockMorphState.MUSIC && !showMusicPlayer)
+    val dockRowWidth = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(256.dp, 243.2.dp, effectiveCompact)
+    } else {
+        256.dp
     }
-    val slotPitchDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(52.dp, 49.4.dp, effectiveCompact)
-        else -> 52.dp
+    val slotPitchDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(52.dp, 49.4.dp, effectiveCompact)
+    } else {
+        52.dp
     }
-    val ballSizeDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(44.dp, 41.8.dp, effectiveCompact)
-        else -> 44.dp
+    val ballSizeDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(44.dp, 41.8.dp, effectiveCompact)
+    } else {
+        44.dp
     }
-    val iconContainerSizeDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(48.dp, 45.6.dp, effectiveCompact)
-        else -> 48.dp
+    val iconContainerSizeDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(48.dp, 45.6.dp, effectiveCompact)
+    } else {
+        48.dp
     }
-    val iconSizeDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(22.dp, 20.9.dp, effectiveCompact)
-        else -> 22.dp
+    val iconSizeDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(22.dp, 20.9.dp, effectiveCompact)
+    } else {
+        22.dp
     }
-    val ballStartOffsetDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(2.dp, 1.9.dp, effectiveCompact)
-        else -> 2.dp
+    val ballStartOffsetDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(2.dp, 1.9.dp, effectiveCompact)
+    } else {
+        2.dp
     }
-    val trailOffsetDp = when (morphState) {
-        DockMorphState.DOCK -> androidx.compose.ui.unit.lerp(24.dp, 22.8.dp, effectiveCompact)
-        else -> 24.dp
+    val trailOffsetDp = if (useDockCompact) {
+        androidx.compose.ui.unit.lerp(24.dp, 22.8.dp, effectiveCompact)
+    } else {
+        24.dp
     }
 
     val animatedBaseWidth by animateDpAsState(
@@ -905,11 +952,12 @@ fun SereneBottomNavBar(
             ) {
                 // STATE 1 & STATE 2: DOCK & MUSIC PLAYER CONTENT
                 if (navIconsAlpha > 0.001f) {
+                    val currentNavIconsAlpha by rememberUpdatedState(navIconsAlpha)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                     ) {
-                        if (!isPlaybackMode) {
+                        if (!showMusicPlayer) {
                             // DOCK NAVIGATION ITEMS (5 SLOTS)
                             Box(
                                 modifier = Modifier
@@ -922,7 +970,10 @@ fun SereneBottomNavBar(
                                             awaitPointerEventScope {
                                                 while (true) {
                                                     val down = awaitFirstDown(requireUnconsumed = false)
-                                                     currentOnExpandNavBar()
+                                                    if (currentMusicContentAlpha * currentNavIconsAlpha < 0.5f) {
+                                                        continue
+                                                    }
+                                                    currentOnExpandNavBar()
                                                     val startX = down.position.x
                                                     val startY = down.position.y
                                                     val containerHeightPx = size.height.toFloat()
@@ -1004,7 +1055,7 @@ fun SereneBottomNavBar(
                                     Canvas(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .graphicsLayer { alpha = navIconsAlpha }
+                                            .graphicsLayer { alpha = navIconsAlpha * musicContentAlpha }
                                     ) {
                                         val currentCenterPx = (displayIndicatorFraction * slotPitchDp.toPx()) + trailOffsetDp.toPx()
                                         val trailCenterPx = (trailFraction * slotPitchDp.toPx()) + trailOffsetDp.toPx()
@@ -1057,7 +1108,7 @@ fun SereneBottomNavBar(
                                             translationX = (displayIndicatorFraction * slotPitchDp.toPx()) + ballStartOffsetDp.toPx()
                                             scaleX = controller.ballScale.value
                                             scaleY = controller.ballScale.value
-                                            alpha = navIconsAlpha
+                                            alpha = navIconsAlpha * musicContentAlpha
                                         }
                                         .size(ballSizeDp)
                                         .drawBehind {
@@ -1148,9 +1199,9 @@ fun SereneBottomNavBar(
                                                         val targetScale = 20f / 22f
                                                         scaleX = androidx.compose.ui.util.lerp(1f, targetScale, morphFraction) * navScales[index].value
                                                         scaleY = scaleX
-                                                        alpha = navAlphas[index].value
+                                                        alpha = navAlphas[index].value * musicContentAlpha
                                                     } else {
-                                                        alpha = navAlphas[index].value * navIconsAlpha
+                                                        alpha = navAlphas[index].value * navIconsAlpha * musicContentAlpha
                                                         scaleX = navScales[index].value * (1f - transformProgress * 0.35f).coerceIn(0.65f, 1f)
                                                         scaleY = navScales[index].value * (1f - transformProgress * 0.35f).coerceIn(0.65f, 1f)
                                                         translationX = -12.dp.toPx() * transformProgress
@@ -1196,12 +1247,13 @@ fun SereneBottomNavBar(
                             }
                         } else {
                             // MUSIC PLAYER / AUDIO PLAYBACK CONTROLS
-                            val playingSurah = remember(playingSurahNumber) {
-                                playingSurahNumber?.let { num ->
+                            val playingSurah = remember(displaySurahNumber) {
+                                displaySurahNumber?.let { num ->
                                     QuranData.SURAHS_DIRECTORY.find { it.number == num }
                                 }
                             }
                             val haptic = LocalHapticFeedback.current
+                            val canTapMusic = !isSearchActive && musicContentAlpha >= 0.5f
 
                             val ambientPulseAlphaState: androidx.compose.runtime.State<Float> = if (!isReducedMotion && isPlaying) {
                                 val ambientInfiniteTransition = rememberInfiniteTransition(label = "ambientPulse")
@@ -1221,10 +1273,11 @@ fun SereneBottomNavBar(
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .graphicsLayer { alpha = musicContentAlpha * navIconsAlpha }
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .pointerInput(Unit) {
                                         detectVerticalDragGestures { _, dragAmount ->
-                                            if (dragAmount < -18f) {
+                                            if (currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f && dragAmount < -18f) {
                                                 onExpandPlayer()
                                             }
                                         }
@@ -1246,7 +1299,11 @@ fun SereneBottomNavBar(
                                             val a = if (isPlaying && !isReducedMotion) ambientPulseAlphaState.value else musicIndicatorAlphaState.value
                                             drawCircle(color = primaryAccent.copy(alpha = a))
                                         }
-                                        .clickable { currentOnExpandNavBar(); onExpandPlayer() },
+                                        .clickable(enabled = canTapMusic) {
+                                            if (flankAlpha.value * currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                currentOnExpandNavBar(); onExpandPlayer()
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -1279,11 +1336,15 @@ fun SereneBottomNavBar(
                                                 .weight(1f)
                                                 .padding(end = 4.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable { currentOnExpandNavBar(); onExpandPlayer() },
+                                                .clickable(enabled = canTapMusic) {
+                                                    if (currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                        currentOnExpandNavBar(); onExpandPlayer()
+                                                    }
+                                                },
                                             contentAlignment = Alignment.CenterStart
                                         ) {
                                             AnimatedContent(
-                                                targetState = Pair(playingSurah?.nameEnglish ?: "Quran Recitation", playingVerseNumber),
+                                                targetState = Pair(playingSurah?.nameEnglish ?: "Quran Recitation", displayVerseNumber),
                                                 transitionSpec = {
                                                     if (isReducedMotion) {
                                                         fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
@@ -1336,9 +1397,11 @@ fun SereneBottomNavBar(
                                                         translationY = flankYOffset.value.dp.toPx()
                                                     }
                                                     .clip(CircleShape)
-                                                    .fiveLightPressable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onSkipPrevious()
+                                                    .fiveLightPressable(enabled = canTapMusic) {
+                                                        if (flankAlpha.value * currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onSkipPrevious()
+                                                        }
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -1362,9 +1425,11 @@ fun SereneBottomNavBar(
                                                     }
                                                     .clip(CircleShape)
                                                     .background(Color.semanticPrimaryAccent)
-                                                    .fiveLightPressable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onPlayPause()
+                                                    .fiveLightPressable(enabled = canTapMusic) {
+                                                        if (playPauseAlpha.value * currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onPlayPause()
+                                                        }
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -1404,9 +1469,11 @@ fun SereneBottomNavBar(
                                                         translationY = flankYOffset.value.dp.toPx()
                                                     }
                                                     .clip(CircleShape)
-                                                    .fiveLightPressable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onSkipNext()
+                                                    .fiveLightPressable(enabled = canTapMusic) {
+                                                        if (flankAlpha.value * currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onSkipNext()
+                                                        }
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -1446,6 +1513,7 @@ fun SereneBottomNavBar(
                                             .pointerInput(Unit) {
                                                 detectTapGestures(
                                                     onPress = { offset ->
+                                                        if (currentMusicContentAlpha * currentNavIconsAlpha < 0.5f) return@detectTapGestures
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                                         dragProgressFraction = fraction
@@ -1459,11 +1527,13 @@ fun SereneBottomNavBar(
                                             .pointerInput(Unit) {
                                                 detectHorizontalDragGestures(
                                                     onDragStart = { offset ->
+                                                        if (currentMusicContentAlpha * currentNavIconsAlpha < 0.5f) return@detectHorizontalDragGestures
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         isDraggingProgress = true
                                                         dragProgressFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                                     },
                                                     onDragEnd = {
+                                                        if (!isDraggingProgress) return@detectHorizontalDragGestures
                                                         isDraggingProgress = false
                                                         onSeekAudio(dragProgressFraction)
                                                     },
@@ -1471,6 +1541,7 @@ fun SereneBottomNavBar(
                                                         isDraggingProgress = false
                                                     },
                                                     onHorizontalDrag = { change, _ ->
+                                                        if (!isDraggingProgress) return@detectHorizontalDragGestures
                                                         change.consume()
                                                         dragProgressFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                                                     }
@@ -1545,9 +1616,11 @@ fun SereneBottomNavBar(
                                                 scaleY = closeScale.value
                                             }
                                             .clip(CircleShape)
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onStopAudio()
+                                            .clickable(enabled = canTapMusic) {
+                                                if (closeAlpha.value * currentMusicContentAlpha * currentNavIconsAlpha >= 0.5f) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onStopAudio()
+                                                }
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1755,7 +1828,7 @@ fun JumpToCurrentVerseControl(
         }
 
         val jumpSurfaceBg = if (isDark) {
-            Color(0xFF222129)
+            Color(0xFF23222A)
         } else {
             Color.White
         }

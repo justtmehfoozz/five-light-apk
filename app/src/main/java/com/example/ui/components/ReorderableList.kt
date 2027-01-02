@@ -122,9 +122,9 @@ fun ReorderableSettingsList(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isBeingDragged) {
-                            if (isDark) Color(0xFF2C2C2E) else MaterialTheme.colorScheme.surfaceVariant
+                            if (isDark) Color(0xFF2E2C37) else MaterialTheme.colorScheme.surfaceVariant
                         } else {
-                            if (isDark) Color(0xFF242426) else MaterialTheme.colorScheme.surface
+                            if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surface
                         }
                     ),
                     border = androidx.compose.foundation.BorderStroke(

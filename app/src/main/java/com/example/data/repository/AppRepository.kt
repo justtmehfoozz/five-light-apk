@@ -1359,10 +1359,82 @@ class AppRepository(
         return sdf.format(Date())
     }
 
+    private fun getCityTimeZone(): java.util.TimeZone {
+        val city = _selectedCity.value
+        val offsetMillis = (city.timezoneOffsetHours * 3600000).toInt()
+        val offsetHours = offsetMillis / 3600000
+        val offsetMins = Math.abs((offsetMillis / 60000) % 60)
+        val tzId = String.format(java.util.Locale.US, "GMT%+03d:%02d", offsetHours, offsetMins)
+        return java.util.SimpleTimeZone(offsetMillis, tzId)
+    }
+
+    private fun getFajrMillisForCityDate(date: java.time.LocalDate): Long? {
+        val city = _selectedCity.value
+        val zoneId = try { getCityTimeZone().toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val noonMillis = date.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val times = PrayerCalc.calculatePrayerTimes(
+            latitude = city.latitude,
+            longitude = city.longitude,
+            date = Date(noonMillis),
+            method = _calcMethod.value,
+            madhab = _madhab.value,
+            timeZoneOffsetHours = city.timezoneOffsetHours,
+            updateActiveTimeZone = false
+        )
+        return times.find { it.name == PrayerName.FAJR }?.timeMillis
+    }
+
+    /**
+     * Returns the current prayer day date ("yyyy-MM-dd") in the selected city's timezone.
+     * The prayer day rolls over at Fajr, not at midnight: if [nowMillis] is before today's
+     * Fajr, yesterday's date is returned; otherwise today's date is returned.
+     */
+    fun getPrayerDayDateString(nowMillis: Long = System.currentTimeMillis()): String {
+        val cityTz = getCityTimeZone()
+        val zoneId = try { cityTz.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        val todayFajr = getFajrMillisForCityDate(today)
+        val prayerDay = if (todayFajr != null && nowMillis < todayFajr) today.minusDays(1) else today
+        return prayerDay.toString()
+    }
+
+    /**
+     * Calculates prayer times for a specific "yyyy-MM-dd" date in the selected city's timezone
+     * without mutating [PrayerCalc.activeTimeZone].
+     */
+    fun getPrayerTimesForDate(
+        dateString: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<PrayerItem> {
+        val city = _selectedCity.value
+        val cityTz = getCityTimeZone()
+        val zoneId = try { cityTz.toZoneId() } catch (_: Exception) { java.time.ZoneId.systemDefault() }
+        val targetDate = try {
+            java.time.LocalDate.parse(dateString)
+        } catch (_: Exception) {
+            java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        }
+        val noonMillis = targetDate.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli()
+        return PrayerCalc.calculatePrayerTimes(
+            latitude = city.latitude,
+            longitude = city.longitude,
+            date = Date(noonMillis),
+            method = _calcMethod.value,
+            madhab = _madhab.value,
+            timeZoneOffsetHours = city.timezoneOffsetHours,
+            is24Hour = _timeFormat.value.is24Hour,
+            updateActiveTimeZone = false
+        )
+    }
+
+    fun getPrayerDayPrayerTimes(nowMillis: Long = System.currentTimeMillis()): List<PrayerItem> {
+        return getPrayerTimesForDate(getPrayerDayDateString(nowMillis), nowMillis)
+    }
+
     private val prayerLogMutex = Mutex()
 
     fun getPrayerLogForToday(): Flow<PrayerLogEntity?> {
-        return db.prayerLogDao().getPrayerLogForDate(getTodayDateString())
+        return db.prayerLogDao().getPrayerLogForDate(getPrayerDayDateString())
     }
 
     fun getPrayerLogForDateFlow(dateString: String): Flow<PrayerLogEntity?> {
@@ -1375,7 +1447,7 @@ class AppRepository(
 
     suspend fun savePrayerNote(
         prayerName: PrayerName,
-        dateString: String = getTodayDateString(),
+        dateString: String = getPrayerDayDateString(),
         note: String?
     ): Boolean = prayerLogMutex.withLock {
         if (prayerName == PrayerName.SUNRISE) return@withLock false
@@ -1389,7 +1461,7 @@ class AppRepository(
 
     suspend fun setPrayerQadaAdded(
         prayerName: PrayerName,
-        dateString: String = getTodayDateString(),
+        dateString: String = getPrayerDayDateString(),
         added: Boolean
     ): Boolean = prayerLogMutex.withLock {
         if (prayerName == PrayerName.SUNRISE) return@withLock false
@@ -1403,18 +1475,24 @@ class AppRepository(
 
     suspend fun setPrayerStatus(
         prayerName: PrayerName,
-        dateString: String = getTodayDateString(),
-        status: com.example.data.model.PrayerStatus
+        dateString: String = getPrayerDayDateString(),
+        status: com.example.data.model.PrayerStatus,
+        nowMillis: Long = System.currentTimeMillis()
     ): Boolean = prayerLogMutex.withLock {
         if (prayerName == PrayerName.SUNRISE) return@withLock false
 
-        val todayDate = getTodayDateString()
-        if (dateString == todayDate && status == com.example.data.model.PrayerStatus.PRAYED) {
-            val todayTimes = getTodayPrayerTimes()
-            val prayer = todayTimes.find { it.name == prayerName }
-            if (prayer != null && System.currentTimeMillis() < prayer.timeMillis) {
-                // Do not allow marking upcoming prayer as completed
+        val prayerDayDate = getPrayerDayDateString(nowMillis)
+        if (status == com.example.data.model.PrayerStatus.PRAYED) {
+            if (dateString > prayerDayDate) {
                 return@withLock false
+            }
+            if (dateString == prayerDayDate) {
+                val prayerDayTimes = getPrayerTimesForDate(prayerDayDate, nowMillis)
+                val prayer = prayerDayTimes.find { it.name == prayerName }
+                if (prayer != null && nowMillis < prayer.timeMillis) {
+                    // Do not allow marking upcoming prayer as completed
+                    return@withLock false
+                }
             }
         }
 
@@ -1533,7 +1611,7 @@ class AppRepository(
 
     suspend fun setPrayerCompleted(
         prayerName: PrayerName,
-        dateString: String = getTodayDateString(),
+        dateString: String = getPrayerDayDateString(),
         completed: Boolean
     ): Boolean {
         val status = if (completed) com.example.data.model.PrayerStatus.PRAYED else com.example.data.model.PrayerStatus.NEEDS_INPUT
@@ -1543,7 +1621,8 @@ class AppRepository(
     suspend fun togglePrayerCompleted(
         prayerName: PrayerName,
         currentLog: PrayerLogEntity? = null,
-        dateString: String = getTodayDateString()
+        dateString: String = getPrayerDayDateString(),
+        nowMillis: Long = System.currentTimeMillis()
     ): Boolean = prayerLogMutex.withLock {
         if (prayerName == PrayerName.SUNRISE) return@withLock false
 
@@ -1558,13 +1637,18 @@ class AppRepository(
             com.example.data.model.PrayerStatus.PRAYED
         }
 
-        val todayDate = getTodayDateString()
-        if (date == todayDate && targetStatus == com.example.data.model.PrayerStatus.PRAYED) {
-            val todayTimes = getTodayPrayerTimes()
-            val prayer = todayTimes.find { it.name == prayerName }
-            if (prayer != null && System.currentTimeMillis() < prayer.timeMillis) {
-                // Do not allow marking upcoming prayer as completed
+        val prayerDayDate = getPrayerDayDateString(nowMillis)
+        if (targetStatus == com.example.data.model.PrayerStatus.PRAYED) {
+            if (date > prayerDayDate) {
                 return@withLock false
+            }
+            if (date == prayerDayDate) {
+                val prayerDayTimes = getPrayerTimesForDate(prayerDayDate, nowMillis)
+                val prayer = prayerDayTimes.find { it.name == prayerName }
+                if (prayer != null && nowMillis < prayer.timeMillis) {
+                    // Do not allow marking upcoming prayer as completed
+                    return@withLock false
+                }
             }
         }
 

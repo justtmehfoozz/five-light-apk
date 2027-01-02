@@ -131,13 +131,13 @@ fun LoginScreen(
     val showPasswordError = (passwordTouched || hasAttemptedSubmit) && !isPasswordFilled
 
     // Theme Color Tokens
-    val pageBgColor = if (isDark) Color(0xFF121214) else Color(0xFFFAF8F5)
+    val pageBgColor = if (isDark) Color(0xFF000000) else Color(0xFFFAF8F5)
     val eyebrowColor = if (isDark) Color(0xFF9E9EA6) else Color(0xFF71717A)
     val titleColor = if (isDark) Color(0xFFF5F5F7) else Color(0xFF141416)
 
     // Form Surface Card
-    val cardBgColor = if (isDark) Color(0xFF1C1C20) else Color(0xFFFFFFFF)
-    val cardBorderColor = if (isDark) Color(0xFF2E2E36) else Color(0xFFEBEAEF)
+    val cardBgColor = if (isDark) Color(0xFF17161D) else Color(0xFFFFFFFF)
+    val cardBorderColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFEBEAEF)
 
     // Monochrome Button Style
     val primaryBtnBg = if (isDark) Color(0xFFFFFFFF) else Color(0xFF141416)
@@ -188,7 +188,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(if (isDark) Color(0xFF24242A) else Color(0xFFEFECE6))
+                            .background(if (isDark) Color(0xFF23222A) else Color(0xFFEFECE6))
                             .clickable(enabled = !isLoading, onClick = onBack),
                         contentAlignment = Alignment.Center
                     ) {

@@ -560,7 +560,7 @@ fun DailyPrayersPentagon(
                     when {
                         isMissed -> {
                             // Missed: desaturated grey + 45-degree hatch lines
-                            val desatGrey = if (isDark) Color(0xFF38383A) else Color(0xFF6E6E73)
+                            val desatGrey = if (isDark) Color(0xFF2E2C37) else Color(0xFF6E6E73)
                             drawPath(cached.path, color = desatGrey)
 
                             clipPath(cached.path) {

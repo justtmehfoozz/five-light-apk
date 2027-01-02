@@ -94,7 +94,7 @@ fun DockSearchResultsPanel(
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
 
-    val cardBg = if (isDark) Color(0xFF1C1C1E) else Color.semanticBackground
+    val cardBg = if (isDark) Color(0xFF17161D) else Color.semanticBackground
     val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else LightBorder.copy(alpha = 0.35f)
     val textPrimary = if (isDark) Color(0xFFF2F2EE) else Color.semanticPrimaryText
     val textSecondary = if (isDark) Color(0xFFA8A8A2) else LightMutedText.copy(alpha = 0.8f)
@@ -239,7 +239,7 @@ fun DockSearchResultsPanel(
                                     .size(52.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isDark) Color(0xFF2C2C2E) else Color.semanticSurfaceElevated
+                                        if (isDark) Color(0xFF23222A) else Color.semanticSurfaceElevated
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -350,7 +350,7 @@ fun DockSearchResultsPanel(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF2C2C2E) else Color.semanticSurfaceElevated),
+                                            .background(if (isDark) Color(0xFF23222A) else Color.semanticSurfaceElevated),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -424,7 +424,7 @@ fun DockSearchResultsPanel(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF2C2C2E) else Color.semanticSurfaceElevated),
+                                            .background(if (isDark) Color(0xFF23222A) else Color.semanticSurfaceElevated),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -593,7 +593,7 @@ fun DockSearchResultsPanel(
                                         ) {
                                             Surface(
                                                 shape = RoundedCornerShape(4.dp),
-                                                color = if (isDark) Color(0xFF2C2C2E) else Color.semanticSurfaceElevated,
+                                                color = if (isDark) Color(0xFF23222A) else Color.semanticSurfaceElevated,
                                                 border = BorderStroke(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else LightBorder.copy(alpha = 0.5f))
                                             ) {
                                                 Text(

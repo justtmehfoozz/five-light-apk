@@ -97,9 +97,9 @@ val LightSemanticColors = SemanticColors(
 
 val DarkSemanticColors = SemanticColors(
     background = Color(0xFF000000),
-    surface = Color(0xFF1C1C1E),
-    surfaceElevated = Color(0xFF1C1C1E),
-    control = Color(0xFF2C2C2E),
+    surface = Color(0xFF17161D),
+    surfaceElevated = Color(0xFF17161D),
+    control = Color(0xFF23222A),
     primaryText = Color(0xFFF2F2EE),
     secondaryText = Color(0xFFA8A8A2),
     mutedText = Color(0xFF85857F),
@@ -110,7 +110,7 @@ val DarkSemanticColors = SemanticColors(
     success = Color(0xFF30D158),
     error = Color(0xFFFF453A),
     warning = Color(0xFFFF9F0A),
-    dockBackground = Color(60, 60, 64, 235),
+    dockBackground = Color(0xEB2E2C37),
     dockBorder = Color(255, 255, 255, 89),
     dockIconInactive = Color(255, 255, 255, 166),
     dockIconActiveBg = Color(255, 255, 255, 46),
@@ -203,8 +203,8 @@ val Color.Companion.semanticDockIconActive: Color @Composable get() = LocalSeman
 
 // Dark Mode Layered Design System Palette
 val AppBackground = Color(0xFF000000)
-val SurfaceDark = Color(0xFF1C1C1E)
-val SurfaceVariantDark = Color(0xFF2C2C2E)
+val SurfaceDark = Color(0xFF17161D)
+val SurfaceVariantDark = Color(0xFF23222A)
 val BorderDark = Color(255, 255, 255, 36)
 val TextPrimary = Color(0xFFF2F2EE)
 val TextSecondary = Color(0xFFA8A8A2)
@@ -252,7 +252,7 @@ val ErrorDark = Color(0xFFFF453A)
 
 
 // Pill Row (Dark Mode)
-val PillInactiveBg = Color(0xFF2C2C2E)
+val PillInactiveBg = Color(0xFF23222A)
 val PillInactiveBorder = Color(255, 255, 255, 20)
 val PillActiveBg = Color(0xFF494556)
 val PillActiveText = Color(0xFFFFFFFF)

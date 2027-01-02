@@ -1820,7 +1820,7 @@ fun SurahListItem(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape)
-                                .background(if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.6f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                                .background(if (isDark) Color(0xFF23222A).copy(alpha = 0.6f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                         )
 
                         // Circular playback progress ring around Surah number

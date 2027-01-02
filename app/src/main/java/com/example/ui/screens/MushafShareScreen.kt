@@ -167,7 +167,7 @@ private val MushafShareSwatches: List<MushafShareSwatch> = listOf(
     MushafShareSwatch(
         id = "black",
         label = "Black",
-        background = Color(0xFF0E0E11),
+        background = Color(0xFF17161D),
         textColor = Color.White,
         secondaryTextColor = Color(0xFFD0D0D6),
         frameTint = Color.White,

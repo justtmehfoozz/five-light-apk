@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -206,26 +207,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun openPrayerMode(prayer: PrayerItem) { _showPrayerMode.value = prayer }
     fun closePrayerMode() { _showPrayerMode.value = null }
 
-    // Weekly Dates & Logs
-    private fun calculateCurrentWeekDates(): List<String> {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        val cal = Calendar.getInstance().apply {
-            firstDayOfWeek = Calendar.MONDAY
+    // Date & Prayer Day (calendar date changes at midnight; prayer day changes at Fajr)
+    private val _currentDateString = MutableStateFlow(repository.getTodayDateString())
+    val currentDateString: StateFlow<String> = _currentDateString.asStateFlow()
+
+    private val _prayerDayDateString = MutableStateFlow(repository.getPrayerDayDateString())
+    val prayerDayDateString: StateFlow<String> = _prayerDayDateString.asStateFlow()
+
+    private val _prayerDayTimes = MutableStateFlow(repository.getPrayerDayPrayerTimes())
+    val prayerDayTimes: StateFlow<List<PrayerItem>> = _prayerDayTimes.asStateFlow()
+
+    // Weekly Dates & Logs (anchored to the current prayer day's Monday-Sunday week)
+    private fun calculateWeekDatesFor(dateString: String): List<String> {
+        val anchorDate = try {
+            java.time.LocalDate.parse(dateString)
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
         }
-        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-        val daysFromMonday = if (dayOfWeek == Calendar.SUNDAY) 6 else (dayOfWeek - Calendar.MONDAY)
-        cal.add(Calendar.DAY_OF_MONTH, -daysFromMonday)
-        val dates = mutableListOf<String>()
-        for (i in 0 until 7) {
-            dates.add(sdf.format(cal.time))
-            cal.add(Calendar.DAY_OF_MONTH, 1)
-        }
-        return dates
+        val daysFromMonday = anchorDate.dayOfWeek.value - java.time.DayOfWeek.MONDAY.value
+        val monday = anchorDate.minusDays(daysFromMonday.toLong())
+        return (0L..6L).map { monday.plusDays(it).toString() }
     }
 
-    val currentWeekDates: List<String> = calculateCurrentWeekDates()
+    val currentWeekDates: List<String>
+        get() = calculateWeekDatesFor(_prayerDayDateString.value)
 
-    val weeklyPrayerLogs: StateFlow<Map<String, PrayerLogEntity>> = repository.getPrayerLogsForDates(currentWeekDates)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weeklyPrayerLogs: StateFlow<Map<String, PrayerLogEntity>> = _prayerDayDateString
+        .map { calculateWeekDatesFor(it) }
+        .distinctUntilChanged()
+        .flatMapLatest { dates -> repository.getPrayerLogsForDates(dates) }
         .map { list -> list.associateBy { it.date } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -321,10 +332,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     private val _maghribOverlayAlpha = MutableStateFlow(0f)
     val maghribOverlayAlpha: StateFlow<Float> = _maghribOverlayAlpha.asStateFlow()
 
-    // Date & Friday detection
-    private val _currentDateString = MutableStateFlow(repository.getTodayDateString())
-    val currentDateString: StateFlow<String> = _currentDateString.asStateFlow()
-
     // Daily Reflection State (updates deterministically whenever local calendar date changes)
     @OptIn(ExperimentalCoroutinesApi::class)
     val dailyReflectionState: StateFlow<com.example.data.model.DailyReflectionItem> = _currentDateString
@@ -335,9 +342,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
             repository.getOrGenerateDailyReflection(repository.getTodayDateString())
         )
 
-    // Today's Prayer Log (reactively updates when currentDateString changes, e.g. at midnight)
+    // Current prayer day's log (rolls over at Fajr, not at midnight)
     @OptIn(ExperimentalCoroutinesApi::class)
-    val todayPrayerLog: StateFlow<PrayerLogEntity?> = _currentDateString
+    val todayPrayerLog: StateFlow<PrayerLogEntity?> = _prayerDayDateString
         .flatMapLatest { date -> repository.getPrayerLogForDateFlow(date) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -350,7 +357,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         hijriDate,
         weeklyPrayerLogs,
         rightNowItem,
-        _minuteTicker
+        _minuteTicker,
+        _prayerDayDateString,
+        _prayerDayTimes
     ) { args ->
         @Suppress("UNCHECKED_CAST")
         val fard = args[0] as List<com.example.data.model.PrayerItem>
@@ -359,13 +368,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         @Suppress("UNCHECKED_CAST")
         val weeklyLogs = args[3] as Map<String, com.example.data.db.PrayerLogEntity>
         val rightNow = args[4] as com.example.data.model.RightNowItem?
+        val prayerDayDate = args[6] as String
+        @Suppress("UNCHECKED_CAST")
+        val pDayTimes = args[7] as List<com.example.data.model.PrayerItem>
         com.example.data.util.FiveLightContextEngine.computeContextState(
             fardPrayers = fard,
             is24Hour = tf.is24Hour,
             hijriDate = hijri,
             weeklyLogsMap = weeklyLogs,
             nowMillis = System.currentTimeMillis(),
-            rightNowItem = rightNow
+            rightNowItem = rightNow,
+            prayerDayDateString = prayerDayDate,
+            prayerDayPrayers = pDayTimes.ifEmpty { fard }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.model.FiveLightContextState())
 
@@ -383,10 +397,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         }
     })
 
+    val isPrayerDayFriday: StateFlow<Boolean> = _prayerDayDateString.map { dateStr ->
+        try {
+            java.time.LocalDate.parse(dateStr).dayOfWeek == java.time.DayOfWeek.FRIDAY
+        } catch (_: Exception) {
+            java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.FRIDAY
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), run {
+        try {
+            java.time.LocalDate.parse(repository.getPrayerDayDateString()).dayOfWeek == java.time.DayOfWeek.FRIDAY
+        } catch (_: Exception) {
+            false
+        }
+    })
+
     val prayerJourneyNodes: StateFlow<List<com.example.data.model.PrayerJourneyNode>> = combine(
         prayerTimes,
         naflPrayerItems,
-        todayPrayerLog,
         allPrayerLogs,
         timeFormat,
         _currentDateString,
@@ -397,24 +424,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         val fard = args[0] as List<com.example.data.model.PrayerItem>
         @Suppress("UNCHECKED_CAST")
         val nafl = args[1] as List<com.example.data.model.NaflPrayerItem>
-        val todayLog = args[2] as com.example.data.db.PrayerLogEntity?
         @Suppress("UNCHECKED_CAST")
-        val allLogs = args[3] as List<com.example.data.db.PrayerLogEntity>
-        val tf = args[4] as com.example.data.model.TimeFormat
-        val todayStr = args[5] as String
-        val friday = args[6] as Boolean
+        val allLogs = args[2] as List<com.example.data.db.PrayerLogEntity>
+        val tf = args[3] as com.example.data.model.TimeFormat
+        val todayStr = args[4] as String
+        val friday = args[5] as Boolean
 
         val yesterdayStr = try {
             java.time.LocalDate.parse(todayStr).minusDays(1).toString()
         } catch (_: Exception) {
             java.time.LocalDate.now().minusDays(1).toString()
         }
+        val calendarTodayLog = allLogs.find { it.date == todayStr }
         val prevNightLog = allLogs.find { it.date == yesterdayStr }
 
         com.example.data.util.FiveLightContextEngine.computePrayerJourney(
             fardPrayers = fard,
             naflPrayers = nafl,
-            todayPrayerLog = todayLog,
+            todayPrayerLog = calendarTodayLog,
             is24Hour = tf.is24Hour,
             nowMillis = System.currentTimeMillis(),
             previousNightLog = prevNightLog,
@@ -876,6 +903,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun refreshPrayerTimes() {
         val times = repository.getTodayPrayerTimes()
         _prayerTimes.value = times
+        val prayerDay = repository.getPrayerDayDateString()
+        _prayerDayDateString.value = prayerDay
+        _prayerDayTimes.value = repository.getPrayerTimesForDate(prayerDay)
 
         val next = times.find { it.isNext } ?: times.find { it.name == PrayerName.FAJR }?.let {
             it.copy(isNext = true, timeMillis = it.timeMillis + (24 * 3600 * 1000L))
@@ -952,10 +982,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                 if (currentMinute != _minuteTicker.value) {
                     _minuteTicker.value = currentMinute
                 }
-                // Check if calendar date changed (e.g. midnight rollover)
+                // Check if calendar date (midnight) or prayer day (Fajr) changed
                 val todayDate = repository.getTodayDateString()
-                if (todayDate != _currentDateString.value) {
+                val prayerDayDate = repository.getPrayerDayDateString(now)
+                if (todayDate != _currentDateString.value || prayerDayDate != _prayerDayDateString.value) {
                     _currentDateString.value = todayDate
+                    _prayerDayDateString.value = prayerDayDate
                     refreshPrayerTimes()
                 } else {
                     // Check if any prayer time boundary was crossed since last tick
@@ -1003,31 +1035,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     fun togglePrayerCompleted(prayerName: PrayerName) {
         viewModelScope.launch {
-            val todayStr = repository.getTodayDateString()
-            val prayer = _prayerTimes.value.find { it.name == prayerName }
-            if (prayer != null && System.currentTimeMillis() < prayer.timeMillis) {
+            val now = System.currentTimeMillis()
+            val prayerDayStr = repository.getPrayerDayDateString(now)
+            val prayerDayList = if (prayerDayStr == _prayerDayDateString.value && _prayerDayTimes.value.isNotEmpty()) {
+                _prayerDayTimes.value
+            } else {
+                repository.getPrayerTimesForDate(prayerDayStr, now)
+            }
+            val prayer = prayerDayList.find { it.name == prayerName }
+            if (prayer != null && now < prayer.timeMillis) {
                 // Do not allow toggling upcoming prayer as completed
                 return@launch
             }
-            repository.togglePrayerCompleted(prayerName, todayPrayerLog.value, todayStr)
+            repository.togglePrayerCompleted(prayerName, todayPrayerLog.value, prayerDayStr, now)
         }
     }
 
     fun setPrayerStatus(
         prayerName: PrayerName,
-        dateString: String = repository.getTodayDateString(),
+        dateString: String = repository.getPrayerDayDateString(),
         status: com.example.data.model.PrayerStatus
     ) {
         viewModelScope.launch {
-            val todayStr = repository.getTodayDateString()
-            if (dateString == todayStr && status == com.example.data.model.PrayerStatus.PRAYED) {
-                val prayer = _prayerTimes.value.find { it.name == prayerName }
-                if (prayer != null && System.currentTimeMillis() < prayer.timeMillis) {
-                    // Do not allow setting upcoming prayer as completed
+            val now = System.currentTimeMillis()
+            val prayerDayStr = repository.getPrayerDayDateString(now)
+            if (status == com.example.data.model.PrayerStatus.PRAYED) {
+                if (dateString > prayerDayStr) {
                     return@launch
                 }
+                if (dateString == prayerDayStr) {
+                    val prayerDayList = if (prayerDayStr == _prayerDayDateString.value && _prayerDayTimes.value.isNotEmpty()) {
+                        _prayerDayTimes.value
+                    } else {
+                        repository.getPrayerTimesForDate(prayerDayStr, now)
+                    }
+                    val prayer = prayerDayList.find { it.name == prayerName }
+                    if (prayer != null && now < prayer.timeMillis) {
+                        // Do not allow setting upcoming prayer as completed
+                        return@launch
+                    }
+                }
             }
-            repository.setPrayerStatus(prayerName, dateString, status)
+            repository.setPrayerStatus(prayerName, dateString, status, now)
             refreshQadaCounts()
         }
     }
@@ -1041,7 +1090,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     fun savePrayerNote(
         prayerName: PrayerName,
-        dateString: String = repository.getTodayDateString(),
+        dateString: String = repository.getPrayerDayDateString(),
         note: String?
     ) {
         viewModelScope.launch {
@@ -1051,7 +1100,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
 
     fun addPrayerToQada(
         prayerName: PrayerName,
-        dateString: String = repository.getTodayDateString()
+        dateString: String = repository.getPrayerDayDateString()
     ) {
         viewModelScope.launch {
             val currentCount = repository.getQadaCount(prayerName)

@@ -33,13 +33,20 @@ object FiveLightContextEngine {
         hijriDate: HijriDate,
         weeklyLogsMap: Map<String, PrayerLogEntity> = emptyMap(),
         nowMillis: Long = System.currentTimeMillis(),
-        rightNowItem: RightNowItem? = null
+        rightNowItem: RightNowItem? = null,
+        prayerDayDateString: String = "",
+        prayerDayPrayers: List<PrayerItem> = fardPrayers
     ): FiveLightContextState {
         val tonight = computeTonightSummary(fardPrayers, is24Hour, nowMillis)
         val nextOpp = computeNextOpportunity(fardPrayers, is24Hour, nowMillis, rightNowItem)
         val moment = computeMoment(fardPrayers, nowMillis)
         val calendarMom = computeCalendarMoment(hijriDate)
-        val weeklyOverview = computeWeeklyOverview(fardPrayers, weeklyLogsMap, nowMillis)
+        val weeklyOverview = computeWeeklyOverview(
+            fardPrayers = prayerDayPrayers,
+            weeklyLogsMap = weeklyLogsMap,
+            nowMillis = nowMillis,
+            prayerDayDateString = prayerDayDateString
+        )
 
         return FiveLightContextState(
             tonight = tonight,
@@ -671,41 +678,49 @@ object FiveLightContextEngine {
     private fun computeWeeklyOverview(
         fardPrayers: List<PrayerItem>,
         weeklyLogsMap: Map<String, PrayerLogEntity>,
-        nowMillis: Long
+        nowMillis: Long,
+        prayerDayDateString: String = ""
     ): WeeklyWorshipOverview {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = nowMillis
-            firstDayOfWeek = Calendar.MONDAY
+        val anchorDate = try {
+            if (prayerDayDateString.isNotBlank()) {
+                java.time.LocalDate.parse(prayerDayDateString)
+            } else {
+                java.time.Instant.ofEpochMilli(nowMillis)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+            }
+        } catch (_: Exception) {
+            java.time.Instant.ofEpochMilli(nowMillis)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
         }
-        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-        val daysFromMonday = if (dayOfWeek == Calendar.SUNDAY) 6 else (dayOfWeek - Calendar.MONDAY)
-        cal.add(Calendar.DAY_OF_MONTH, -daysFromMonday)
 
-        val todayStr = sdf.format(Date(nowMillis))
+        val daysFromMonday = anchorDate.dayOfWeek.value - java.time.DayOfWeek.MONDAY.value
+        val mondayDate = anchorDate.minusDays(daysFromMonday.toLong())
+        val todayStr = anchorDate.toString()
         val days = mutableListOf<DayWorshipState>()
 
+        val fajrTime = fardPrayers.find { it.name == PrayerName.FAJR }?.timeMillis
+        val dhuhrTime = fardPrayers.find { it.name == PrayerName.DHUHR }?.timeMillis
+        val asrTime = fardPrayers.find { it.name == PrayerName.ASR }?.timeMillis
+        val maghribTime = fardPrayers.find { it.name == PrayerName.MAGHRIB }?.timeMillis
+        val ishaTime = fardPrayers.find { it.name == PrayerName.ISHA }?.timeMillis
+
         for (i in 0 until 7) {
-            val dateStr = sdf.format(cal.time)
-            val dayName = when (cal.get(Calendar.DAY_OF_WEEK)) {
-                Calendar.MONDAY -> "M"
-                Calendar.TUESDAY -> "T"
-                Calendar.WEDNESDAY -> "W"
-                Calendar.THURSDAY -> "T"
-                Calendar.FRIDAY -> "F"
-                Calendar.SATURDAY -> "S"
-                Calendar.SUNDAY -> "S"
-                else -> "M"
+            val dayDate = mondayDate.plusDays(i.toLong())
+            val dateStr = dayDate.toString()
+            val dayName = when (dayDate.dayOfWeek) {
+                java.time.DayOfWeek.MONDAY -> "M"
+                java.time.DayOfWeek.TUESDAY -> "T"
+                java.time.DayOfWeek.WEDNESDAY -> "W"
+                java.time.DayOfWeek.THURSDAY -> "T"
+                java.time.DayOfWeek.FRIDAY -> "F"
+                java.time.DayOfWeek.SATURDAY -> "S"
+                java.time.DayOfWeek.SUNDAY -> "S"
+                null -> "M"
             }
             val log = weeklyLogsMap[dateStr]
             val isToday = dateStr == todayStr
-
-            val fajrTime = fardPrayers.find { it.name == PrayerName.FAJR }?.timeMillis
-            val dhuhrTime = fardPrayers.find { it.name == PrayerName.DHUHR }?.timeMillis
-            val asrTime = fardPrayers.find { it.name == PrayerName.ASR }?.timeMillis
-            val maghribTime = fardPrayers.find { it.name == PrayerName.MAGHRIB }?.timeMillis
-            val ishaTime = fardPrayers.find { it.name == PrayerName.ISHA }?.timeMillis
 
             val fajrStatus = PrayerLogEntity.resolvePrayerStatus(log, PrayerName.FAJR, fajrTime, dateStr, todayStr, nowMillis)
             val dhuhrStatus = PrayerLogEntity.resolvePrayerStatus(log, PrayerName.DHUHR, dhuhrTime, dateStr, todayStr, nowMillis)
@@ -725,7 +740,6 @@ object FiveLightContextEngine {
                     ishaStatus = ishaStatus
                 )
             )
-            cal.add(Calendar.DAY_OF_MONTH, 1)
         }
 
         return WeeklyWorshipOverview(days = days)

@@ -567,6 +567,9 @@ fun HomeScreen(
     showPrayerMode: PrayerItem? = null,
     isFriday: Boolean = false,
     todayDateString: String = "",
+    prayerDayTimes: List<PrayerItem> = emptyList(),
+    prayerDayDateString: String = "",
+    isPrayerDayFriday: Boolean = isFriday,
     onClosePrayerMode: () -> Unit = {},
     onNavigateToQuranSurahVerse: (Int, Int) -> Unit = { _, _ -> },
     onSelectRecentQuranLocation: (Int, Int) -> Unit = { s, v -> onNavigateToQuranSurahVerse(s, v) },
@@ -596,6 +599,8 @@ fun HomeScreen(
     val quickChipsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val coroutineScope = rememberCoroutineScope()
     val todayStr = todayDateString.ifEmpty { todayLog?.date ?: remember(hijriDate) { java.time.LocalDate.now().toString() } }
+    val activePrayerDayStr = prayerDayDateString.ifEmpty { todayStr }
+    val activePrayerDayTimes = prayerDayTimes.ifEmpty { prayerTimes }
 
     val context = LocalContext.current
     val isReducedMotion = remember(context) {
@@ -840,10 +845,10 @@ fun HomeScreen(
         item(key = "home_daily_prayers_grid") {
             StaggeredCardEntrance(index = dailyPrayersIdx) {
                 DailyPrayersSection(
-                    prayerTimes = prayerTimes,
+                    prayerTimes = activePrayerDayTimes,
                     todayLog = todayLog,
-                    todayStr = todayStr,
-                    isFriday = isFriday,
+                    todayStr = activePrayerDayStr,
+                    isFriday = isPrayerDayFriday,
                     onTogglePrayer = onTogglePrayer,
                     onSetPrayerStatus = onSetPrayerStatus,
                     isReducedMotion = isReducedMotion,
@@ -858,7 +863,17 @@ fun HomeScreen(
         val heroPrayer = stableNextPrayer ?: prayerTimes.firstOrNull()
 
         if (heroPrayer != null) {
-            val heroStatus = com.example.data.db.PrayerLogEntity.resolvePrayerStatus(todayLog, heroPrayer.name, heroPrayer.timeMillis, todayStr, todayStr)
+            val heroStatus = if (heroPrayer.timeMillis > System.currentTimeMillis()) {
+                com.example.data.model.PrayerStatus.FUTURE
+            } else {
+                com.example.data.db.PrayerLogEntity.resolvePrayerStatus(
+                    todayLog,
+                    heroPrayer.name,
+                    heroPrayer.timeMillis,
+                    activePrayerDayStr,
+                    activePrayerDayStr
+                )
+            }
             val currentIdx = cardIndex++
 
             item(key = "home_hero_card") {
@@ -1037,7 +1052,7 @@ fun HomeScreen(
             onSetPrayerStatus = onSetPrayerStatus,
             onSetPrayerStatusWithDate = onSetPrayerStatusWithDate,
             todayPrayerLog = todayLog,
-            todayDateString = todayStr,
+            todayDateString = activePrayerDayStr,
             onOpenAdhkarSession = { session ->
                 showPrayerJourneySheet = false
                 onOpenAdhkarSession(session)
@@ -1060,7 +1075,8 @@ fun HomeScreen(
             },
             onSavePrayerNote = onSavePrayerNote,
             onAddPrayerToQada = onAddPrayerToQada,
-            onDismiss = { showPersonalLogSheet = false }
+            onDismiss = { showPersonalLogSheet = false },
+            prayerDayDateString = activePrayerDayStr
         )
     }
 

@@ -1490,7 +1490,7 @@ fun WeeklyWorshipOverviewCard(
                 }
             }
 
-            HorizontalDivider(color = if (isDarkTheme) Color(0xFF2D2B29) else Color(0xFFE3DFD6))
+            HorizontalDivider(color = if (isDarkTheme) Color(0xFF2E2C37) else Color(0xFFE3DFD6))
 
             // Day Header Row
             Row(
@@ -1679,7 +1679,8 @@ fun PersonalLogSheet(
     onSavePrayerNote: (com.example.data.model.PrayerName, String, String?) -> Unit = { _, _, _ -> },
     onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    prayerDayDateString: String = ""
 ) {
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currentTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(PersonalLogTab.LOG) }
@@ -1778,7 +1779,8 @@ fun PersonalLogSheet(
                                     allPrayerLogs = allPrayerLogs,
                                     onSetPrayerStatus = onSetPrayerStatus,
                                     onSavePrayerNote = onSavePrayerNote,
-                                    onAddPrayerToQada = onAddPrayerToQada
+                                    onAddPrayerToQada = onAddPrayerToQada,
+                                    prayerDayDateString = prayerDayDateString
                                 )
                             }
                             PersonalLogTab.QADA -> {
@@ -1791,7 +1793,10 @@ fun PersonalLogSheet(
                                 )
                             }
                             PersonalLogTab.INSIGHTS -> {
-                                PersonalLogInsightsContent(allPrayerLogs = allPrayerLogs)
+                                PersonalLogInsightsContent(
+                                    allPrayerLogs = allPrayerLogs,
+                                    prayerDayDateString = prayerDayDateString
+                                )
                             }
                         }
                     }
@@ -1809,7 +1814,8 @@ fun PersonalLogTabContent(
     allPrayerLogs: List<com.example.data.db.PrayerLogEntity>,
     onSetPrayerStatus: (com.example.data.model.PrayerName, String, com.example.data.model.PrayerStatus) -> Unit,
     onSavePrayerNote: (com.example.data.model.PrayerName, String, String?) -> Unit = { _, _, _ -> },
-    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit = { _, _ -> }
+    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit = { _, _ -> },
+    prayerDayDateString: String = ""
 ) {
     var logViewMode by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(LogViewMode.WEEK)
@@ -1831,7 +1837,8 @@ fun PersonalLogTabContent(
                     onOpenMonthView = { logViewMode = LogViewMode.MONTH },
                     onSetPrayerStatus = onSetPrayerStatus,
                     onSavePrayerNote = onSavePrayerNote,
-                    onAddPrayerToQada = onAddPrayerToQada
+                    onAddPrayerToQada = onAddPrayerToQada,
+                    prayerDayDateString = prayerDayDateString
                 )
             }
             LogViewMode.MONTH -> {
@@ -1840,7 +1847,8 @@ fun PersonalLogTabContent(
                     onBackToWeekView = { logViewMode = LogViewMode.WEEK },
                     onSetPrayerStatus = onSetPrayerStatus,
                     onSavePrayerNote = onSavePrayerNote,
-                    onAddPrayerToQada = onAddPrayerToQada
+                    onAddPrayerToQada = onAddPrayerToQada,
+                    prayerDayDateString = prayerDayDateString
                 )
             }
         }
@@ -1854,7 +1862,8 @@ fun PersonalLogWeekView(
     onOpenMonthView: () -> Unit = {},
     onSetPrayerStatus: (com.example.data.model.PrayerName, String, com.example.data.model.PrayerStatus) -> Unit,
     onSavePrayerNote: (com.example.data.model.PrayerName, String, String?) -> Unit = { _, _, _ -> },
-    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit = { _, _ -> }
+    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit = { _, _ -> },
+    prayerDayDateString: String = ""
 ) {
     val days = overview?.days ?: emptyList()
     var selectedDateString by androidx.compose.runtime.saveable.rememberSaveable {
@@ -2038,7 +2047,7 @@ fun PersonalLogWeekView(
             )
 
             val dhuhrTitle = com.example.data.util.PrayerDisplayUtils.getPrayerDisplayName(com.example.data.model.PrayerName.DHUHR, isFridayDay)
-            val todayStrVal = todayDateString ?: java.time.LocalDate.now().toString()
+            val todayStrVal = todayDateString ?: prayerDayDateString.ifBlank { java.time.LocalDate.now().toString() }
             val prayerItems = listOf(
                 Triple(com.example.data.model.PrayerName.FAJR, "Fajr", com.example.data.db.PrayerLogEntity.resolvePrayerStatus(activeDayLog, com.example.data.model.PrayerName.FAJR, null, selectedDay.dateString, todayStrVal)),
                 Triple(com.example.data.model.PrayerName.DHUHR, dhuhrTitle, com.example.data.db.PrayerLogEntity.resolvePrayerStatus(activeDayLog, com.example.data.model.PrayerName.DHUHR, null, selectedDay.dateString, todayStrVal)),
@@ -2083,9 +2092,16 @@ fun PersonalLogMonthContent(
     onBackToWeekView: () -> Unit = {},
     onSetPrayerStatus: (com.example.data.model.PrayerName, String, com.example.data.model.PrayerStatus) -> Unit,
     onSavePrayerNote: (com.example.data.model.PrayerName, String, String?) -> Unit,
-    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit
+    onAddPrayerToQada: (com.example.data.model.PrayerName, String) -> Unit,
+    prayerDayDateString: String = ""
 ) {
-    val today = remember { java.time.LocalDate.now() }
+    val today = remember(prayerDayDateString) {
+        try {
+            if (prayerDayDateString.isNotBlank()) java.time.LocalDate.parse(prayerDayDateString) else java.time.LocalDate.now()
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+    }
     var currentYearMonth by remember { mutableStateOf(java.time.YearMonth.from(today)) }
     var selectedDateForDetail by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
@@ -2539,7 +2555,8 @@ fun PersonalLogMonthContent(
             onAddPrayerToQada = { pName ->
                 onAddPrayerToQada(pName, dateString)
             },
-            onDismiss = { selectedDateForDetail = null }
+            onDismiss = { selectedDateForDetail = null },
+            prayerDayDateString = prayerDayDateString
         )
     }
 }
@@ -2552,10 +2569,17 @@ fun PersonalLogDayDetailSheet(
     onSetPrayerStatus: (com.example.data.model.PrayerName, com.example.data.model.PrayerStatus) -> Unit,
     onSavePrayerNote: (com.example.data.model.PrayerName, String?) -> Unit,
     onAddPrayerToQada: (com.example.data.model.PrayerName) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    prayerDayDateString: String = ""
 ) {
     val dateString = date.toString()
-    val today = remember { java.time.LocalDate.now() }
+    val today = remember(prayerDayDateString) {
+        try {
+            if (prayerDayDateString.isNotBlank()) java.time.LocalDate.parse(prayerDayDateString) else java.time.LocalDate.now()
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+    }
     val isToday = date == today
     val isFriday = date.dayOfWeek == java.time.DayOfWeek.FRIDAY
     val isFuture = date.isAfter(today)
@@ -2684,7 +2708,7 @@ fun PersonalLogDayDetailSheet(
 
             // Prayers list
             val dhuhrTitle = com.example.data.util.PrayerDisplayUtils.getPrayerDisplayName(com.example.data.model.PrayerName.DHUHR, isFriday)
-            val todayDateString = remember { java.time.LocalDate.now().toString() }
+            val todayDateString = today.toString()
 
             val prayerList = listOf(
                 com.example.data.model.PrayerName.FAJR to "Fajr",
@@ -2733,7 +2757,10 @@ fun PersonalLogDayDetailSheet(
 }
 
 @Composable
-fun PersonalLogInsightsContent(allPrayerLogs: List<com.example.data.db.PrayerLogEntity>) {
+fun PersonalLogInsightsContent(
+    allPrayerLogs: List<com.example.data.db.PrayerLogEntity>,
+    prayerDayDateString: String = ""
+) {
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
     if (allPrayerLogs.isEmpty()) {
         Box(
@@ -2762,9 +2789,17 @@ fun PersonalLogInsightsContent(allPrayerLogs: List<com.example.data.db.PrayerLog
         return
     }
 
-    val analyticsData = remember(allPrayerLogs) {
+    val anchorToday = remember(prayerDayDateString) {
+        try {
+            if (prayerDayDateString.isNotBlank()) java.time.LocalDate.parse(prayerDayDateString) else java.time.LocalDate.now()
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+    }
+
+    val analyticsData = remember(allPrayerLogs, anchorToday) {
         var streak = 0
-        var prevDate = java.time.LocalDate.now()
+        var prevDate = anchorToday
         val sorted = allPrayerLogs.sortedByDescending { it.date }
         for (log in sorted) {
             val logDate = java.time.LocalDate.parse(log.date)
@@ -2777,11 +2812,11 @@ fun PersonalLogInsightsContent(allPrayerLogs: List<com.example.data.db.PrayerLog
                 streak++
                 prevDate = logDate
             } else {
-                if (streak > 0 || logDate.isBefore(java.time.LocalDate.now())) break
+                if (streak > 0 || logDate.isBefore(anchorToday)) break
             }
         }
 
-        val weekAgo = java.time.LocalDate.now().minusDays(7)
+        val weekAgo = anchorToday.minusDays(7)
         val weekLogs = allPrayerLogs.filter { java.time.LocalDate.parse(it.date).isAfter(weekAgo) }
         var totalPrayersWeek = 0
         var completedPrayersWeek = 0
@@ -2789,7 +2824,7 @@ fun PersonalLogInsightsContent(allPrayerLogs: List<com.example.data.db.PrayerLog
 
         weekLogs.forEach { log ->
             val logDate = java.time.LocalDate.parse(log.date)
-            if (logDate.isBefore(java.time.LocalDate.now()) || logDate.isEqual(java.time.LocalDate.now())) {
+            if (logDate.isBefore(anchorToday) || logDate.isEqual(anchorToday)) {
                 totalPrayersWeek += 5
                 if (log.fajrCompleted) { completedPrayersWeek++; fajrComp++ }
                 if (log.dhuhrCompleted) { completedPrayersWeek++; dhuhrComp++ }
@@ -2838,8 +2873,8 @@ fun PersonalLogInsightsContent(allPrayerLogs: List<com.example.data.db.PrayerLog
 @Composable
 fun InsightCard(title: String, value: String, modifier: Modifier = Modifier) {
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-    val cardBg = if (isDarkTheme) Color(0xFF20201E) else Color.semanticSurface
-    val cardBorder = if (isDarkTheme) BorderStroke(1.dp, Color(0xFF3A3836)) else BorderStroke(1.dp, Color(0xFFD5D1C9))
+    val cardBg = if (isDarkTheme) Color(0xFF1F1E26) else Color.semanticSurface
+    val cardBorder = if (isDarkTheme) BorderStroke(1.dp, Color(0xFF2E2C37)) else BorderStroke(1.dp, Color(0xFFD5D1C9))
     val titleColor = if (isDarkTheme) Color(0xFFB8B5B0) else Color(0xFF66635E)
     val valueColor = if (isDarkTheme) Color(0xFFFFFFFF) else Color(0xFF1E1D1A)
 

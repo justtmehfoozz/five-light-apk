@@ -658,10 +658,16 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                 val dailyReflection by viewModel.dailyReflectionState.collectAsStateWithLifecycle()
                                 val quranTranslation by viewModel.quranTranslation.collectAsStateWithLifecycle()
                                 val isFriday by viewModel.isFriday.collectAsStateWithLifecycle()
+                                val prayerDayTimes by viewModel.prayerDayTimes.collectAsStateWithLifecycle()
+                                val prayerDayDateString by viewModel.prayerDayDateString.collectAsStateWithLifecycle()
+                                val isPrayerDayFriday by viewModel.isPrayerDayFriday.collectAsStateWithLifecycle()
 
                                 HomeScreen(
                                     nextPrayer = nextPrayer,
                                     prayerTimes = prayerTimes,
+                                    prayerDayTimes = prayerDayTimes,
+                                    prayerDayDateString = prayerDayDateString,
+                                    isPrayerDayFriday = isPrayerDayFriday,
                                     qadaCounts = qadaCounts,
                                     qadaEverAdded = qadaEverAdded,
                                     onUpdateQadaCount = { p, c -> viewModel.updateQadaCount(p, c) },
@@ -1131,7 +1137,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     if (showPrayerJourneyOverlay) {
                         val journeyNodes by viewModel.prayerJourneyNodes.collectAsStateWithLifecycle()
                         val journeyTodayLog by viewModel.todayPrayerLog.collectAsStateWithLifecycle()
-                        val journeyTodayDate by viewModel.currentDateString.collectAsStateWithLifecycle()
+                        val journeyTodayDate by viewModel.prayerDayDateString.collectAsStateWithLifecycle()
                         val journeyPrayerTimes by viewModel.prayerTimes.collectAsStateWithLifecycle()
                         val journeyTimeFormat by viewModel.timeFormat.collectAsStateWithLifecycle()
                         com.example.ui.components.PrayerJourneySheet(
@@ -1659,7 +1665,7 @@ private fun CrashReportScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(Color(0xFF1E1E1E), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .background(Color(0xFF17161D), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                     .padding(12.dp)
             ) {
                 val scrollState = androidx.compose.foundation.rememberScrollState()

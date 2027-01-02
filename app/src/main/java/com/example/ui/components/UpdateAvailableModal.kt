@@ -223,7 +223,7 @@ fun UpdateAvailableModal(
 
     // FiveLight matte palette tuned to match Preferences v1.14 (12) pill & toggles
     val cardBackground = if (isDark) {
-        Color(0xFF141418).copy(alpha = 0.94f)
+        Color(0xFF17161D).copy(alpha = 0.94f)
     } else {
         Color(0xFFF6F5F2).copy(alpha = 0.96f)
     }

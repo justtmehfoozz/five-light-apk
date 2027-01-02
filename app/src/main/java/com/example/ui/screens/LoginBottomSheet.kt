@@ -88,9 +88,9 @@ fun LoginBottomSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    val sheetBgColor = if (isDark) Color(0xFF161619) else Color(0xFFFCFCFD)
+    val sheetBgColor = if (isDark) Color(0xFF17161D) else Color(0xFFFCFCFD)
     val scrimBgColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.45f)
-    val handleColor = if (isDark) Color(0xFF38383E) else Color(0xFFDCDCE0)
+    val handleColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFDCDCE0)
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -235,10 +235,10 @@ private fun MainLoginOptions(
 ) {
     val titleColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF141416)
     val subtitleColor = if (isDark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBgColor = if (isDark) Color(0xFF1F1F24) else Color(0xFFF7F7F8)
-    val cardBorderColor = if (isDark) Color(0xFF2E2E36) else Color(0xFFE6E6EB)
+    val cardBgColor = if (isDark) Color(0xFF1F1E26) else Color(0xFFF7F7F8)
+    val cardBorderColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFE6E6EB)
     val cardContentColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF18181B)
-    val dividerColor = if (isDark) Color(0xFF2E2E36) else Color(0xFFE8E8ED)
+    val dividerColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFE8E8ED)
     val dividerTextColor = if (isDark) Color(0xFF8E8E93) else Color(0xFF8E8E93)
 
     val registerBtnBg = if (isDark) Color(0xFFFFFFFF) else Color(0xFF141416)
