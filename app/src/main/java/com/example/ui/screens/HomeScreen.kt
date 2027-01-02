@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import com.example.ui.components.HeroPrayerReminderPill
 import com.example.ui.components.PrayerCardMenuState
+import com.example.ui.components.prayerCardDarkEdge
 import com.example.ui.components.PrayerStatusMorphMenuOverlay
 import com.example.ui.components.QuickActionGrooveDefaults
 import com.example.ui.components.REMINDER_CONFIRM_DURATION_MS
@@ -3711,10 +3712,12 @@ fun RightNowCard(
 ) {
     val isDark = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 20.dp),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        color = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface,
+        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -3845,11 +3848,14 @@ fun NaflPrayersSection(
             )
         }
 
+        val isDark = com.example.ui.theme.isAppInDarkTheme()
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 18.dp),
             shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            color = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface,
+            border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 naflPrayerItems.forEachIndexed { index, item ->
@@ -4014,8 +4020,8 @@ fun NaflEvidenceModalBottomSheet(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFF17161D) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                border = if (com.example.ui.theme.isAppInDarkTheme()) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
             ) {
                 Column(
                     modifier = Modifier

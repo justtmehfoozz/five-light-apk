@@ -65,7 +65,7 @@ fun ZawalInformationStrip(
     val zawalRedTitle = if (isDark) Color(0xFFFF6B6B) else Color(0xFFE5484D)
     val zawalBorderColor = zawalRedAccent.copy(alpha = if (isDark) 0.35f else 0.25f)
     val zawalContainerBg = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+        Color(0xFF17161D)
     } else {
         MaterialTheme.colorScheme.surface
     }
@@ -86,7 +86,7 @@ fun ZawalInformationStrip(
             shape = RoundedCornerShape(16.dp),
             color = zawalContainerBg,
             border = BorderStroke(1.dp, zawalBorderColor),
-            tonalElevation = 2.dp
+            tonalElevation = if (isDark) 0.dp else 2.dp
         ) {
             Row(
                 modifier = Modifier

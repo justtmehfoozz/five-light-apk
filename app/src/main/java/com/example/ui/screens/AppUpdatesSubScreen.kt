@@ -426,7 +426,7 @@ private fun UpdateStatusCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .background(if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFF17161D) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                 .padding(12.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

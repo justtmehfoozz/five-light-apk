@@ -222,7 +222,7 @@ fun ExpandedQuranPlayerSheet(
     val sheetBg = Color.semanticSurface
     val haptic = LocalHapticFeedback.current
 
-    val totalVerses = if (surah?.number == 1) 6 else (surah?.versesCount ?: 1)
+    val totalVerses = surah?.versesCount ?: 1
     val displayVerseNumber = currentVerseNumber ?: verse?.verseNumber ?: 1
 
     ModalBottomSheet(

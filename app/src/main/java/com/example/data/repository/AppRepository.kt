@@ -433,8 +433,131 @@ class AppRepository(
             .take(MAX_RECENTLY_READ_COUNT)
     }
 
+    private fun migrateAlFatihahPrefsIfNeeded() {
+        val p = prefs ?: return
+        if (p.getBoolean("al_fatihah_ayah_offset_migrated_v1", false)) return
+        val editor = p.edit()
+
+        val lastSurah = p.getInt("last_read_surah", -1)
+        if (lastSurah == 1) {
+            val oldVerse = p.getInt("last_read_verse", 1)
+            if (oldVerse in 0..6) {
+                val newVerse = if (oldVerse == 0) 1 else (oldVerse + 1).coerceAtMost(7)
+                editor.putInt("last_read_verse", newVerse)
+                editor.putInt("last_read_verse_index", (newVerse - 1).coerceIn(0, 6))
+            }
+        }
+
+        val recentJson = p.getString("recently_read_json", null)
+        if (!recentJson.isNullOrBlank()) {
+            try {
+                val array = org.json.JSONArray(recentJson)
+                var hasCanonicalSeven = false
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    if (obj.optInt("surahNumber", -1) == 1 && obj.optInt("verseNumber", 1) == 7) {
+                        hasCanonicalSeven = true
+                        break
+                    }
+                }
+                if (!hasCanonicalSeven) {
+                    var changed = false
+                    for (i in 0 until array.length()) {
+                        val obj = array.getJSONObject(i)
+                        if (obj.optInt("surahNumber", -1) == 1) {
+                            val oldVerse = obj.optInt("verseNumber", 1)
+                            if (oldVerse in 0..6) {
+                                val newVerse = if (oldVerse == 0) 1 else (oldVerse + 1).coerceAtMost(7)
+                                obj.put("verseNumber", newVerse)
+                                obj.put("verseIndex", (newVerse - 1).coerceIn(0, 6))
+                                changed = true
+                            }
+                        }
+                    }
+                    if (changed) {
+                        editor.putString("recently_read_json", array.toString())
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        appContext?.getSharedPreferences("quran_scroll_memory", Context.MODE_PRIVATE)?.let { scrollPrefs ->
+            if (scrollPrefs.contains("surah_1")) {
+                val oldIdx = scrollPrefs.getInt("surah_1", 0)
+                if (oldIdx in 0..5) {
+                    scrollPrefs.edit().putInt("surah_1", oldIdx + 1).apply()
+                }
+            }
+        }
+
+        editor.putBoolean("al_fatihah_ayah_offset_migrated_v1", true).apply()
+    }
+
+    suspend fun migrateAlFatihahBookmarksIfNeeded() {
+        val p = prefs ?: return
+        if (p.getBoolean("al_fatihah_bookmarks_migrated_v1", false)) return
+        val ctx = appContext
+        try {
+            // Migrate cached surah_1 audio filenames (old verse_1.mp3 held 001002.mp3, etc.)
+            if (ctx != null) {
+                val dir = com.example.data.audio.QuranAudioRepository.getAudioDirectory(ctx, surahNumber = 1)
+                if (dir.exists()) {
+                    for (v in 6 downTo 1) {
+                        val oldFile = java.io.File(dir, "verse_$v.mp3")
+                        val newFile = java.io.File(dir, "verse_${v + 1}.mp3")
+                        if (oldFile.exists() && !newFile.exists()) {
+                            oldFile.renameTo(newFile)
+                        }
+                    }
+                    val v0 = java.io.File(dir, "verse_0.mp3")
+                    val v1 = java.io.File(dir, "verse_1.mp3")
+                    if (v0.exists() && !v1.exists()) {
+                        v0.renameTo(v1)
+                    }
+                }
+            }
+
+            // Migrate quran_bookmarks rows for Surah 1 (+1), skipping Mushaf canonical entries
+            val fatihahRows = db.bookmarkDao().getBookmarksForSurahDirect(1)
+            val alreadyCanonical = fatihahRows.any { it.verseNumber == 7 }
+            if (!alreadyCanonical && fatihahRows.isNotEmpty()) {
+                val existingTargets = HashSet<Int>()
+                val sortedDesc = fatihahRows.sortedByDescending { it.verseNumber }
+                for (row in sortedDesc) {
+                    val oldV = row.verseNumber
+                    val isFromMushaf = db.mushafBookmarkDao().countTabsForAyah(1, oldV) > 0
+                    if (isFromMushaf || oldV !in 0..6) {
+                        existingTargets.add(oldV)
+                        continue
+                    }
+                    val newV = if (oldV == 0) 1 else (oldV + 1).coerceAtMost(7)
+                    if (existingTargets.contains(newV)) {
+                        // Avoid duplicate active rows targeting the same canonical ayah
+                        db.bookmarkDao().removeBookmark(1, oldV)
+                        continue
+                    }
+                    val canonicalVerse = ctx?.let { com.example.data.util.QuranData.getVerse(it, 1, newV) }
+                    db.bookmarkDao().addBookmark(
+                        row.copy(
+                            verseNumber = newV,
+                            verseTextArabic = canonicalVerse?.textArabic ?: row.verseTextArabic,
+                            verseTextTranslation = canonicalVerse?.textEnglish ?: row.verseTextTranslation,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                    existingTargets.add(newV)
+                }
+            }
+            p.edit().putBoolean("al_fatihah_bookmarks_migrated_v1", true).apply()
+        } catch (e: Exception) {
+            android.util.Log.e("AppRepository", "Al-Fatihah bookmark migration failed", e)
+        }
+    }
+
     // Quran Last Read Position (validated against QuranData)
     private val initialLastRead: com.example.data.model.QuranLastRead? = run {
+        migrateAlFatihahPrefsIfNeeded()
         val surahNum = prefs?.getInt("last_read_surah", -1) ?: -1
         if (surahNum > 0) {
             normalizeReadingLocation(

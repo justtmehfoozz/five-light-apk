@@ -371,7 +371,11 @@ fun SereneBottomNavBar(
     }
 
     // Material theme colors
-    val targetDockBg = if (isSearchActive) Color.semanticControl else Color.semanticDockBackground
+    val targetDockBg = if (isSearchActive) {
+        if (isDark) Color(0xFF17161D) else Color.semanticControl
+    } else {
+        Color.semanticDockBackground
+    }
     val dockBg by animateColorAsState(targetValue = targetDockBg, animationSpec = DOCK_SPRING_COLOR, label = "dockBg")
 
     val lightSearchBorderColor = Color.semanticDockBorder
@@ -1828,7 +1832,7 @@ fun JumpToCurrentVerseControl(
         }
 
         val jumpSurfaceBg = if (isDark) {
-            Color(0xFF23222A)
+            Color(0xFF17161D)
         } else {
             Color.White
         }

@@ -75,6 +75,9 @@ interface BookmarkDao {
 
     @Query("SELECT * FROM quran_bookmarks")
     suspend fun getAllRawBookmarksDirect(): List<BookmarkEntity>
+
+    @Query("SELECT * FROM quran_bookmarks WHERE surahNumber = :surahNumber ORDER BY verseNumber DESC")
+    suspend fun getBookmarksForSurahDirect(surahNumber: Int): List<BookmarkEntity>
 }
 
 @Dao

@@ -235,7 +235,7 @@ private fun MainLoginOptions(
 ) {
     val titleColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF141416)
     val subtitleColor = if (isDark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBgColor = if (isDark) Color(0xFF1F1E26) else Color(0xFFF7F7F8)
+    val cardBgColor = if (isDark) Color(0xFF17161D) else Color(0xFFF7F7F8)
     val cardBorderColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFE6E6EB)
     val cardContentColor = if (isDark) Color(0xFFEDEDF0) else Color(0xFF18181B)
     val dividerColor = if (isDark) Color(0xFF2E2C37) else Color(0xFFE8E8ED)

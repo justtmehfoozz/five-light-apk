@@ -43,7 +43,7 @@ fun QuranPlannerTabContent(
         // Daily Goal Card
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            color = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFF17161D) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {

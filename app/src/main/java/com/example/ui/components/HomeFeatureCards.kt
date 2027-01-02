@@ -239,12 +239,13 @@ fun ContinueQuranSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
+                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 22.dp)
                 .testTag(if (validLastRead != null) "continue_reading_card" else "start_reading_quran_card"),
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 BoxWithConstraints(
@@ -463,9 +464,10 @@ fun ContinueQuranSection(
                     Surface(
                         onClick = { onSelectRecentItem(surahNum, verseNum) },
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        color = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
+                            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 16.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("recent_read_chip_${surahNum}_${verseNum}")
                     ) {
@@ -512,12 +514,13 @@ fun TonightCompactCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 18.dp)
             .testTag("tonight_compact_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -733,12 +736,13 @@ fun TonightCard(
                 alpha = cardAlpha.value
                 scaleX = cardScale.value
                 scaleY = cardScale.value
-            },
+            }
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 22.dp),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF494556).copy(alpha = 0.22f) else Color(0xFF8D6B1E).copy(alpha = 0.16f))
+        border = if (isDark) null else BorderStroke(1.dp, Color(0xFF8D6B1E).copy(alpha = 0.16f))
     ) {
         Column(
             modifier = Modifier
@@ -1021,12 +1025,13 @@ fun NextOpportunityCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 22.dp)
             .testTag("next_opportunity_card"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -1104,12 +1109,13 @@ fun FiveLightMomentCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 22.dp)
             .testTag("fivelight_moment_card"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -1201,15 +1207,17 @@ fun CalendarEventMomentCard(
     eventMoment: CalendarEventMoment,
     modifier: Modifier = Modifier
 ) {
+    val isDark = isAppInDarkTheme()
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 22.dp)
             .testTag("calendar_event_moment_card"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = if (isDark) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -1279,12 +1287,13 @@ fun ReflectionOfTheDayCard(
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-    val cardBg = MaterialTheme.colorScheme.surface
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val cardBg = if (isDarkTheme) Color.Transparent else MaterialTheme.colorScheme.surface
+    val cardBorder = if (isDarkTheme) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDarkTheme, cornerRadius = 22.dp)
             .testTag("reflection_of_day_card"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
@@ -1430,12 +1439,13 @@ fun WeeklyWorshipOverviewCard(
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-    val cardBg = MaterialTheme.colorScheme.surface
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val cardBg = if (isDarkTheme) Color.Transparent else MaterialTheme.colorScheme.surface
+    val cardBorder = if (isDarkTheme) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDarkTheme, cornerRadius = 22.dp)
             .testTag("weekly_worship_overview_card"),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
@@ -2262,8 +2272,8 @@ fun PersonalLogMonthContent(
         // Summary Bar
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = Color.semanticControl,
-            border = BorderStroke(1.dp, Color.semanticBorder),
+            color = if (isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl,
+            border = if (isAppInDarkTheme()) null else BorderStroke(1.dp, Color.semanticBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -2338,13 +2348,13 @@ fun PersonalLogMonthContent(
 
                             // Heatmap styling according to 5 daily prayers completion
                             val cellBg = when {
-                                isCellFuture -> Color.semanticControl.copy(alpha = 0.25f)
+                                isCellFuture -> if (isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl.copy(alpha = 0.25f)
                                 completedCount == 5 -> Color.semanticPrimaryAccent
                                 completedCount == 4 -> Color.semanticPrimaryAccent.copy(alpha = 0.75f)
                                 completedCount == 3 -> Color.semanticPrimaryAccent.copy(alpha = 0.55f)
                                 completedCount == 2 -> Color.semanticPrimaryAccent.copy(alpha = 0.35f)
                                 completedCount == 1 -> Color.semanticPrimaryAccent.copy(alpha = 0.18f)
-                                else -> Color.semanticControl.copy(alpha = 0.45f)
+                                else -> if (isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl.copy(alpha = 0.45f)
                             }
 
                             val textColor = when {
@@ -2664,7 +2674,7 @@ fun PersonalLogDayDetailSheet(
             // Summary Status Pill
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (completedCount == 5) Color.semanticPrimaryAccent else Color.semanticControl,
+                color = if (completedCount == 5) Color.semanticPrimaryAccent else if (isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl,
                 border = BorderStroke(1.dp, if (completedCount == 5) Color.semanticPrimaryAccent else Color.semanticBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2873,8 +2883,8 @@ fun PersonalLogInsightsContent(
 @Composable
 fun InsightCard(title: String, value: String, modifier: Modifier = Modifier) {
     val isDarkTheme = MaterialTheme.colorScheme.background.run { (red * 0.299f + green * 0.587f + blue * 0.114f) < 0.5f }
-    val cardBg = if (isDarkTheme) Color(0xFF1F1E26) else Color.semanticSurface
-    val cardBorder = if (isDarkTheme) BorderStroke(1.dp, Color(0xFF2E2C37)) else BorderStroke(1.dp, Color(0xFFD5D1C9))
+    val cardBg = if (isDarkTheme) Color.Transparent else Color.semanticSurface
+    val cardBorder = if (isDarkTheme) null else BorderStroke(1.dp, Color(0xFFD5D1C9))
     val titleColor = if (isDarkTheme) Color(0xFFB8B5B0) else Color(0xFF66635E)
     val valueColor = if (isDarkTheme) Color(0xFFFFFFFF) else Color(0xFF1E1D1A)
 
@@ -2882,7 +2892,7 @@ fun InsightCard(title: String, value: String, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(12.dp),
         color = cardBg,
         border = cardBorder,
-        modifier = modifier
+        modifier = modifier.prayerCardDarkEdge(isDark = isDarkTheme, cornerRadius = 12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -2974,8 +2984,9 @@ fun QadaRow(
     var isProcessing by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    val cardBg = Color.semanticControl
-    val cardBorder = BorderStroke(1.dp, Color.semanticBorder)
+    val isDark = isAppInDarkTheme()
+    val cardBg = if (isDark) Color.Transparent else Color.semanticControl
+    val cardBorder = if (isDark) null else BorderStroke(1.dp, Color.semanticBorder)
     val titleColor = Color.semanticPrimaryText
     val buttonBg = Color.semanticPrimaryAccent
     val buttonFg = Color.semanticAccentForeground
@@ -2984,7 +2995,9 @@ fun QadaRow(
         shape = RoundedCornerShape(12.dp),
         color = cardBg,
         border = cardBorder,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -3207,14 +3220,16 @@ fun PersonalLogPrayerRow(
         label = "noteInputBorderColorAnim"
     )
 
-    val cardBg = Color.semanticControl
-    val cardBorder = BorderStroke(1.dp, Color.semanticBorder)
+    val isDark = isAppInDarkTheme()
+    val cardBg = if (isDark) Color.Transparent else Color.semanticControl
+    val cardBorder = if (isDark) null else BorderStroke(1.dp, Color.semanticBorder)
     val prayerNameColor = Color.semanticPrimaryText
     val prayerArabicColor = Color.semanticSecondaryText
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .prayerCardDarkEdge(isDark = isDark, cornerRadius = 16.dp)
             .bringIntoViewRequester(bringIntoViewRequester)
             .testTag("personal_log_row_${prayerName.name.lowercase()}"),
         shape = RoundedCornerShape(16.dp),

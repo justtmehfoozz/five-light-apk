@@ -407,22 +407,10 @@ fun QuranScreen(
                 QuranData.getSurahOverview(context, selectedSurah.number)
             }
 
-            val displayVerses = remember(selectedSurah.number, verses) {
-                if (selectedSurah.number == 1 && verses.size == 7) {
-                    // Exclude duplicate Bismillah (first raw item) and present the 6 actual verses numbered 1..6
-                    verses.drop(1).mapIndexed { index, v ->
-                        v.copy(
-                            verseNumber = index + 1,
-                            verseKey = "1:${index + 1}"
-                        )
-                    }
-                } else {
-                    verses
-                }
-            }
+            val displayVerses = verses
 
             val hasBismillah = remember(selectedSurah.number, displayVerses) {
-                selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }
+                selectedSurah.number != 1 && selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }
             }
 
             // Track whether the user actively scrolled during this reading session so
@@ -718,7 +706,7 @@ fun QuranScreen(
                                         ),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
-                                        if (selectedSurah.number != 9 && displayVerses.none { it.verseNumber == 0 }) {
+                                        if (hasBismillah) {
                                             item(
                                                 key = "bismillah_header_${selectedSurah.number}",
                                                 contentType = "bismillah_header"
@@ -1158,8 +1146,8 @@ fun QuranScreen(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.semanticControl,
-                        unfocusedContainerColor = Color.semanticControl,
+                        focusedContainerColor = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl,
+                        unfocusedContainerColor = if (com.example.ui.theme.isAppInDarkTheme()) Color(0xFF17161D) else Color.semanticControl,
                         focusedBorderColor = if (com.example.ui.theme.isAppInDarkTheme()) Color.semanticPrimaryAccent else Color.semanticDockBorder,
                         unfocusedBorderColor = if (com.example.ui.theme.isAppInDarkTheme()) Color.semanticBorder else Color.semanticDockBorder,
                         focusedTextColor = Color.semanticPrimaryText,
@@ -1877,7 +1865,7 @@ fun SurahListItem(
                             }
                         }
                         Text(
-                            text = "${surah.englishTranslation} • ${if (surah.number == 1) 6 else surah.versesCount} verses",
+                            text = "${surah.englishTranslation} • ${surah.versesCount} verses",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isDark) Color(0xFFA8A8A2) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1996,7 +1984,7 @@ fun SurahQuickActionSheet(
                         color = if (isDark) Color(0xFFF2F2EE) else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${surah.englishTranslation} • ${if (surah.number == 1) 6 else surah.versesCount} verses",
+                        text = "${surah.englishTranslation} • ${surah.versesCount} verses",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isDark) Color(0xFFA8A8A2) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2138,7 +2126,7 @@ fun SurahQuickActionSheet(
 
             // Action 3: Jump to Last Read Verse (if history exists)
             if (savedVerseIndex != null) {
-                val totalSurahVerses = if (surah.number == 1) 6 else surah.versesCount
+                val totalSurahVerses = surah.versesCount
                 val verseNum = (savedVerseIndex + 1).coerceAtMost(totalSurahVerses)
                 Row(
                     modifier = Modifier

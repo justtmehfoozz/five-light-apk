@@ -813,6 +813,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 QuranData.preload(getApplication())
+                repository.migrateAlFatihahBookmarksIfNeeded()
+                QuranData.preloadWordExplorer(getApplication())
                 loadSurahVerses(QuranData.SURAHS_DIRECTORY[0])
                 refreshDownloadStates()
 
@@ -1779,7 +1781,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                             if (userWantsPlayback) {
                                 _audioProgress.value = 0f
                                 val nextVerseNum = verse.verseNumber + 1
-                                val totalVerses = if (verse.surahNumber == 1) 6 else (QuranData.SURAHS_DIRECTORY.find { it.number == verse.surahNumber }?.versesCount ?: 1)
+                                val totalVerses = QuranData.SURAHS_DIRECTORY.find { it.number == verse.surahNumber }?.versesCount ?: 1
                                 if (nextVerseNum > totalVerses) {
                                     updateSurahProgress(verse.surahNumber, 1.0f)
                                     stopAudio()
@@ -1863,31 +1865,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
         updateSurahProgress(surahNumber, initialSurahProg)
 
         activePlaybackJob = viewModelScope.launch(Dispatchers.IO) {
-            val nextVerse: Verse? = if (surahNumber == 1) {
-                if (verseNumber == 0) {
-                    QuranData.getSurahBismillah(1)
-                } else if (verseNumber in 1..6) {
-                    val rawVerses = QuranData.getVersesForSurah(getApplication(), 1)
-                    if (rawVerses.size >= 7 && verseNumber < rawVerses.size) {
-                        val raw = rawVerses[verseNumber]
-                        raw.copy(verseNumber = verseNumber, verseKey = "1:$verseNumber")
-                    } else {
-                        null
-                    }
-                } else {
-                    null
-                }
+            val currentVerses = if (_selectedSurah.value?.number == surahNumber && _surahVerses.value.isNotEmpty()) {
+                _surahVerses.value
             } else {
-                val currentVerses = if (_selectedSurah.value?.number == surahNumber && _surahVerses.value.isNotEmpty()) {
-                    _surahVerses.value
-                } else {
-                    QuranData.getVersesForSurah(getApplication(), surahNumber)
-                }
-                if (verseNumber == 0) {
-                    QuranData.getSurahBismillah(surahNumber)
-                } else {
-                    currentVerses.find { it.verseNumber == verseNumber }
-                }
+                QuranData.getVersesForSurah(getApplication(), surahNumber)
+            }
+            val nextVerse: Verse? = if (verseNumber == 0 && surahNumber != 1 && surahNumber != 9) {
+                QuranData.getSurahBismillah(surahNumber)
+            } else {
+                currentVerses.find { it.verseNumber == verseNumber }
             }
 
             withContext(Dispatchers.Main) {
@@ -1918,7 +1904,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                     startProgressTracker()
                 } catch (e: Exception) {
                     val sNum = _playingSurahNumber.value ?: _selectedSurah.value?.number ?: 1
-                    val minV = if (sNum != 9) 0 else 1
+                    val minV = if (sNum != 1 && sNum != 9) 0 else 1
                     val vNum = _playingVerseNumber.value ?: minV
                     playVerseByNumber(sNum, vNum)
                 }
@@ -1928,7 +1914,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
                     reloadAndPlayVerse(curVerse)
                 } else {
                     val sNum = _playingSurahNumber.value ?: _selectedSurah.value?.number ?: 1
-                    val minV = if (sNum != 9) 0 else 1
+                    val minV = if (sNum != 1 && sNum != 9) 0 else 1
                     val vNum = _playingVerseNumber.value ?: minV
                     playVerseByNumber(sNum, vNum)
                 }
@@ -1939,8 +1925,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun playNextVerseAudio() {
         userWantsPlayback = true
         val sNum = _playingSurahNumber.value ?: _selectedSurah.value?.number ?: 1
-        val maxV = if (sNum == 1) 6 else (QuranData.SURAHS_DIRECTORY.find { it.number == sNum }?.versesCount ?: _surahVerses.value.size)
-        val currentV = _playingVerseNumber.value ?: 0
+        val maxV = QuranData.SURAHS_DIRECTORY.find { it.number == sNum }?.versesCount ?: _surahVerses.value.size
+        val currentV = _playingVerseNumber.value ?: if (sNum != 1 && sNum != 9) 0 else 1
         val nextV = currentV + 1
         if (nextV <= maxV) {
             playVerseByNumber(sNum, nextV)
@@ -1953,7 +1939,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Se
     fun playPreviousVerseAudio() {
         userWantsPlayback = true
         val sNum = _playingSurahNumber.value ?: _selectedSurah.value?.number ?: 1
-        val minV = if (sNum != 9) 0 else 1
+        val minV = if (sNum != 1 && sNum != 9) 0 else 1
         val currentV = _playingVerseNumber.value ?: minV
         val now = System.currentTimeMillis()
         val currentPos = try { mediaPlayer?.currentPosition ?: 0 } catch (e: Exception) { 0 }

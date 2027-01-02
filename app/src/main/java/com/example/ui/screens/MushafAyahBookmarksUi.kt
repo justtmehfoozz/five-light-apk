@@ -516,7 +516,7 @@ internal fun MushafAyahActionSheet(
                             .fillMaxWidth()
                             .padding(top = 12.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.70f))
+                            .background(if (isDark) MushafDarkSheetBg else Color.semanticControl.copy(alpha = 0.70f))
                             .border(
                                 0.75.dp,
                                 if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.6f),

@@ -1237,7 +1237,7 @@ internal fun MushafIndexSheet(
                         .padding(horizontal = 16.dp)
                         .height(48.dp)
                         .clip(CircleShape)
-                        .background(if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.88f))
+                        .background(if (isDark) MushafDarkSheetBg else Color.semanticControl.copy(alpha = 0.88f))
                         .border(
                             0.75.dp,
                             if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.7f),

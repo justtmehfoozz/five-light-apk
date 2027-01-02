@@ -617,3 +617,21 @@ fun Modifier.neumorphicCircularDialWell(
     }
 }
 
+/**
+ * Applies the exact dark-mode prayer card fill (#17161D), soft dual outer shadows,
+ * and top-edge gradient specular rim (with no 1dp full outline). No-op in light mode.
+ */
+@Composable
+fun Modifier.prayerCardDarkEdge(
+    isDark: Boolean,
+    cornerRadius: Dp
+): Modifier = if (isDark) {
+    this.neumorphicRaisedSurface(
+        colors = com.example.ui.theme.DarkQuickChipGrooveColors,
+        isDark = true,
+        pressProgressProvider = { 0f },
+        cornerRadius = cornerRadius
+    )
+} else {
+    this
+}

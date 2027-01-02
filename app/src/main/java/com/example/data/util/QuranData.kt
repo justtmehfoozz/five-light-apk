@@ -206,6 +206,21 @@ object QuranData {
     @Volatile
     private var cachedLemmaOccurrencesMap: Map<String, List<String>>? = null
 
+    @Volatile
+    private var cachedRootStatsMap: Map<String, com.example.data.model.WordIndexStats>? = null
+
+    @Volatile
+    private var cachedLemmaStatsMap: Map<String, com.example.data.model.WordIndexStats>? = null
+
+    @Volatile
+    private var cachedExactStatsMap: Map<String, com.example.data.model.WordIndexStats>? = null
+
+    @Volatile
+    private var cachedRootLemmasMap: Map<String, List<com.example.data.model.WordLemmaSummary>>? = null
+
+    @Volatile
+    private var cachedWordExplorerReady: Boolean = false
+
     fun getSurahById(surahNumber: Int): Surah? {
         return SURAHS_DIRECTORY.find { it.number == surahNumber }
     }
@@ -279,11 +294,11 @@ object QuranData {
 
     /**
      * Standalone Surah-level Bismillah metadata.
-     * Returns null for Surah At-Tawbah (9).
-     * For Surahs 2..114, returns the Bismillah header entity with verseNumber = 0 and verseKey = "$surahNumber:0".
+     * Returns null for Surah Al-Fatihah (1, where Bismillah is Ayah 1) and Surah At-Tawbah (9).
+     * For Surahs 2..114 (except 9), returns the Bismillah header entity with verseNumber = 0 and verseKey = "$surahNumber:0".
      */
     fun getSurahBismillah(surahNumber: Int): Verse? {
-        if (surahNumber == 9) return null
+        if (surahNumber == 1 || surahNumber == 9) return null
         return Verse(
             surahNumber = surahNumber,
             verseNumber = 0,
@@ -662,6 +677,7 @@ object QuranData {
     }
 
     private val ARABIC_DIACRITICS_REGEX = Regex("[\u064B-\u065F\u0670\u0671]")
+    private val ARABIC_DIACRITICS_KEEP_MADDAH_REGEX = Regex("[\u064B-\u0652\u0654-\u065F\u0670\u0671]")
 
     fun normalizeArabic(text: String): String {
         return text.replace(ARABIC_DIACRITICS_REGEX, "")
@@ -673,22 +689,27 @@ object QuranData {
             .replace('ة', 'ه')
     }
 
+    /**
+     * Normalized matching key for exact-word lookup.
+     * For Quranic Initials (huruf muqatta'at), retains maddah above (U+0653) and prefixes "qi:"
+     * so disconnected letters like الٓمٓ match only themselves (6 times) and never collide with أَلَمْ.
+     */
+    fun normalizeArabicForWordMatch(text: String, partOfSpeech: String = ""): String {
+        return if (partOfSpeech == "Quranic Initials") {
+            "qi:" + text.replace(ARABIC_DIACRITICS_KEEP_MADDAH_REGEX, "")
+                .replace('ٱ', 'ا')
+        } else {
+            normalizeArabic(text)
+        }
+    }
+
     fun getQuranLensInfoForVerse(
         context: Context,
         surahNumber: Int,
         verseNumber: Int,
         translation: com.example.data.model.QuranTranslation = com.example.data.model.QuranTranslation.ENGLISH
     ): com.example.data.model.QuranLensInfo {
-        val verse = if (surahNumber == 1) {
-            if (verseNumber == 0) {
-                getSurahBismillah(1)
-            } else if (verseNumber in 1..6) {
-                val raw = getVerse(context, 1, verseNumber + 1)
-                raw?.copy(verseNumber = verseNumber, verseKey = "1:$verseNumber")
-            } else {
-                getVerse(context, surahNumber, verseNumber)
-            }
-        } else if (verseNumber == 0) {
+        val verse = if (verseNumber == 0) {
             getSurahBismillah(surahNumber)
         } else {
             getVerse(context, surahNumber, verseNumber)
@@ -747,20 +768,67 @@ object QuranData {
     }
 
     /**
-     * Phase 2: Arabic Word Explorer methods
+     * Phase 2: Arabic Word Explorer methods & cached indexes
      */
+    private class MutableStatsBuilder {
+        var wordCount: Int = 0
+        val ayahRefs = ArrayList<String>()
+        val surahCounts = IntArray(114)
+        var lastVerseKey: String? = null
+
+        fun add(verseKey: String, surahNumber: Int) {
+            wordCount++
+            if (surahNumber in 1..114) {
+                surahCounts[surahNumber - 1]++
+            }
+            if (lastVerseKey != verseKey) {
+                ayahRefs.add(verseKey)
+                lastVerseKey = verseKey
+            }
+        }
+
+        fun build(): com.example.data.model.WordIndexStats = com.example.data.model.WordIndexStats(
+            wordCount = wordCount,
+            ayahCount = ayahRefs.size,
+            surahWordCounts = surahCounts.toList(),
+            ayahRefs = ayahRefs
+        )
+    }
+
+    private class MutableRootLemmaBuilder {
+        var wordCount: Int = 0
+        var ayahCount: Int = 0
+        var lastVerseKey: String? = null
+
+        fun add(verseKey: String) {
+            wordCount++
+            if (lastVerseKey != verseKey) {
+                ayahCount++
+                lastVerseKey = verseKey
+            }
+        }
+    }
+
+    fun isWordExplorerLoaded(): Boolean = cachedWordExplorerReady
+
+    fun preloadWordExplorer(context: Context) {
+        ensureDataLoaded(context)
+        ensureWordExplorerLoaded(context)
+    }
+
     @Synchronized
     private fun ensureWordExplorerLoaded(context: Context) {
-        if (cachedVerseWordsMap != null && cachedRootOccurrencesMap != null && cachedLemmaOccurrencesMap != null) {
+        if (cachedWordExplorerReady) {
             return
         }
         try {
             val jsonString = context.assets.open("quran_word_explorer.json").bufferedReader().use { it.readText() }
             val rootObj = org.json.JSONObject(jsonString)
 
-            // 1. Verses words
+            // 1. Parse verses word lists
             val vObj = rootObj.getJSONObject("v")
             val vMap = HashMap<String, List<com.example.data.model.QuranWordInfo>>(6250)
+            val orderedEntries = ArrayList<Triple<Int, Int, String>>(6250)
             val vKeys = vObj.keys()
             while (vKeys.hasNext()) {
                 val verseKey = vKeys.next()
@@ -795,43 +863,93 @@ object QuranData {
                     )
                 }
                 vMap[verseKey] = wordList
+                orderedEntries.add(Triple(sNum, vNum, verseKey))
             }
+
+            // 2. Single canonical pass over all verses (sorted by surah, ayah) to build exact word,
+            // ayah, per-surah histogram, and root->lemma indexes.
+            orderedEntries.sortWith(compareBy<Triple<Int, Int, String>> { it.first }.thenBy { it.second })
+
+            val rootBuilders = HashMap<String, MutableStatsBuilder>(2000)
+            val lemmaBuilders = HashMap<String, MutableStatsBuilder>(5500)
+            val exactBuilders = HashMap<String, MutableStatsBuilder>(16000)
+            val rootLemmaBuilders = HashMap<String, HashMap<String, MutableRootLemmaBuilder>>(2000)
+
+            for ((sNum, _, verseKey) in orderedEntries) {
+                val words = vMap[verseKey] ?: continue
+                for (w in words) {
+                    if (w.root.isNotBlank()) {
+                        rootBuilders.getOrPut(w.root) { MutableStatsBuilder() }.add(verseKey, sNum)
+                        if (w.lemma.isNotBlank()) {
+                            val perLemma = rootLemmaBuilders.getOrPut(w.root) { HashMap() }
+                            perLemma.getOrPut(w.lemma) { MutableRootLemmaBuilder() }.add(verseKey)
+                        }
+                    }
+                    if (w.lemma.isNotBlank()) {
+                        lemmaBuilders.getOrPut(w.lemma) { MutableStatsBuilder() }.add(verseKey, sNum)
+                    }
+                    if (w.exactArabic.isNotBlank()) {
+                        val exactKey = normalizeArabicForWordMatch(w.exactArabic, w.partOfSpeech)
+                        exactBuilders.getOrPut(exactKey) { MutableStatsBuilder() }.add(verseKey, sNum)
+                    }
+                }
+            }
+
+            val rootStatsMap = HashMap<String, com.example.data.model.WordIndexStats>(rootBuilders.size)
+            val rMap = HashMap<String, List<String>>(rootBuilders.size)
+            for ((k, b) in rootBuilders) {
+                val stats = b.build()
+                rootStatsMap[k] = stats
+                rMap[k] = stats.ayahRefs
+            }
+
+            val lemmaStatsMap = HashMap<String, com.example.data.model.WordIndexStats>(lemmaBuilders.size)
+            val lMap = HashMap<String, List<String>>(lemmaBuilders.size)
+            for ((k, b) in lemmaBuilders) {
+                val stats = b.build()
+                lemmaStatsMap[k] = stats
+                lMap[k] = stats.ayahRefs
+            }
+
+            val exactStatsMap = HashMap<String, com.example.data.model.WordIndexStats>(exactBuilders.size)
+            for ((k, b) in exactBuilders) {
+                exactStatsMap[k] = b.build()
+            }
+
+            val rootLemmasMap = HashMap<String, List<com.example.data.model.WordLemmaSummary>>(rootLemmaBuilders.size)
+            for ((rootKey, lemmaMap) in rootLemmaBuilders) {
+                rootLemmasMap[rootKey] = lemmaMap.entries
+                    .map { (lemmaKey, lb) ->
+                        com.example.data.model.WordLemmaSummary(
+                            lemma = lemmaKey,
+                            wordCount = lb.wordCount,
+                            ayahCount = lb.ayahCount
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<com.example.data.model.WordLemmaSummary> { it.wordCount }
+                            .thenByDescending { it.ayahCount }
+                    )
+            }
+
             cachedVerseWordsMap = vMap
-
-            // 2. Root occurrences
-            val rObj = rootObj.getJSONObject("r")
-            val rMap = HashMap<String, List<String>>(rObj.length())
-            val rKeys = rObj.keys()
-            while (rKeys.hasNext()) {
-                val rootKey = rKeys.next()
-                val occArr = rObj.getJSONArray(rootKey)
-                val occList = ArrayList<String>(occArr.length())
-                for (i in 0 until occArr.length()) {
-                    occList.add(occArr.getString(i))
-                }
-                rMap[rootKey] = occList
-            }
+            cachedRootStatsMap = rootStatsMap
+            cachedLemmaStatsMap = lemmaStatsMap
+            cachedExactStatsMap = exactStatsMap
+            cachedRootLemmasMap = rootLemmasMap
             cachedRootOccurrencesMap = rMap
-
-            // 3. Lemma occurrences
-            val lObj = rootObj.getJSONObject("l")
-            val lMap = HashMap<String, List<String>>(lObj.length())
-            val lKeys = lObj.keys()
-            while (lKeys.hasNext()) {
-                val lemmaKey = lKeys.next()
-                val occArr = lObj.getJSONArray(lemmaKey)
-                val occList = ArrayList<String>(occArr.length())
-                for (i in 0 until occArr.length()) {
-                    occList.add(occArr.getString(i))
-                }
-                lMap[lemmaKey] = occList
-            }
             cachedLemmaOccurrencesMap = lMap
+            cachedWordExplorerReady = true
         } catch (e: Exception) {
             android.util.Log.e("QuranData", "Error loading Word Explorer data", e)
             cachedVerseWordsMap = emptyMap()
+            cachedRootStatsMap = emptyMap()
+            cachedLemmaStatsMap = emptyMap()
+            cachedExactStatsMap = emptyMap()
+            cachedRootLemmasMap = emptyMap()
             cachedRootOccurrencesMap = emptyMap()
             cachedLemmaOccurrencesMap = emptyMap()
+            cachedWordExplorerReady = true
         }
     }
 
@@ -846,18 +964,42 @@ object QuranData {
         return words.firstOrNull { it.tokenIndex == tokenIndex }
     }
 
-    fun getOccurrencesForRoot(context: Context, root: String): List<com.example.data.model.WordOccurrence> {
+    fun getRootLemmas(context: Context, root: String): List<com.example.data.model.WordLemmaSummary> {
         if (root.isBlank()) return emptyList()
         ensureWordExplorerLoaded(context)
-        ensureDataLoaded(context)
-        val verseRefs = cachedRootOccurrencesMap?.get(root) ?: emptyList()
+        return cachedRootLemmasMap?.get(root) ?: emptyList()
+    }
+
+    fun getStatsForRoot(context: Context, root: String): com.example.data.model.WordIndexStats? {
+        if (root.isBlank()) return null
+        ensureWordExplorerLoaded(context)
+        return cachedRootStatsMap?.get(root)
+    }
+
+    fun getStatsForLemma(context: Context, lemma: String): com.example.data.model.WordIndexStats? {
+        if (lemma.isBlank()) return null
+        ensureWordExplorerLoaded(context)
+        return cachedLemmaStatsMap?.get(lemma)
+    }
+
+    fun getStatsForExact(context: Context, exactArabic: String, partOfSpeech: String = ""): com.example.data.model.WordIndexStats? {
+        if (exactArabic.isBlank()) return null
+        ensureWordExplorerLoaded(context)
+        val key = normalizeArabicForWordMatch(exactArabic, partOfSpeech)
+        return cachedExactStatsMap?.get(key)
+    }
+
+    private fun buildOccurrencesFromRefs(
+        context: Context,
+        verseRefs: List<String>
+    ): List<com.example.data.model.WordOccurrence> {
         val occurrences = ArrayList<com.example.data.model.WordOccurrence>(verseRefs.size)
         for (ref in verseRefs) {
             val parts = ref.split(":")
             if (parts.size != 2) continue
             val sNum = parts[0].toIntOrNull() ?: continue
             val vNum = parts[1].toIntOrNull() ?: continue
-            val sMeta = SURAHS_DIRECTORY.find { it.number == sNum } ?: continue
+            val sMeta = SURAHS_DIRECTORY.getOrNull(sNum - 1) ?: continue
             val verse = getVerseByKey(context, ref)
             occurrences.add(
                 com.example.data.model.WordOccurrence(
@@ -874,32 +1016,148 @@ object QuranData {
         return occurrences
     }
 
+    fun getOccurrencesForRoot(context: Context, root: String): List<com.example.data.model.WordOccurrence> {
+        if (root.isBlank()) return emptyList()
+        ensureWordExplorerLoaded(context)
+        ensureDataLoaded(context)
+        val verseRefs = cachedRootOccurrencesMap?.get(root) ?: emptyList()
+        return buildOccurrencesFromRefs(context, verseRefs)
+    }
+
     fun getOccurrencesForLemma(context: Context, lemma: String): List<com.example.data.model.WordOccurrence> {
         if (lemma.isBlank()) return emptyList()
         ensureWordExplorerLoaded(context)
         ensureDataLoaded(context)
         val verseRefs = cachedLemmaOccurrencesMap?.get(lemma) ?: emptyList()
-        val occurrences = ArrayList<com.example.data.model.WordOccurrence>(verseRefs.size)
-        for (ref in verseRefs) {
-            val parts = ref.split(":")
-            if (parts.size != 2) continue
-            val sNum = parts[0].toIntOrNull() ?: continue
-            val vNum = parts[1].toIntOrNull() ?: continue
-            val sMeta = SURAHS_DIRECTORY.find { it.number == sNum } ?: continue
-            val verse = getVerseByKey(context, ref)
-            occurrences.add(
-                com.example.data.model.WordOccurrence(
-                    surahNumber = sNum,
-                    verseNumber = vNum,
-                    surahNameEnglish = sMeta.nameEnglish,
-                    surahNameArabic = sMeta.nameArabic,
-                    textArabic = verse?.textArabic ?: "",
-                    textEnglish = verse?.textEnglish ?: "",
-                    textRomanUrdu = verse?.textRomanUrdu ?: ""
-                )
-            )
+        return buildOccurrencesFromRefs(context, verseRefs)
+    }
+
+    fun getOccurrencesForExact(
+        context: Context,
+        exactArabic: String,
+        partOfSpeech: String = ""
+    ): List<com.example.data.model.WordOccurrence> {
+        if (exactArabic.isBlank()) return emptyList()
+        ensureWordExplorerLoaded(context)
+        ensureDataLoaded(context)
+        val key = normalizeArabicForWordMatch(exactArabic, partOfSpeech)
+        val verseRefs = cachedExactStatsMap?.get(key)?.ayahRefs ?: emptyList()
+        return buildOccurrencesFromRefs(context, verseRefs)
+    }
+
+    /**
+     * Resolves complete Word Explorer data for a word, respecting optional lemma filter when the
+     * word has a root, and falling back to normalized exact matching when neither root nor lemma exists.
+     */
+    fun getWordExplorerData(
+        context: Context,
+        wordInfo: com.example.data.model.QuranWordInfo,
+        selectedLemmaFilter: String? = null
+    ): com.example.data.model.WordExplorerData {
+        ensureDataLoaded(context)
+        ensureWordExplorerLoaded(context)
+
+        val rootLemmas = if (wordInfo.root.isNotBlank()) {
+            cachedRootLemmasMap?.get(wordInfo.root) ?: emptyList()
+        } else {
+            emptyList()
         }
-        return occurrences
+
+        val (mode, matchKey, stats) = when {
+            !selectedLemmaFilter.isNullOrBlank() -> {
+                val ls = cachedLemmaStatsMap?.get(selectedLemmaFilter)
+                Triple(com.example.data.model.WordMatchMode.LEMMA, selectedLemmaFilter, ls)
+            }
+            wordInfo.root.isNotBlank() && cachedRootStatsMap?.get(wordInfo.root) != null -> {
+                Triple(com.example.data.model.WordMatchMode.ROOT, wordInfo.root, cachedRootStatsMap?.get(wordInfo.root))
+            }
+            wordInfo.lemma.isNotBlank() && cachedLemmaStatsMap?.get(wordInfo.lemma) != null -> {
+                Triple(com.example.data.model.WordMatchMode.LEMMA, wordInfo.lemma, cachedLemmaStatsMap?.get(wordInfo.lemma))
+            }
+            else -> {
+                val exactKey = normalizeArabicForWordMatch(wordInfo.exactArabic, wordInfo.partOfSpeech)
+                Triple(com.example.data.model.WordMatchMode.EXACT, exactKey, cachedExactStatsMap?.get(exactKey))
+            }
+        }
+
+        val refs = stats?.ayahRefs ?: if (wordInfo.surahNumber > 0 && wordInfo.verseNumber > 0) {
+            listOf("${wordInfo.surahNumber}:${wordInfo.verseNumber}")
+        } else {
+            emptyList()
+        }
+        val occurrences = buildOccurrencesFromRefs(context, refs)
+
+        // Never report 0 for an actual tapped word in the Quran
+        val totalWords = (stats?.wordCount ?: 0).coerceAtLeast(if (refs.isNotEmpty()) refs.size else 1)
+        val totalAyahs = (stats?.ayahCount ?: 0).coerceAtLeast(refs.size.coerceAtLeast(1))
+        val surahCounts = stats?.surahWordCounts ?: List(114) { idx ->
+            if (idx + 1 == wordInfo.surahNumber) 1 else 0
+        }
+
+        return com.example.data.model.WordExplorerData(
+            mode = mode,
+            matchKey = matchKey,
+            totalWordCount = totalWords,
+            totalAyahCount = totalAyahs,
+            surahWordCounts = surahCounts,
+            rootLemmas = rootLemmas,
+            occurrences = occurrences
+        )
+    }
+
+    /**
+     * Human-readable count label that distinguishes total word occurrences from ayah counts.
+     * Never displays 0.
+     */
+    fun formatOccurrenceCountLine(wordCount: Int, ayahCount: Int): String {
+        val safeWords = wordCount.coerceAtLeast(1)
+        val safeAyahs = ayahCount.coerceAtLeast(1)
+        return when {
+            safeWords == 1 && safeAyahs == 1 -> "Appears once in the Quran"
+            safeAyahs == 1 -> "$safeWords times in 1 ayah"
+            else -> "$safeWords times in $safeAyahs ayahs"
+        }
+    }
+
+    /**
+     * Fixed one-line explanation for each part-of-speech tag present in quran_word_explorer.json.
+     */
+    fun getPartOfSpeechExplanation(pos: String): String? = when (pos.trim()) {
+        "Noun" -> "Names a person, place, thing, concept, or action."
+        "Verb" -> "Expresses an action, occurrence, or state of being."
+        "Preposition" -> "Links a following noun or pronoun to the rest of the phrase."
+        "Proper Noun" -> "Names a specific person, deity, place, or scripture."
+        "Relative Pronoun" -> "Introduces a clause describing a preceding noun (who, which, that)."
+        "Pronoun" -> "Stands in place of a noun or refers to a participant."
+        "Negative Particle" -> "Negates a statement, verb, or noun."
+        "Accusative Particle" -> "Marks the following noun in the accusative case for emphasis or connection."
+        "Adjective" -> "Describes a quality or attribute of a noun."
+        "Time Adverb" -> "Indicates when an action or state takes place."
+        "Demonstrative" -> "Points out a specific noun (this, that, these, those)."
+        "Conditional Particle" -> "Introduces a condition and links it to its result."
+        "Conjunction" -> "Connects words, phrases, or clauses together."
+        "Location Adverb" -> "Indicates where an action or state takes place."
+        "Subordinating Conjunction" -> "Introduces a dependent clause linked to a main clause."
+        "Restriction Particle" -> "Limits or restricts a statement to what follows it."
+        "Interrogative Particle" -> "Turns a statement into a question."
+        "Particle of Certainty" -> "Reinforces certainty or emphasis in a statement."
+        "Prohibition Particle" -> "Commands that an action not be done."
+        "Preventive Particle" -> "Stops a preceding particle from changing the next word's case."
+        "Retraction Particle" -> "Signals a turn, correction, or shift in thought."
+        "Exceptive Particle" -> "Excludes an item or group from a preceding statement."
+        "Inception Particle" -> "Introduces a new sentence or topic."
+        "Explanation Particle" -> "Clarifies or explains what preceded it."
+        "AMD" -> "Amendment particle: qualifies or contrasts a preceding statement (e.g. \"but\")."
+        "Particle of Interpretation" -> "Signals a clarification or rendering of what precedes it."
+        "Future Particle" -> "Marks a present-tense verb as referring to the future."
+        "Answer Particle" -> "Introduces a response to a question or condition."
+        "Exhortation Particle" -> "Urges or gently presses toward an action."
+        "Surprise Particle" -> "Draws sudden attention to what follows."
+        "AVR" -> "Aversion particle: firmly rejects or rebukes a statement (e.g. \"nay\")."
+        "Quranic Initials" -> "Disconnected opening letters (huruf muqatta'at) beginning certain surahs."
+        "Supplemental Particle" -> "Adds emphasis without altering the core sentence structure."
+        "Imperative Verbal Noun" -> "A noun used with the grammatical force of a command."
+        else -> null
     }
 }
 

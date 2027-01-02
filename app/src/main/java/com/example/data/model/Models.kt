@@ -367,3 +367,34 @@ data class WordOccurrence(
     }
 }
 
+enum class WordMatchMode {
+    ROOT,
+    LEMMA,
+    EXACT
+}
+
+@Immutable
+data class WordLemmaSummary(
+    val lemma: String,
+    val wordCount: Int,
+    val ayahCount: Int
+)
+
+@Immutable
+data class WordIndexStats(
+    val wordCount: Int,
+    val ayahCount: Int,
+    val surahWordCounts: List<Int>,
+    val ayahRefs: List<String>
+)
+
+@Immutable
+data class WordExplorerData(
+    val mode: WordMatchMode,
+    val matchKey: String,
+    val totalWordCount: Int,
+    val totalAyahCount: Int,
+    val surahWordCounts: List<Int>,
+    val rootLemmas: List<WordLemmaSummary>,
+    val occurrences: List<WordOccurrence>
+)

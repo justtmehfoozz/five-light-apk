@@ -18,6 +18,7 @@ import com.example.ui.theme.semanticWarning
 
 
 import com.example.ui.theme.*
+import com.example.ui.components.prayerCardDarkEdge
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -182,12 +183,14 @@ fun SmartPrayerNotificationsSubScreen(
 
             item {
                 OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                        containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                     ),
-                    border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                    border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier
@@ -243,12 +246,14 @@ fun SmartPrayerNotificationsSubScreen(
 
             item {
                 OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                        containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                     ),
-                    border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                    border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier
@@ -338,12 +343,14 @@ fun SmartPrayerNotificationsSubScreen(
 
             item {
                 OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(
-                        containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                        containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
                     ),
-                    border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                    border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -394,12 +401,14 @@ fun SmartPrayerNotificationsSubScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
-                            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                            border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -440,12 +449,14 @@ fun SmartPrayerNotificationsSubScreen(
                         }
 
                         OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
-                            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                            border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -468,12 +479,14 @@ fun SmartPrayerNotificationsSubScreen(
                         }
 
                         OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
-                            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                            border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -514,12 +527,14 @@ fun SmartPrayerNotificationsSubScreen(
                         }
 
                         OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
-                            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                            border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -560,12 +575,14 @@ fun SmartPrayerNotificationsSubScreen(
                         }
 
                         OutlinedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .prayerCardDarkEdge(isDark = isDark, cornerRadius = 12.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isDark) Color(0xFF1F1E26) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                containerColor = if (isDark) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ),
-                            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant)
+                            border = if (isDark) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(
                                 modifier = Modifier
