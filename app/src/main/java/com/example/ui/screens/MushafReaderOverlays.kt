@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AppearanceMode
 import com.example.data.model.Surah
 import com.example.data.mushaf.MushafBundle
+import com.example.data.mushaf.MushafJuzHizbData
 import com.example.data.mushaf.MushafSurahIndexItem
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.fiveLightDockGlass
@@ -390,6 +391,7 @@ internal fun MushafSliderDragPopup(
 internal fun MushafFloatingBottomPanel(
     currentPage: Int,
     totalPages: Int,
+    hizbLabel: String,
     savedPage: Int?,
     isDragging: Boolean,
     previewPage: Int,
@@ -451,7 +453,7 @@ internal fun MushafFloatingBottomPanel(
             isDark = isDark
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Row 1 (centre at 27% W from physical bottom): page number left, "Hizb" right.
+                // Row 1 (centre at 27% W from physical bottom): page number left, quarter Hizb label right.
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -472,7 +474,7 @@ internal fun MushafFloatingBottomPanel(
                     )
 
                     Text(
-                        text = "Hizb",
+                        text = hizbLabel,
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Normal,
                         fontSize = 13.sp,
@@ -704,7 +706,7 @@ private fun MushafSearchGlassIcon(
  * - Height/alpha fall smoothly from 8% W / 100% beside the handle to 2% W / 15% at the ends.
  * - Drag RIGHT increases page 1:1 and fractionally with no jumping (synchronous float state).
  * - Momentum continues in the drag direction only, then springs to the nearest tick.
- * - Popup opens on touch down and fades out immediately on release; page changes only on release.
+ * - Popup opens on touch down and fades out immediately on release; drags jump live via scrollToPage.
  */
 @Composable
 private fun MushafPageRuler(
@@ -1009,8 +1011,8 @@ internal fun MushafIndexSheet(
     val mutedText = Color.semanticMutedText
     val borderColor = Color.semanticBorder
     val accentTint = mushafAccentTint(isDark)
-    val accentFill = if (isDark) MushafAccentDark else Color(0xFF1D1B22)
-    val accentFg = Color.White
+    val accentFill = if (isDark) MushafDarkSelectedFill else Color(0xFF1D1B22)
+    val accentFg = if (isDark) MushafDarkSelectedContent else Color.White
 
     val listState = rememberLazyListState()
 
@@ -1120,8 +1122,12 @@ internal fun MushafIndexSheet(
                         .padding(horizontal = 16.dp)
                         .height(48.dp)
                         .clip(CircleShape)
-                        .background(Color.semanticControl.copy(alpha = if (isDark) 0.60f else 0.88f))
-                        .border(0.75.dp, borderColor.copy(alpha = 0.7f), CircleShape)
+                        .background(if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.88f))
+                        .border(
+                            0.75.dp,
+                            if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.7f),
+                            CircleShape
+                        )
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1306,44 +1312,73 @@ internal fun MushafIndexSheet(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     if (selectedTab == 0) {
-                        // Juz tab: placeholder until Juz and Hizb data are provided
-                        QuietEmptyState(
+                        val juzListState = rememberLazyListState()
+                        val surahNameByNumber = remember(bundle) {
+                            bundle.surahIndex.associate { it.surah.number to it.surah.nameEnglish }
+                        }
+                        val juzEntries = remember(bundle, surahNameByNumber) {
+                            MushafJuzHizbData.JUZ_STARTS.mapIndexed { idx, juzStart ->
+                                val juzNum = idx + 1
+                                val juzPage = bundle.getAyahStartPage(juzStart.surah, juzStart.ayah)
+                                    ?: bundle.getSurahStartPage(juzStart.surah)
+                                    ?: 1
+                                val firstHizbNum = juzNum * 2 - 1
+                                val secondHizbNum = juzNum * 2
+                                val hizbItems = listOf(firstHizbNum, secondHizbNum).map { hizbNum ->
+                                    val hStart = MushafJuzHizbData.hizbStartAyah(hizbNum)
+                                    val hPage = bundle.getAyahStartPage(hStart.surah, hStart.ayah)
+                                        ?: bundle.getSurahStartPage(hStart.surah)
+                                        ?: 1
+                                    MushafHizbIndexEntry(
+                                        hizbNumber = hizbNum,
+                                        surahName = surahNameByNumber[hStart.surah] ?: "Surah ${hStart.surah}",
+                                        ayahNumber = hStart.ayah,
+                                        startPage = hPage
+                                    )
+                                }
+                                MushafJuzIndexEntry(
+                                    juzNumber = juzNum,
+                                    surahName = surahNameByNumber[juzStart.surah] ?: "Surah ${juzStart.surah}",
+                                    ayahNumber = juzStart.ayah,
+                                    startPage = juzPage,
+                                    hizbs = hizbItems
+                                )
+                            }
+                        }
+                        val currentPageData = remember(bundle, currentPage) { bundle.getPage(currentPage) }
+                        val currentJuzNumber = remember(currentPageData) {
+                            MushafJuzHizbData.juzForPage(currentPageData)
+                        }
+                        val currentHizbNumber = remember(currentPageData) {
+                            MushafJuzHizbData.hizbForPage(currentPageData)
+                        }
+
+                        LazyColumn(
+                            state = juzListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
+                                .testTag("mushaf_juz_list"),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(horizontal = 32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MenuBook,
-                                        contentDescription = null,
-                                        tint = mutedText,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = "Coming soon",
-                                        fontFamily = SpaceGrotesk,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 16.sp,
-                                        color = primaryText,
-                                        modifier = Modifier.testTag("mushaf_juz_coming_soon")
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "Juz and Hizb data will be added later.",
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 13.sp,
-                                        color = secondaryText,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
+                            items(
+                                items = juzEntries,
+                                key = { "juz_${it.juzNumber}" }
+                            ) { entry ->
+                                MushafJuzIndexGroup(
+                                    entry = entry,
+                                    isCurrentJuz = entry.juzNumber == currentJuzNumber,
+                                    currentHizbNumber = currentHizbNumber,
+                                    isDark = isDark,
+                                    cardBg = cardBg,
+                                    accentTint = accentTint,
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText,
+                                    mutedText = mutedText,
+                                    borderColor = borderColor,
+                                    onJumpToPage = onJumpToPage
+                                )
                             }
                         }
                     } else {
@@ -1375,6 +1410,255 @@ internal fun MushafIndexSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private data class MushafHizbIndexEntry(
+    val hizbNumber: Int,
+    val surahName: String,
+    val ayahNumber: Int,
+    val startPage: Int
+)
+
+private data class MushafJuzIndexEntry(
+    val juzNumber: Int,
+    val surahName: String,
+    val ayahNumber: Int,
+    val startPage: Int,
+    val hizbs: List<MushafHizbIndexEntry>
+)
+
+@Composable
+private fun MushafJuzIndexGroup(
+    entry: MushafJuzIndexEntry,
+    isCurrentJuz: Boolean,
+    currentHizbNumber: Int,
+    isDark: Boolean,
+    cardBg: Color,
+    accentTint: Color,
+    primaryText: Color,
+    secondaryText: Color,
+    mutedText: Color,
+    borderColor: Color,
+    onJumpToPage: (Int) -> Unit
+) {
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val vibrationEnabled = LocalVibrationEnabled.current
+    val isReducedMotion = rememberIsReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "juz_card_scale_${entry.juzNumber}"
+    )
+    val cardShape = RoundedCornerShape(16.dp)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Juz row (matches MushafSurahIndexRow styling)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(cardShape)
+                .background(
+                    if (isCurrentJuz) {
+                        if (isDark) MushafDarkControlBg else accentTint.copy(alpha = 0.10f)
+                    } else {
+                        cardBg
+                    }
+                )
+                .border(
+                    width = if (isCurrentJuz) 1.dp else 0.75.dp,
+                    color = if (isCurrentJuz) {
+                        if (isDark) Color.White.copy(alpha = 0.18f) else accentTint.copy(alpha = 0.55f)
+                    } else {
+                        if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.55f)
+                    },
+                    shape = cardShape
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    onClick = {
+                        FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                        onJumpToPage(entry.startPage)
+                    }
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("mushaf_juz_row_${entry.juzNumber}"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isCurrentJuz) {
+                            if (isDark) Color.White.copy(alpha = 0.16f) else accentTint.copy(alpha = 0.14f)
+                        } else {
+                            mushafNeutralPillFill(isDark)
+                        }
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = if (isCurrentJuz) {
+                            if (isDark) Color.White.copy(alpha = 0.35f) else accentTint.copy(alpha = 0.55f)
+                        } else {
+                            borderColor.copy(alpha = 0.5f)
+                        },
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${entry.juzNumber}",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = if (isCurrentJuz && !isDark) accentTint else primaryText
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Juz ${entry.juzNumber}",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = if (isCurrentJuz && !isDark) accentTint else primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${entry.surahName} ${entry.ayahNumber} · Page ${entry.startPage}",
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 12.sp,
+                    color = secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "Open Juz ${entry.juzNumber}",
+                tint = mutedText,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        // Two Hizb sub-rows (2N - 1 and 2N)
+        entry.hizbs.forEach { hizb ->
+            val isCurrentHizb = hizb.hizbNumber == currentHizbNumber
+            val hizbInteraction = remember { MutableInteractionSource() }
+            val hizbShape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp)
+                    .heightIn(min = 52.dp)
+                    .clip(hizbShape)
+                    .background(
+                        if (isCurrentHizb) {
+                            if (isDark) MushafDarkControlBg else accentTint.copy(alpha = 0.08f)
+                        } else {
+                            cardBg.copy(alpha = 0.85f)
+                        }
+                    )
+                    .border(
+                        width = if (isCurrentHizb) 1.dp else 0.75.dp,
+                        color = if (isCurrentHizb) {
+                            if (isDark) Color.White.copy(alpha = 0.16f) else accentTint.copy(alpha = 0.45f)
+                        } else {
+                            if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.45f)
+                        },
+                        shape = hizbShape
+                    )
+                    .clickable(
+                        interactionSource = hizbInteraction,
+                        indication = ripple(bounded = true),
+                        onClick = {
+                            FiveLightHaptics.performLightTap(view, haptic, vibrationEnabled)
+                            onJumpToPage(hizb.startPage)
+                        }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("mushaf_hizb_row_${hizb.hizbNumber}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isCurrentHizb) {
+                                if (isDark) Color.White.copy(alpha = 0.14f) else accentTint.copy(alpha = 0.12f)
+                            } else {
+                                mushafNeutralPillFill(isDark)
+                            }
+                        )
+                        .border(
+                            width = 0.75.dp,
+                            color = if (isCurrentHizb) {
+                                if (isDark) Color.White.copy(alpha = 0.30f) else accentTint.copy(alpha = 0.45f)
+                            } else {
+                                borderColor.copy(alpha = 0.45f)
+                            },
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${hizb.hizbNumber}",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = if (isCurrentHizb && !isDark) accentTint else primaryText
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hizb ${hizb.hizbNumber}",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        color = if (isCurrentHizb && !isDark) accentTint else primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${hizb.surahName} ${hizb.ayahNumber} · Page ${hizb.startPage}",
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                        color = secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Open Hizb ${hizb.hizbNumber}",
+                    tint = mutedText,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
@@ -1437,7 +1721,7 @@ private fun MushafSurahIndexRow(
             .clip(cardShape)
             .background(
                 if (isCurrentSurah) {
-                    if (isDark) MushafAccentDark.copy(alpha = 0.55f) else accentTint.copy(alpha = 0.10f)
+                    if (isDark) MushafDarkControlBg else accentTint.copy(alpha = 0.10f)
                 } else {
                     cardBg
                 }
@@ -1445,9 +1729,9 @@ private fun MushafSurahIndexRow(
             .border(
                 width = if (isCurrentSurah) 1.dp else 0.75.dp,
                 color = if (isCurrentSurah) {
-                    if (isDark) Color.White.copy(alpha = 0.25f) else accentTint.copy(alpha = 0.55f)
+                    if (isDark) Color.White.copy(alpha = 0.18f) else accentTint.copy(alpha = 0.55f)
                 } else {
-                    borderColor.copy(alpha = 0.55f)
+                    if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.55f)
                 },
                 shape = cardShape
             )
@@ -1566,8 +1850,9 @@ internal fun MushafSettingsSheet(
     val primaryText = Color.semanticPrimaryText
     val secondaryText = Color.semanticSecondaryText
     val borderColor = Color.semanticBorder
-    val accentFill = if (isDark) MushafAccentDark else MushafAccentLight
-    val accentFg = Color.White
+    val accentFill = if (isDark) MushafDarkSelectedFill else MushafAccentLight
+    val accentFg = if (isDark) MushafDarkSelectedContent else Color.White
+    val dividerColor = if (isDark) MushafDarkDivider else borderColor.copy(alpha = 0.35f)
 
     if (visible) {
         BackHandler(onBack = onDismiss)
@@ -1637,7 +1922,7 @@ internal fun MushafSettingsSheet(
             )
 
             Spacer(modifier = Modifier.height(18.dp))
-            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
@@ -1657,7 +1942,7 @@ internal fun MushafSettingsSheet(
             )
 
             Spacer(modifier = Modifier.height(18.dp))
-            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
             Spacer(modifier = Modifier.height(10.dp))
 
             // Keep screen on row
@@ -1700,14 +1985,14 @@ internal fun MushafSettingsSheet(
                         checkedThumbColor = accentFg,
                         checkedTrackColor = accentFill,
                         uncheckedThumbColor = secondaryText,
-                        uncheckedTrackColor = Color.semanticControl
+                        uncheckedTrackColor = if (isDark) MushafDarkControlBg else Color.semanticControl
                     ),
                     modifier = Modifier.testTag("mushaf_keep_screen_on_switch")
                 )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider(color = borderColor.copy(alpha = 0.35f), thickness = 0.5.dp)
+            HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
             Spacer(modifier = Modifier.height(6.dp))
 
             // Credits row

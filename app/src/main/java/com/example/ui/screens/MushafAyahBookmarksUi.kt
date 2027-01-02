@@ -415,12 +415,12 @@ internal fun MushafAyahActionSheet(
                                         if (isSelected) {
                                             tabColor.copy(alpha = if (isDark) 0.26f else 0.16f)
                                         } else {
-                                            Color.semanticControl.copy(alpha = if (isDark) 0.52f else 0.72f)
+                                            if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.72f)
                                         }
                                     )
                                     .border(
                                         width = if (isSelected) 1.25.dp else 0.75.dp,
-                                        color = if (isSelected) tabColor else borderColor.copy(alpha = 0.7f),
+                                        color = if (isSelected) tabColor else if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.7f),
                                         shape = CircleShape
                                     )
                                     .clickable {
@@ -471,10 +471,10 @@ internal fun MushafAyahActionSheet(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(CircleShape)
-                                .background(Color.semanticControl.copy(alpha = if (isDark) 0.45f else 0.65f))
+                                .background(if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.65f))
                                 .border(
                                     width = 0.75.dp,
-                                    color = if (showAddTabForm) accentTint else borderColor.copy(alpha = 0.8f),
+                                    color = if (showAddTabForm) accentTint else if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.8f),
                                     shape = CircleShape
                                 )
                                 .clickable {
@@ -516,8 +516,12 @@ internal fun MushafAyahActionSheet(
                             .fillMaxWidth()
                             .padding(top = 12.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color.semanticControl.copy(alpha = if (isDark) 0.48f else 0.70f))
-                            .border(0.75.dp, borderColor.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                            .background(if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.70f))
+                            .border(
+                                0.75.dp,
+                                if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.6f),
+                                RoundedCornerShape(18.dp)
+                            )
                             .padding(14.dp)
                             .testTag("mushaf_add_tab_form")
                     ) {
@@ -723,7 +727,7 @@ internal fun MushafAyahActionSheet(
 
         Spacer(modifier = Modifier.height(6.dp))
         HorizontalDivider(
-            color = borderColor.copy(alpha = 0.35f),
+            color = if (isDark) MushafDarkDivider else borderColor.copy(alpha = 0.35f),
             thickness = 0.5.dp,
             modifier = Modifier.padding(horizontal = 20.dp)
         )
@@ -999,12 +1003,12 @@ internal fun MushafBookmarkTabsSheet(
                             if (isSelected) {
                                 tabColor.copy(alpha = if (isDark) 0.28f else 0.16f)
                             } else {
-                                Color.semanticControl.copy(alpha = if (isDark) 0.48f else 0.68f)
+                                if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.68f)
                             }
                         )
                         .border(
                             width = if (isSelected) 1.25.dp else 0.75.dp,
-                            color = if (isSelected) tabColor else borderColor.copy(alpha = 0.7f),
+                            color = if (isSelected) tabColor else if (isDark) MushafDarkControlBorder else borderColor.copy(alpha = 0.7f),
                             shape = CircleShape
                         )
                         .clickable {
@@ -1045,7 +1049,7 @@ internal fun MushafBookmarkTabsSheet(
 
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(
-            color = borderColor.copy(alpha = 0.30f),
+            color = if (isDark) MushafDarkDivider else borderColor.copy(alpha = 0.30f),
             thickness = 0.5.dp,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -1188,7 +1192,7 @@ internal fun MushafBookmarkTabsSheet(
                         }
 
                         HorizontalDivider(
-                            color = borderColor.copy(alpha = 0.28f),
+                            color = if (isDark) MushafDarkDivider else borderColor.copy(alpha = 0.28f),
                             thickness = 0.5.dp,
                             modifier = Modifier.padding(horizontal = 10.dp)
                         )

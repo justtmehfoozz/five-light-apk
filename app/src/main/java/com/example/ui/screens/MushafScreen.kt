@@ -13,8 +13,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -123,6 +125,7 @@ import com.example.data.mushaf.MushafBookmarkStore
 import com.example.data.mushaf.MushafBundle
 import com.example.data.mushaf.MushafDownloadState
 import com.example.data.mushaf.MushafDownloader
+import com.example.data.mushaf.MushafJuzHizbData
 import com.example.data.mushaf.MushafLine
 import com.example.data.mushaf.MushafLineType
 import com.example.data.mushaf.MushafPageData
@@ -145,7 +148,11 @@ import com.example.ui.theme.semanticSecondaryText
 import com.example.ui.theme.semanticSurface
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -803,11 +810,12 @@ private fun MushafReaderContent(
     // Saved jump origin for back-and-forward return button (normal swipes do not change it).
     var savedPage by remember { mutableStateOf<Int?>(null) }
 
-    // RTL tick-mark slider drag state.
-    var isDraggingSlider by remember { mutableStateOf(false) }
-    var isSliderPopupVisible by remember { mutableStateOf(false) }
-    var sliderOriginPage by remember { mutableIntStateOf(activePage) }
-    var sliderPreviewPage by remember { mutableIntStateOf(activePage) }
+    // Non-recomposing live jump channel for slider drag (cancels stale requests, jumps via scrollToPage).
+    val liveDragJumpFlow = remember { MutableStateFlow<Pair<Int, Long>?>(null) }
+    var lastDragPreloadJob by remember { mutableStateOf<Job?>(null) }
+    var lastObservedPage by remember(bundle) { mutableIntStateOf(initialPage.coerceIn(1, bundle.totalPages)) }
+    var swipeDirection by remember { mutableIntStateOf(1) }
+
     val mushafHazeState = remember { HazeState() }
 
     val currentPageNumber = activePage
@@ -819,15 +827,17 @@ private fun MushafReaderContent(
             .filter { it.surahNumber == ref.surah && it.ayahNumber == ref.ayah }
             .mapTo(HashSet()) { it.tabId }
     }
-    val previewSurahName = remember(bundle, sliderPreviewPage) {
-        bundle.getPage(sliderPreviewPage)?.headerSurah?.nameEnglish.orEmpty()
-    }
     val anyOverlayOpen = showIndexSheet ||
         showSettingsSheet ||
         showCreditsDialog ||
         showBookmarkTabsSheet ||
         showShareScreen ||
         selectedAyahSheet != null
+
+    // Background-preload 2 pages before & after the current page in the active swipe direction.
+    LaunchedEffect(bundle, currentPageNumber, swipeDirection) {
+        bundle.preloadWindow(currentPageNumber, swipeDirection)
+    }
 
     fun requestScrollToPage(targetPage: Int) {
         val safeTarget = targetPage.coerceIn(1, bundle.totalPages)
@@ -891,26 +901,26 @@ private fun MushafReaderContent(
                 val pageNum = pageIndex + 1
                 val pageData = bundle.getPage(pageNum)
                 if (pageData != null) {
-                    val pageTypeface = remember(bundle, pageNum) {
-                        bundle.getPageTypeface(pageNum)
+                    // Cache-only read on the main thread; zero disk I/O during swipe/drag.
+                    var loadedPageFont by remember(bundle, pageNum) {
+                        mutableStateOf(bundle.getCachedPageFont(pageNum))
                     }
-                    val pageFontFamily = remember(bundle, pageNum) {
-                        bundle.getPageFontFamily(pageNum)
+                    LaunchedEffect(bundle, pageNum) {
+                        if (loadedPageFont == null) {
+                            loadedPageFont = bundle.preloadPageFont(pageNum)
+                        }
                     }
-                    val p1Typeface = remember(bundle) { bundle.getPageTypeface(1) }
-                    val p1FontFamily = remember(bundle) { bundle.getPageFontFamily(1) }
 
                     MushafMadaniPageView(
                         pageData = pageData,
                         bundle = bundle,
                         screenWidth = screenWidth,
                         screenHeight = screenHeight,
-                        statusBarTopDp = with(density) { statusBarTopPx.toDp() },
                         globalTypography = globalTypography,
-                        pageTypeface = pageTypeface,
-                        pageFontFamily = pageFontFamily,
-                        p1Typeface = p1Typeface,
-                        p1FontFamily = p1FontFamily,
+                        pageTypeface = loadedPageFont?.first,
+                        pageFontFamily = loadedPageFont?.second,
+                        p1Typeface = bundle.p1Typeface,
+                        p1FontFamily = bundle.p1FontFamily,
                         wordColor = primaryText,
                         isDark = isDark,
                         isReducedMotion = isReducedMotion,
@@ -948,6 +958,15 @@ private fun MushafReaderContent(
                     pageCount = { bundle.totalPages }
                 )
 
+                val snappyFlingBehavior = PagerDefaults.flingBehavior(
+                    state = modePagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                    snapAnimationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+
                 LaunchedEffect(vertical, isVerticalMode) {
                     if (vertical == isVerticalMode && modePagerState.currentPage + 1 != activePage) {
                         modePagerState.scrollToPage((activePage - 1).coerceIn(0, bundle.totalPages - 1))
@@ -959,6 +978,10 @@ private fun MushafReaderContent(
                     snapshotFlow { modePagerState.currentPage + 1 }
                         .distinctUntilChanged()
                         .collect { page ->
+                            if (page != lastObservedPage) {
+                                swipeDirection = if (page > lastObservedPage) 1 else -1
+                                lastObservedPage = page
+                            }
                             activePage = page
                         }
                 }
@@ -986,11 +1009,25 @@ private fun MushafReaderContent(
                     modePagerState.scrollToPage(targetIndex)
                 }
 
+                // Live slider drag jumps: collectLatest cancels stale targets and only shows latest page.
+                LaunchedEffect(liveDragJumpFlow, modePagerState, vertical, isVerticalMode) {
+                    if (vertical != isVerticalMode) return@LaunchedEffect
+                    liveDragJumpFlow
+                        .filterNotNull()
+                        .collectLatest { (targetPage, _) ->
+                            val targetIndex = (targetPage - 1).coerceIn(0, bundle.totalPages - 1)
+                            if (modePagerState.currentPage != targetIndex) {
+                                modePagerState.scrollToPage(targetIndex)
+                            }
+                        }
+                }
+
                 if (!vertical) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         HorizontalPager(
                             state = modePagerState,
-                            beyondViewportPageCount = 1,
+                            beyondViewportPageCount = 2,
+                            flingBehavior = snappyFlingBehavior,
                             key = { index -> index + 1 },
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1000,14 +1037,10 @@ private fun MushafReaderContent(
                         }
                     }
                 } else {
-                    val verticalFlingBehavior = PagerDefaults.flingBehavior(
-                        state = modePagerState,
-                        pagerSnapDistance = PagerSnapDistance.atMost(1)
-                    )
                     VerticalPager(
                         state = modePagerState,
-                        beyondViewportPageCount = 1,
-                        flingBehavior = verticalFlingBehavior,
+                        beyondViewportPageCount = 2,
+                        flingBehavior = snappyFlingBehavior,
                         key = { index -> index + 1 },
                         modifier = Modifier
                             .fillMaxSize()
@@ -1042,90 +1075,50 @@ private fun MushafReaderContent(
             )
         }
 
-        // LAYER 3: Full-width bottom glass panel attached to bottom (continuously composed;
-        // slides fully offscreen DOWN by own height + gesture inset with no fade/scaling).
-        Column(
+        // LAYER 3: Isolated bottom panel + drag popup overlay so dragging the slider never
+        // recomposes the reader, Crossfade, pagers, top bar, or sheets.
+        MushafBottomSliderOverlay(
+            bundle = bundle,
+            currentPageNumber = currentPageNumber,
+            savedPage = savedPage,
+            controlsVisible = controlsVisible,
+            controlsProgress = controlsProgress,
+            isReducedMotion = isReducedMotion,
+            screenWidth = screenWidth,
+            screenWidthPx = screenWidthPx,
+            bottomPanelHeightPx = bottomPanelHeightPx,
+            navBarBottomPx = navBarBottomPx,
+            hazeState = mushafHazeState,
+            isDark = isDark,
+            onReturn = {
+                if (controlsProgress > 0.05f) {
+                    val target = savedPage
+                    if (target != null && target != currentPageNumber) {
+                        savedPage = currentPageNumber
+                        requestScrollToPage(target)
+                    }
+                }
+            },
+            onOpenSearch = {
+                if (controlsProgress > 0.05f) showIndexSheet = true
+            },
+            onLiveJump = { targetPage, dir ->
+                swipeDirection = dir
+                val token = nextJumpToken++
+                liveDragJumpFlow.value = targetPage to token
+                lastDragPreloadJob?.cancel()
+                lastDragPreloadJob = coroutineScope.launch {
+                    bundle.preloadWindow(targetPage, dir)
+                }
+            },
+            onCommitJump = { targetPage, originPage ->
+                lastDragPreloadJob?.cancel()
+                performJump(targetPage = targetPage, originPage = originPage)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            AnimatedVisibility(
-                visible = controlsVisible && isSliderPopupVisible,
-                enter = if (isReducedMotion) {
-                    fadeIn(snap())
-                } else {
-                    fadeIn(tween(120)) + scaleIn(tween(120, easing = FastOutSlowInEasing), initialScale = 0.90f)
-                },
-                exit = if (isReducedMotion) {
-                    fadeOut(snap())
-                } else {
-                    fadeOut(tween(120)) + scaleOut(tween(120, easing = FastOutSlowInEasing), targetScale = 0.90f)
-                },
-                modifier = Modifier.padding(bottom = 12.dp)
-            ) {
-                MushafSliderDragPopup(
-                    surahName = previewSurahName,
-                    previewPage = sliderPreviewPage,
-                    totalPages = bundle.totalPages,
-                    hazeState = mushafHazeState,
-                    isDark = isDark
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val distance = bottomPanelHeightPx + navBarBottomPx
-                        translationY = (1f - controlsProgress) * distance
-                    }
-            ) {
-                MushafFloatingBottomPanel(
-                    currentPage = currentPageNumber,
-                    totalPages = bundle.totalPages,
-                    savedPage = savedPage,
-                    isDragging = isDraggingSlider,
-                    previewPage = sliderPreviewPage,
-                    screenWidth = screenWidth,
-                    screenWidthPx = screenWidthPx,
-                    hazeState = mushafHazeState,
-                    isDark = isDark,
-                    onReturn = {
-                        if (controlsProgress <= 0.05f) return@MushafFloatingBottomPanel
-                        val target = savedPage
-                        if (target != null && target != currentPageNumber) {
-                            savedPage = currentPageNumber
-                            requestScrollToPage(target)
-                        }
-                    },
-                    onOpenSearch = {
-                        if (controlsProgress > 0.05f) showIndexSheet = true
-                    },
-                    onDragStart = { origin, target ->
-                        sliderOriginPage = origin
-                        sliderPreviewPage = target
-                        isDraggingSlider = true
-                        isSliderPopupVisible = true
-                    },
-                    onDragPageChange = { target ->
-                        sliderPreviewPage = target
-                    },
-                    onDragRelease = {
-                        isSliderPopupVisible = false
-                    },
-                    onDragEnd = { target ->
-                        isDraggingSlider = false
-                        isSliderPopupVisible = false
-                        performJump(targetPage = target, originPage = sliderOriginPage)
-                    },
-                    onDragCancel = {
-                        isDraggingSlider = false
-                        isSliderPopupVisible = false
-                    }
-                )
-            }
-        }
+                .fillMaxWidth()
+        )
 
         // LAYER 3: Full-screen Index / Search sheet.
         MushafIndexSheet(
@@ -1293,6 +1286,126 @@ private fun MushafReaderContent(
     }
 }
 
+@Composable
+private fun MushafBottomSliderOverlay(
+    bundle: MushafBundle,
+    currentPageNumber: Int,
+    savedPage: Int?,
+    controlsVisible: Boolean,
+    controlsProgress: Float,
+    isReducedMotion: Boolean,
+    screenWidth: Dp,
+    screenWidthPx: Float,
+    bottomPanelHeightPx: Float,
+    navBarBottomPx: Float,
+    hazeState: HazeState,
+    isDark: Boolean,
+    onReturn: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onLiveJump: (targetPage: Int, direction: Int) -> Unit,
+    onCommitJump: (targetPage: Int, originPage: Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isDraggingSlider by remember { mutableStateOf(false) }
+    var isSliderPopupVisible by remember { mutableStateOf(false) }
+    var sliderOriginPage by remember { mutableIntStateOf(currentPageNumber) }
+    var sliderPreviewPage by remember { mutableIntStateOf(currentPageNumber) }
+    val previewSurahName = remember(bundle, sliderPreviewPage) {
+        bundle.getPage(sliderPreviewPage)?.headerSurah?.nameEnglish.orEmpty()
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AnimatedVisibility(
+            visible = controlsVisible && isSliderPopupVisible,
+            enter = if (isReducedMotion) {
+                fadeIn(snap())
+            } else {
+                fadeIn(tween(120)) + scaleIn(tween(120, easing = FastOutSlowInEasing), initialScale = 0.90f)
+            },
+            exit = if (isReducedMotion) {
+                fadeOut(snap())
+            } else {
+                fadeOut(tween(120)) + scaleOut(tween(120, easing = FastOutSlowInEasing), targetScale = 0.90f)
+            },
+            modifier = Modifier.padding(bottom = 12.dp)
+        ) {
+            MushafSliderDragPopup(
+                surahName = previewSurahName,
+                previewPage = sliderPreviewPage,
+                totalPages = bundle.totalPages,
+                hazeState = hazeState,
+                isDark = isDark
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val distance = bottomPanelHeightPx + navBarBottomPx
+                    translationY = (1f - controlsProgress) * distance
+                }
+        ) {
+            val displayedPageForPanel = if (isDraggingSlider) sliderPreviewPage else currentPageNumber
+            val displayedHizbLabel = remember(bundle, displayedPageForPanel) {
+                MushafJuzHizbData.hizbQuarterLabelForPage(bundle.getPage(displayedPageForPanel))
+            }
+            MushafFloatingBottomPanel(
+                currentPage = currentPageNumber,
+                totalPages = bundle.totalPages,
+                hizbLabel = displayedHizbLabel,
+                savedPage = savedPage,
+                isDragging = isDraggingSlider,
+                previewPage = sliderPreviewPage,
+                screenWidth = screenWidth,
+                screenWidthPx = screenWidthPx,
+                hazeState = hazeState,
+                isDark = isDark,
+                onReturn = onReturn,
+                onOpenSearch = onOpenSearch,
+                onDragStart = { origin, target ->
+                    sliderOriginPage = origin
+                    sliderPreviewPage = target
+                    isDraggingSlider = true
+                    isSliderPopupVisible = true
+                },
+                onDragPageChange = { target ->
+                    val dir = if (target >= sliderPreviewPage) 1 else -1
+                    sliderPreviewPage = target
+                    onLiveJump(target, dir)
+                },
+                onDragRelease = {
+                    isSliderPopupVisible = false
+                },
+                onDragEnd = { target ->
+                    isDraggingSlider = false
+                    isSliderPopupVisible = false
+                    onCommitJump(target, sliderOriginPage)
+                },
+                onDragCancel = {
+                    isDraggingSlider = false
+                    isSliderPopupVisible = false
+                }
+            )
+        }
+    }
+}
+
+internal const val MUSHAF_FIRST_LINE_CENTER_FRACTION = 0.138f
+internal const val MUSHAF_LAST_LINE_CENTER_FRACTION = 0.91f
+internal const val MUSHAF_TOP_META_CENTER_FRACTION = 0.085f
+internal const val MUSHAF_BOTTOM_META_CENTER_FRACTION = 0.96f
+internal const val MUSHAF_META_SIDE_MARGIN_FRACTION = 0.045f
+
+internal fun computeMushafLineCenterYFraction(slotIndex: Int): Float {
+    val clamped = slotIndex.coerceIn(0, 14)
+    val step = (MUSHAF_LAST_LINE_CENTER_FRACTION - MUSHAF_FIRST_LINE_CENTER_FRACTION) / 14f
+    return MUSHAF_FIRST_LINE_CENTER_FRACTION + clamped * step
+}
+
 internal data class MushafGlobalTypography(
     val fontSizePx: Float,
     val lineHeightFactor: Float,
@@ -1353,10 +1466,9 @@ private fun MushafMadaniPageView(
     bundle: MushafBundle,
     screenWidth: Dp,
     screenHeight: Dp,
-    statusBarTopDp: Dp,
     globalTypography: MushafGlobalTypography,
-    pageTypeface: Typeface,
-    pageFontFamily: FontFamily,
+    pageTypeface: Typeface?,
+    pageFontFamily: FontFamily?,
     p1Typeface: Typeface,
     p1FontFamily: FontFamily,
     wordColor: Color,
@@ -1385,18 +1497,17 @@ private fun MushafMadaniPageView(
     val maxLineWidthPx = with(density) { (screenWidth * 0.94f).toPx().coerceAtLeast(1f) }
     val frameHeightDp = screenWidth * 0.125f
 
-    val surahNameHeight = 28.dp
-    val surahNameTop = (screenHeight * 0.085f - surahNameHeight / 2f).coerceAtLeast(0.dp)
-    val surahNameLeft = screenWidth * 0.045f
-    val contentTopDp = maxOf(statusBarTopDp, screenHeight * 0.085f + surahNameHeight / 2f)
+    val metaRowHeight = 28.dp
+    val metaSideMargin = screenWidth * MUSHAF_META_SIDE_MARGIN_FRACTION
+    val topMetaTop = (screenHeight * MUSHAF_TOP_META_CENTER_FRACTION - metaRowHeight / 2f).coerceAtLeast(0.dp)
+    val bottomMetaTop = (screenHeight * MUSHAF_BOTTOM_META_CENTER_FRACTION - metaRowHeight / 2f).coerceAtLeast(0.dp)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Page content (edge-to-edge full W x H coordinates).
+        // 1. Page content (edge-to-edge full W x H coordinates; bars float over it without moving/resizing).
         if (isOpeningPage) {
-            // Pages 1 & 2 (identical geometry):
+            // Pages 1 & 2 (identical geometry, untouched):
             // - Frame center at 33% of H.
-            // - 7 text rows below it, first row center at 46% of H, row spacing 10% of W,
-            //   all centered horizontally at the exact same global font size.
+            // - 7 text rows below it, first row center at 46% of H, row spacing 10% of W.
             val frameTop = (screenHeight * 0.33f - frameHeightDp / 2f).coerceAtLeast(0.dp)
             val firstRowCenter = screenHeight * 0.46f
             val rowSpacing = screenWidth * 0.10f
@@ -1424,136 +1535,133 @@ private fun MushafMadaniPageView(
                 val rowCenterY = firstRowCenter + rowSpacing * rowIndex
                 val rowTop = (rowCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
                 val isBasmallah = line.type == MushafLineType.BASMALLAH
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = rowTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
-                        .fillMaxWidth()
-                        .height(lineHeightDp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    MushafWordLine(
-                        line = line,
-                        typeface = if (isBasmallah) p1Typeface else pageTypeface,
-                        fontFamily = if (isBasmallah) p1FontFamily else pageFontFamily,
-                        fontSize = effectiveFontSize,
-                        fontSizePx = effectiveFontSizePx,
-                        lineHeight = effectiveLineHeight,
-                        lineHeightPx = effectiveLineHeightPx,
-                        maxLineWidthPx = maxLineWidthPx,
-                        centeredWordGapPx = centeredWordGapPx,
-                        forceCentered = true,
-                        wordColor = wordColor,
-                        isDark = isDark,
-                        isReducedMotion = isReducedMotion,
-                        enableAyahSelection = !isBasmallah,
-                        ayahHighlights = if (isBasmallah) emptyMap() else ayahHighlights,
-                        selectedAyahSheet = if (isBasmallah) null else selectedAyahSheet,
-                        highlightedAyah = if (isBasmallah) null else highlightedAyah,
-                        onToggleControls = onToggleControls,
-                        onWordLongPress = onWordLongPress
-                    )
+                val tf = if (isBasmallah) p1Typeface else pageTypeface
+                val ff = if (isBasmallah) p1FontFamily else pageFontFamily
+                if (tf != null && ff != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = rowTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
+                            .fillMaxWidth()
+                            .height(lineHeightDp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MushafWordLine(
+                            line = line,
+                            typeface = tf,
+                            fontFamily = ff,
+                            fontSize = effectiveFontSize,
+                            fontSizePx = effectiveFontSizePx,
+                            lineHeight = effectiveLineHeight,
+                            lineHeightPx = effectiveLineHeightPx,
+                            maxLineWidthPx = maxLineWidthPx,
+                            centeredWordGapPx = centeredWordGapPx,
+                            forceCentered = true,
+                            wordColor = wordColor,
+                            isDark = isDark,
+                            isReducedMotion = isReducedMotion,
+                            enableAyahSelection = !isBasmallah,
+                            ayahHighlights = if (isBasmallah) emptyMap() else ayahHighlights,
+                            selectedAyahSheet = if (isBasmallah) null else selectedAyahSheet,
+                            highlightedAyah = if (isBasmallah) null else highlightedAyah,
+                            onToggleControls = onToggleControls,
+                            onWordLongPress = onWordLongPress
+                        )
+                    }
                 }
             }
         } else {
-            // Pages 3-604: 15 equal-height slots using the single global font size & pitch.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = contentTopDp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 28.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    pageData.lines.forEach { line ->
-                        when (line.type) {
-                            MushafLineType.SURAH_NAME -> {
-                                // Occupies exact 1-line slot; frame centres on slot and may extend
-                                // slightly into adjacent whitespace without affecting text size or pitch.
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(lineHeightDp)
-                                        .zIndex(-1f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MushafSurahHeader(
-                                        line = line,
-                                        bundle = bundle,
-                                        screenWidth = screenWidth,
-                                        isDark = isDark,
-                                        modifier = Modifier.wrapContentHeight(unbounded = true)
-                                    )
-                                }
-                            }
+            // Pages 3-604: 15 equal-spaced line slots from 13.8% H (first center) to 91% H (last center).
+            pageData.lines.forEachIndexed { idx, line ->
+                val slotIndex = if (line.lineNumber in 1..15) line.lineNumber - 1 else idx.coerceIn(0, 14)
+                val slotCenterY = screenHeight * computeMushafLineCenterYFraction(slotIndex)
+                val slotTop = (slotCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
 
-                            MushafLineType.BASMALLAH -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(lineHeightDp)
-                                        .padding(horizontal = lineHorizontalMargin),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MushafWordLine(
-                                        line = line,
-                                        typeface = p1Typeface,
-                                        fontFamily = p1FontFamily,
-                                        fontSize = effectiveFontSize,
-                                        fontSizePx = effectiveFontSizePx,
-                                        lineHeight = effectiveLineHeight,
-                                        lineHeightPx = effectiveLineHeightPx,
-                                        maxLineWidthPx = maxLineWidthPx,
-                                        centeredWordGapPx = centeredWordGapPx,
-                                        forceCentered = true,
-                                        wordColor = wordColor,
-                                        isDark = isDark,
-                                        isReducedMotion = isReducedMotion,
-                                        enableAyahSelection = false,
-                                        ayahHighlights = emptyMap(),
-                                        selectedAyahSheet = null,
-                                        highlightedAyah = null,
-                                        onToggleControls = onToggleControls,
-                                        onWordLongPress = onWordLongPress
-                                    )
-                                }
-                            }
+                when (line.type) {
+                    MushafLineType.SURAH_NAME -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = slotTop)
+                                .fillMaxWidth()
+                                .height(lineHeightDp)
+                                .zIndex(-1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MushafSurahHeader(
+                                line = line,
+                                bundle = bundle,
+                                screenWidth = screenWidth,
+                                isDark = isDark,
+                                modifier = Modifier.wrapContentHeight(unbounded = true)
+                            )
+                        }
+                    }
 
-                            MushafLineType.AYAH -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(lineHeightDp)
-                                        .padding(horizontal = lineHorizontalMargin),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MushafWordLine(
-                                        line = line,
-                                        typeface = pageTypeface,
-                                        fontFamily = pageFontFamily,
-                                        fontSize = effectiveFontSize,
-                                        fontSizePx = effectiveFontSizePx,
-                                        lineHeight = effectiveLineHeight,
-                                        lineHeightPx = effectiveLineHeightPx,
-                                        maxLineWidthPx = maxLineWidthPx,
-                                        centeredWordGapPx = centeredWordGapPx,
-                                        forceCentered = line.isCentered,
-                                        wordColor = wordColor,
-                                        isDark = isDark,
-                                        isReducedMotion = isReducedMotion,
-                                        enableAyahSelection = true,
-                                        ayahHighlights = ayahHighlights,
-                                        selectedAyahSheet = selectedAyahSheet,
-                                        highlightedAyah = highlightedAyah,
-                                        onToggleControls = onToggleControls,
-                                        onWordLongPress = onWordLongPress
-                                    )
-                                }
+                    MushafLineType.BASMALLAH -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = slotTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
+                                .fillMaxWidth()
+                                .height(lineHeightDp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MushafWordLine(
+                                line = line,
+                                typeface = p1Typeface,
+                                fontFamily = p1FontFamily,
+                                fontSize = effectiveFontSize,
+                                fontSizePx = effectiveFontSizePx,
+                                lineHeight = effectiveLineHeight,
+                                lineHeightPx = effectiveLineHeightPx,
+                                maxLineWidthPx = maxLineWidthPx,
+                                centeredWordGapPx = centeredWordGapPx,
+                                forceCentered = true,
+                                wordColor = wordColor,
+                                isDark = isDark,
+                                isReducedMotion = isReducedMotion,
+                                enableAyahSelection = false,
+                                ayahHighlights = emptyMap(),
+                                selectedAyahSheet = null,
+                                highlightedAyah = null,
+                                onToggleControls = onToggleControls,
+                                onWordLongPress = onWordLongPress
+                            )
+                        }
+                    }
+
+                    MushafLineType.AYAH -> {
+                        if (pageTypeface != null && pageFontFamily != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = slotTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
+                                    .fillMaxWidth()
+                                    .height(lineHeightDp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MushafWordLine(
+                                    line = line,
+                                    typeface = pageTypeface,
+                                    fontFamily = pageFontFamily,
+                                    fontSize = effectiveFontSize,
+                                    fontSizePx = effectiveFontSizePx,
+                                    lineHeight = effectiveLineHeight,
+                                    lineHeightPx = effectiveLineHeightPx,
+                                    maxLineWidthPx = maxLineWidthPx,
+                                    centeredWordGapPx = centeredWordGapPx,
+                                    forceCentered = line.isCentered,
+                                    wordColor = wordColor,
+                                    isDark = isDark,
+                                    isReducedMotion = isReducedMotion,
+                                    enableAyahSelection = true,
+                                    ayahHighlights = ayahHighlights,
+                                    selectedAyahSheet = selectedAyahSheet,
+                                    highlightedAyah = highlightedAyah,
+                                    onToggleControls = onToggleControls,
+                                    onWordLongPress = onWordLongPress
+                                )
                             }
                         }
                     }
@@ -1561,15 +1669,21 @@ private fun MushafMadaniPageView(
             }
         }
 
-        // 2. Top-left English surah name: centre at 8.5% of full H, left margin 4.5% of W.
+        val pageJuz = remember(pageData) { MushafJuzHizbData.juzForPage(pageData) }
+        val pageHizbLabel = remember(pageData) { MushafJuzHizbData.hizbQuarterLabelForPage(pageData) }
+
+        // 2. Top metadata row: center at 8.5% of full H, side margins >= 4.5% of W.
+        // Single Row with weighted surah name ensures "Juz N" always sits on the opposite side and never overlaps.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = surahNameTop, start = surahNameLeft)
-                    .height(surahNameHeight)
+                    .align(Alignment.TopCenter)
+                    .padding(top = topMetaTop, start = metaSideMargin, end = metaSideMargin)
+                    .fillMaxWidth()
+                    .height(metaRowHeight)
                     .graphicsLayer { alpha = headerFooterAlpha },
-                contentAlignment = Alignment.CenterStart
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = pageData.headerSurah?.nameEnglish.orEmpty(),
@@ -1579,28 +1693,40 @@ private fun MushafMadaniPageView(
                     color = mutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("mushaf_page_surah_name")
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 12.dp)
+                        .testTag("mushaf_page_surah_name")
+                )
+                Text(
+                    text = "Juz $pageJuz",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("mushaf_page_juz")
                 )
             }
         }
 
-        // 3. Page footer row (28dp, 20dp padding, 12sp, muted):
-        // Odd pages: page number RIGHT, Hizb LEFT. Even pages: page number LEFT, Hizb RIGHT.
+        // 3. Bottom metadata row: center at 96% of full H, side margins >= 4.5% of W.
+        // Odd pages: Hizb LEFT, page number RIGHT. Even pages: page number LEFT, Hizb RIGHT.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .align(Alignment.TopCenter)
+                    .padding(top = bottomMetaTop, start = metaSideMargin, end = metaSideMargin)
                     .fillMaxWidth()
-                    .height(28.dp)
-                    .padding(horizontal = 20.dp)
+                    .height(metaRowHeight)
                     .graphicsLayer { alpha = headerFooterAlpha },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 if (isOddPage) {
                     Text(
-                        text = "",
+                        text = pageHizbLabel,
                         fontFamily = SpaceGrotesk,
                         fontSize = 12.sp,
                         color = mutedText,
@@ -1627,7 +1753,7 @@ private fun MushafMadaniPageView(
                         modifier = Modifier.testTag("mushaf_page_number")
                     )
                     Text(
-                        text = "",
+                        text = pageHizbLabel,
                         fontFamily = SpaceGrotesk,
                         fontSize = 12.sp,
                         color = mutedText,
@@ -1675,18 +1801,21 @@ private fun MushafSurahHeader(
             val safeCenterWidth = frameWidth * 0.50f
             val safeCenterHeight = frameHeight * 0.76f
             val density = LocalDensity.current
-            val headerFontSize = remember(bundle, nameLigature, frameWidth, density) {
+            val headerFontSize = remember(bundle, surahNumber, nameLigature, frameWidth, density) {
                 val safeWidthPx = with(density) { (frameWidth * 0.50f).toPx() }
                 val referenceFrameHeightPx = with(density) { (frameWidth / 8f).toPx() }
                 val gapPx = with(density) { 2.dp.toPx() }
-                val refPx = 100f
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    typeface = bundle.surahTypeface
-                    textSize = refPx
+                // Use IO pre-measured ratio so surah headers never measure text on the main thread.
+                val combinedRatio = bundle.getSurahHeaderCombinedRatio(surahNumber) ?: run {
+                    val refPx = 100f
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        typeface = bundle.surahTypeface
+                        textSize = refPx
+                    }
+                    val iconRatio = paint.measureText(bundle.surahIconLigature) / refPx
+                    val nameRatio = paint.measureText(nameLigature) / refPx
+                    (iconRatio + nameRatio).coerceAtLeast(0.5f)
                 }
-                val iconRatio = paint.measureText(bundle.surahIconLigature) / refPx
-                val nameRatio = paint.measureText(nameLigature) / refPx
-                val combinedRatio = (iconRatio + nameRatio).coerceAtLeast(0.5f)
                 val maxByWidth = ((safeWidthPx - gapPx).coerceAtLeast(1f) / combinedRatio) * 0.94f
                 val maxByHeight = referenceFrameHeightPx * 0.70f
                 with(density) { minOf(maxByWidth, maxByHeight).coerceAtLeast(1f).toSp() }

@@ -107,8 +107,16 @@ internal fun mushafDarkPillContent(isDark: Boolean): Color {
     return if (isDark) Color(0xFF1A1820) else Color.White
 }
 
+// Clean dark mode bottom sheet palette (light mode unchanged)
+internal val MushafDarkSheetBg = Color(0xFF17161A)
+internal val MushafDarkControlBg = Color(0xFF232227)
+internal val MushafDarkControlBorder = Color.White.copy(alpha = 0.08f)
+internal val MushafDarkSelectedFill = Color(0xFFEDEAF2)
+internal val MushafDarkSelectedContent = Color(0xFF1C1B20)
+internal val MushafDarkDivider = Color.White.copy(alpha = 0.08f)
+
 internal fun mushafNeutralPillFill(isDark: Boolean): Color {
-    return if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
+    return if (isDark) MushafDarkControlBg else Color.Black.copy(alpha = 0.06f)
 }
 
 @Immutable
@@ -191,7 +199,7 @@ internal fun MushafPillIconButton(
                 .background(containerColor)
                 .border(
                     width = 0.75.dp,
-                    color = Color.semanticBorder.copy(alpha = if (isDark) 0.45f else 0.55f),
+                    color = if (isDark) MushafDarkControlBorder else Color.semanticBorder.copy(alpha = 0.55f),
                     shape = CircleShape
                 )
                 .indication(interactionSource, ripple(bounded = true)),
@@ -236,18 +244,18 @@ internal fun MushafSheetActionPill(
     )
 
     val bg = when {
-        active -> if (isDark) MushafAccentDark else Color(0xFF1D1B22)
+        active -> if (isDark) MushafDarkSelectedFill else Color(0xFF1D1B22)
         else -> mushafNeutralPillFill(isDark)
     }
     val fg = when {
-        active -> Color.White
+        active -> if (isDark) MushafDarkSelectedContent else Color.White
         !enabled -> Color.semanticMutedText
         else -> Color.semanticPrimaryText
     }
     val borderColor = if (active) {
-        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Transparent
+        Color.Transparent
     } else {
-        Color.semanticBorder.copy(alpha = 0.45f)
+        if (isDark) MushafDarkControlBorder else Color.semanticBorder.copy(alpha = 0.45f)
     }
 
     Box(
@@ -321,9 +329,9 @@ internal fun MushafGlidingSegmentedControl(
     val vibrationEnabled = LocalVibrationEnabled.current
     val density = LocalDensity.current
 
-    val containerBg = Color.semanticControl.copy(alpha = if (isDark) 0.72f else 0.90f)
-    val pillBg = if (isDark) MushafAccentDark else Color(0xFF1D1B22)
-    val activeContentColor = Color.White
+    val containerBg = if (isDark) MushafDarkControlBg else Color.semanticControl.copy(alpha = 0.90f)
+    val pillBg = if (isDark) MushafDarkSelectedFill else Color(0xFF1D1B22)
+    val activeContentColor = if (isDark) MushafDarkSelectedContent else Color.White
     val inactiveContentColor = Color.semanticSecondaryText
 
     val safeIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
@@ -345,7 +353,11 @@ internal fun MushafGlidingSegmentedControl(
             .fillMaxWidth()
             .clip(CircleShape)
             .background(containerBg)
-            .border(0.75.dp, Color.semanticBorder.copy(alpha = 0.65f), CircleShape)
+            .border(
+                width = 0.75.dp,
+                color = if (isDark) MushafDarkControlBorder else Color.semanticBorder.copy(alpha = 0.65f),
+                shape = CircleShape
+            )
             .padding(4.dp)
     ) {
         val count = options.size.coerceAtLeast(1)
@@ -382,13 +394,6 @@ internal fun MushafGlidingSegmentedControl(
                 .height(48.dp)
                 .clip(CircleShape)
                 .background(pillBg)
-                .then(
-                    if (isDark) {
-                        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                    } else {
-                        Modifier
-                    }
-                )
         )
 
         // Base inactive labels (always rendered beneath the white clipped layer)
@@ -544,8 +549,8 @@ internal fun MushafDraggableBottomSheet(
         dragOffsetPx = next
     }
 
-    val solidSheetBg = if (isDark) Color(0xFF17161C) else Color(0xFFFFFFFF)
-    val sheetBorderColor = Color.semanticBorder.copy(alpha = if (isDark) 0.55f else 0.70f)
+    val solidSheetBg = if (isDark) MushafDarkSheetBg else Color(0xFFFFFFFF)
+    val sheetBorderColor = if (isDark) Color.Transparent else Color.semanticBorder.copy(alpha = 0.70f)
 
     Box(modifier = modifier.fillMaxSize()) {
         // Background dim fades cleanly

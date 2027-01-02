@@ -77,17 +77,24 @@ class MushafBundle(
     val surahIndex: List<MushafSurahIndexItem>,
     private val surahStartPages: Map<Int, Int>,
     private val ayahStartPages: Map<Int, Int>,
-    private val pages: Array<MushafPageData?>
+    private val pages: Array<MushafPageData?>,
+    val p1Typeface: Typeface,
+    val p1FontFamily: FontFamily,
+    private val surahHeaderCombinedRatios: Map<Int, Float>
 ) {
+    companion object {
+        const val FONT_CACHE_LIMIT = 9
+    }
+
     private val typefaceCacheLock = Any()
-    private val typefaceCache = object : LinkedHashMap<Int, Typeface>(10, 0.75f, true) {
+    private val typefaceCache = object : LinkedHashMap<Int, Typeface>(FONT_CACHE_LIMIT + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Typeface>?): Boolean {
-            return size > 12
+            return size > FONT_CACHE_LIMIT
         }
     }
-    private val fontFamilyCache = object : LinkedHashMap<Int, FontFamily>(10, 0.75f, true) {
+    private val fontFamilyCache = object : LinkedHashMap<Int, FontFamily>(FONT_CACHE_LIMIT + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, FontFamily>?): Boolean {
-            return size > 12
+            return size > FONT_CACHE_LIMIT
         }
     }
     private val pageMaxLineWidthRatioCache = HashMap<Int, Float>(32)
@@ -109,8 +116,31 @@ class MushafBundle(
             ?: String.format(Locale.US, "surah%03d", surahNumber)
     }
 
+    /**
+     * Returns the pre-measured (icon + name) ligature width ratio relative to font size,
+     * computed once on Dispatchers.IO so surah headers never call Paint.measureText on the main thread.
+     */
+    fun getSurahHeaderCombinedRatio(surahNumber: Int): Float? = surahHeaderCombinedRatios[surahNumber]
+
+    /**
+     * Non-blocking, cache-only font lookup for the main thread during composition.
+     * Never performs disk I/O; returns null if the font has not been preloaded yet.
+     */
+    fun getCachedPageFont(pageNumber: Int): Pair<Typeface, FontFamily>? {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        if (safePage == 1) return p1Typeface to p1FontFamily
+        synchronized(typefaceCacheLock) {
+            val tf = typefaceCache[safePage] ?: return null
+            val ff = fontFamilyCache[safePage] ?: FontFamily(tf).also { fontFamilyCache[safePage] = it }
+            return tf to ff
+        }
+    }
+
+    fun getCachedFontCount(): Int = synchronized(typefaceCacheLock) { typefaceCache.size }
+
     fun getPageTypeface(pageNumber: Int): Typeface {
         val safePage = pageNumber.coerceIn(1, totalPages)
+        if (safePage == 1) return p1Typeface
         synchronized(typefaceCacheLock) {
             typefaceCache[safePage]?.let { return it }
             val loaded = Typeface.createFromFile(File(mushafDir, "fonts/p$safePage.ttf"))
@@ -122,10 +152,45 @@ class MushafBundle(
 
     fun getPageFontFamily(pageNumber: Int): FontFamily {
         val safePage = pageNumber.coerceIn(1, totalPages)
+        if (safePage == 1) return p1FontFamily
         synchronized(typefaceCacheLock) {
             fontFamilyCache[safePage]?.let { return it }
             val tf = getPageTypeface(safePage)
             return fontFamilyCache.getOrPut(safePage) { FontFamily(tf) }
+        }
+    }
+
+    /**
+     * Loads a single page font strictly off the main thread and stores it in the 9-entry LRU cache.
+     */
+    suspend fun preloadPageFont(pageNumber: Int): Pair<Typeface, FontFamily> = withContext(Dispatchers.IO) {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        if (safePage == 1) return@withContext p1Typeface to p1FontFamily
+        getCachedPageFont(safePage)?.let { return@withContext it }
+        val loaded = Typeface.createFromFile(File(mushafDir, "fonts/p$safePage.ttf"))
+        val family = FontFamily(loaded)
+        synchronized(typefaceCacheLock) {
+            typefaceCache[safePage] = loaded
+            fontFamilyCache[safePage] = family
+        }
+        loaded to family
+    }
+
+    /**
+     * Preloads [centerPage] and 2 pages before/after in the active swipe/drag direction on Dispatchers.IO.
+     */
+    suspend fun preloadWindow(centerPage: Int, direction: Int = 1) = withContext(Dispatchers.IO) {
+        val safeCenter = centerPage.coerceIn(1, totalPages)
+        val offsets = if (direction >= 0) {
+            intArrayOf(0, 1, 2, -1, -2)
+        } else {
+            intArrayOf(0, -1, -2, 1, 2)
+        }
+        for (offset in offsets) {
+            val target = safeCenter + offset
+            if (target in 1..totalPages && target != 1 && getCachedPageFont(target) == null) {
+                preloadPageFont(target)
+            }
         }
     }
 
@@ -225,6 +290,8 @@ object MushafRepository {
 
             val surahTypeface = Typeface.createFromFile(surahFontFile)
             val surahFontFamily = FontFamily(surahTypeface)
+            val p1Typeface = Typeface.createFromFile(File(mushafDir, "fonts/p1.ttf"))
+            val p1FontFamily = FontFamily(p1Typeface)
             val creditsText = if (creditsFile.exists()) {
                 creditsFile.readText(Charsets.UTF_8).trimEnd()
             } else {
@@ -236,6 +303,20 @@ object MushafRepository {
             // Note: QUL surah/ligatures.json maps "surah_icon" -> "surah", whereas the actual
             // OpenType GSUB ligature in surah-name-v4.ttf is "surah-icon" (glyph 24).
             val surahIconLigature = "surah-icon"
+
+            // Pre-measure all 114 surah header ligatures once on IO so headers never measure on the main thread.
+            val surahHeaderCombinedRatios = HashMap<Int, Float>(114)
+            val headerRefPx = 100f
+            val headerPaint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
+                typeface = surahTypeface
+                textSize = headerRefPx
+            }
+            val iconRatio = headerPaint.measureText(surahIconLigature) / headerRefPx
+            for (s in 1..114) {
+                val lig = surahLigatures[s] ?: String.format(Locale.US, "surah%03d", s)
+                val nameRatio = headerPaint.measureText(lig) / headerRefPx
+                surahHeaderCombinedRatios[s] = (iconRatio + nameRatio).coerceAtLeast(0.5f)
+            }
 
             val wordTable = readAllWords(wordsDbFile)
             val basmallahWords = buildList {
@@ -374,7 +455,10 @@ object MushafRepository {
                 surahIndex = surahIndex,
                 surahStartPages = surahStartPages,
                 ayahStartPages = ayahStartPages,
-                pages = pageArray
+                pages = pageArray,
+                p1Typeface = p1Typeface,
+                p1FontFamily = p1FontFamily,
+                surahHeaderCombinedRatios = surahHeaderCombinedRatios
             ).also { cachedBundle = it }
         }
     }
