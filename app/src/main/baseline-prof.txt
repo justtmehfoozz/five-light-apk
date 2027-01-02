@@ -13,7 +13,7 @@ HSPLcom/example/ui/components/LiquidGlassSurfaceKt;->**(**)**
 HSPLcom/example/ui/components/GlassHeaderKt;->**(**)**
 HSPLcom/example/ui/components/DailyPrayersPentagonKt;->**(**)**
 HSPLcom/example/ui/components/ExpandedQuranPlayerSheetKt;->**(**)**
-Lcom/example/ui/components/NavItem;->**(**)**
+Lcom/example/ui/components/NavItem;
 Lcom/example/ui/components/BottomNavBarKt;
 Lcom/example/ui/components/DockSelectorStateController;
 Lcom/example/ui/components/NavItem;
