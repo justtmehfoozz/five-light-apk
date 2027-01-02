@@ -3,16 +3,9 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Paint
-import android.graphics.Path as AndroidPath
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +37,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
@@ -71,35 +63,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -108,15 +87,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -127,16 +103,16 @@ import com.example.data.mushaf.MushafBundle
 import com.example.data.mushaf.MushafDownloadState
 import com.example.data.mushaf.MushafDownloader
 import com.example.data.mushaf.MushafJuzHizbData
+import com.example.data.mushaf.MushafLayoutConfig
 import com.example.data.mushaf.MushafLine
 import com.example.data.mushaf.MushafLineType
 import com.example.data.mushaf.MushafPageData
+import com.example.data.mushaf.MushafPreparedPageLayout
 import com.example.data.mushaf.MushafRepository
 import com.example.data.mushaf.MushafVerseContent
-import com.example.data.mushaf.MushafWordItem
 import com.example.data.mushaf.SurahFrameAsset
 import com.example.ui.theme.FiveLightHaptics
 import com.example.ui.theme.FiveLightTheme
-import com.example.ui.theme.HeroAccentTintDark
 import com.example.ui.theme.LocalVibrationEnabled
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.isAppInDarkTheme
@@ -150,28 +126,10 @@ import com.example.ui.theme.semanticSurface
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private val MushafNavyColor = Color(0xFF0B1F6B)
-private val MushafOrnamentStops = floatArrayOf(0f, 0.22f, 0.42f, 0.62f, 0.80f, 1.0f)
-private val MushafOrnamentColors = intArrayOf(
-    0xFF0B1F6B.toInt(),
-    0xFF0B1F6B.toInt(),
-    0xFF0A5EC0.toInt(),
-    0xFF3A9FD9.toInt(),
-    0xFF62C4E0.toInt(),
-    0xFF62C4E0.toInt()
-)
-private val MushafOrnamentDarkStops = floatArrayOf(0f, 1.0f)
-private val MushafOrnamentDarkColors = intArrayOf(
-    0xFF62C4E0.toInt(),
-    0xFF3A9FD9.toInt()
-)
 
 private sealed interface MushafReaderLoadState {
     data object Loading : MushafReaderLoadState
@@ -811,10 +769,9 @@ private fun MushafReaderContent(
     // Saved jump origin for back-and-forward return button (normal swipes do not change it).
     var savedPage by remember { mutableStateOf<Int?>(null) }
 
-    // Debounced font preload while sliding (only after ~100 ms on one page) and deferred smooth open job.
+    // Debounced layout+font preload while sliding (~100 ms on one page) and deferred instant open job.
     var idlePreloadJob by remember { mutableStateOf<Job?>(null) }
     var pendingOpenJob by remember { mutableStateOf<Job?>(null) }
-    val pageSwitchAlpha = remember { Animatable(1f) }
     var lastObservedPage by remember(bundle) { mutableIntStateOf(initialPage.coerceIn(1, bundle.totalPages)) }
     var swipeDirection by remember { mutableIntStateOf(1) }
 
@@ -843,11 +800,6 @@ private fun MushafReaderContent(
         showBookmarkTabsSheet ||
         showShareScreen ||
         selectedAyahSheet != null
-
-    // Background-preload 2 pages before & after the current page in the active swipe direction.
-    LaunchedEffect(bundle, currentPageNumber, swipeDirection) {
-        bundle.preloadWindow(currentPageNumber, swipeDirection)
-    }
 
     fun requestScrollToPage(targetPage: Int) {
         val safeTarget = targetPage.coerceIn(1, bundle.totalPages)
@@ -892,6 +844,21 @@ private fun MushafReaderContent(
             )
         }
 
+        val layoutConfig = remember(screenWidthPx, screenHeightPx, globalTypography) {
+            MushafLayoutConfig(
+                screenWidthPx = screenWidthPx,
+                screenHeightPx = screenHeightPx,
+                fontSizePx = globalTypography.fontSizePx,
+                lineHeightPx = globalTypography.lineHeightPx,
+                centeredWordGapPx = globalTypography.fontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO
+            )
+        }
+
+        // Background-preload fonts and layouts for 2 pages ahead in swipe direction (+1 behind).
+        LaunchedEffect(bundle, currentPageNumber, swipeDirection, layoutConfig) {
+            bundle.preloadWindow(currentPageNumber, swipeDirection, layoutConfig)
+        }
+
         val isMushafBlurActive = controlsVisible || controlsProgress > 0.001f
 
         // LAYER 1: Edge-to-edge Mushaf pager behind the status bar and gesture bar.
@@ -913,13 +880,13 @@ private fun MushafReaderContent(
                 val pageNum = pageIndex + 1
                 val pageData = bundle.getPage(pageNum)
                 if (pageData != null) {
-                    // Cache-only read on the main thread; zero disk I/O during swipe/drag.
-                    var loadedPageFont by remember(bundle, pageNum) {
-                        mutableStateOf(bundle.getCachedPageFont(pageNum))
+                    // Cache-only read on the main thread; zero disk I/O or layout work during swipe/drag.
+                    var preparedLayout by remember(bundle, pageNum, layoutConfig) {
+                        mutableStateOf(bundle.getCachedPageLayout(pageNum, layoutConfig))
                     }
-                    LaunchedEffect(bundle, pageNum) {
-                        if (loadedPageFont == null) {
-                            loadedPageFont = bundle.preloadPageFont(pageNum)
+                    LaunchedEffect(bundle, pageNum, layoutConfig) {
+                        if (preparedLayout == null) {
+                            preparedLayout = bundle.preloadPageLayout(pageNum, layoutConfig)
                         }
                     }
 
@@ -928,11 +895,7 @@ private fun MushafReaderContent(
                         bundle = bundle,
                         screenWidth = screenWidth,
                         screenHeight = screenHeight,
-                        globalTypography = globalTypography,
-                        pageTypeface = loadedPageFont?.first,
-                        pageFontFamily = loadedPageFont?.second,
-                        p1Typeface = bundle.p1Typeface,
-                        p1FontFamily = bundle.p1FontFamily,
+                        preparedLayout = preparedLayout,
                         wordColor = primaryText,
                         isDark = isDark,
                         isReducedMotion = isReducedMotion,
@@ -961,7 +924,6 @@ private fun MushafReaderContent(
             Crossfade(
                 targetState = isVerticalMode,
                 animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 250),
-                modifier = Modifier.graphicsLayer { alpha = pageSwitchAlpha.value },
                 label = "mushaf_scroll_direction_crossfade"
             ) { vertical ->
                 // Each pager owns its own state, starting at the exact same current page.
@@ -1026,7 +988,7 @@ private fun MushafReaderContent(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         HorizontalPager(
                             state = modePagerState,
-                            beyondViewportPageCount = 2,
+                            beyondViewportPageCount = 1,
                             flingBehavior = snappyFlingBehavior,
                             key = { index -> index + 1 },
                             modifier = Modifier
@@ -1039,7 +1001,7 @@ private fun MushafReaderContent(
                 } else {
                     VerticalPager(
                         state = modePagerState,
-                        beyondViewportPageCount = 2,
+                        beyondViewportPageCount = 1,
                         flingBehavior = snappyFlingBehavior,
                         key = { index -> index + 1 },
                         modifier = Modifier
@@ -1109,9 +1071,6 @@ private fun MushafReaderContent(
                 idlePreloadJob = null
                 pendingOpenJob?.cancel()
                 pendingOpenJob = null
-                if (pageSwitchAlpha.value < 0.999f) {
-                    coroutineScope.launch { pageSwitchAlpha.snapTo(1f) }
-                }
             },
             onPreviewPageChange = { targetPage, dir ->
                 swipeDirection = dir
@@ -1119,7 +1078,7 @@ private fun MushafReaderContent(
                 idlePreloadJob?.cancel()
                 idlePreloadJob = coroutineScope.launch {
                     kotlinx.coroutines.delay(100L)
-                    bundle.preloadPageFont(targetPage)
+                    bundle.preloadPageLayout(targetPage, layoutConfig)
                 }
             },
             onCommitJump = { targetPage, originPage ->
@@ -1130,24 +1089,10 @@ private fun MushafReaderContent(
                     pendingOpenJob = null
                 } else {
                     pendingOpenJob = coroutineScope.launch {
-                        // Keep the old page fully visible while loading target font in the background.
-                        bundle.preloadPageFont(targetPage)
-                        if (isReducedMotion) {
-                            performJump(targetPage = targetPage, originPage = originPage)
-                            pageSwitchAlpha.snapTo(1f)
-                        } else {
-                            // Short ~150 ms smooth fade: brief fade out, instant switch with cached font, fade in.
-                            pageSwitchAlpha.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing)
-                            )
-                            performJump(targetPage = targetPage, originPage = originPage)
-                            androidx.compose.runtime.withFrameNanos { }
-                            pageSwitchAlpha.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                            )
-                        }
+                        // Keep the old page visible while preparing font + line layout off the main thread,
+                        // then switch instantly with no blank frame or fade.
+                        bundle.preloadPageLayout(targetPage, layoutConfig)
+                        performJump(targetPage = targetPage, originPage = originPage)
                         pendingOpenJob = null
                     }
                 }
@@ -1351,8 +1296,17 @@ private fun MushafBottomSliderOverlay(
     var isSliderPopupVisible by remember { mutableStateOf(false) }
     val sliderOriginPageState = remember { mutableIntStateOf(currentPageNumber) }
     val sliderPreviewPageState = remember { mutableIntStateOf(currentPageNumber) }
+    val pendingPageState = remember { mutableIntStateOf(-1) }
 
     LaunchedEffect(currentPageNumber) {
+        if (pendingPageState.intValue != -1) {
+            if (currentPageNumber == pendingPageState.intValue) {
+                pendingPageState.intValue = -1
+            } else {
+                // Keep page number & Hizb label on the target page until currentPage actually arrives.
+                return@LaunchedEffect
+            }
+        }
         if (!isDraggingState.value) {
             sliderPreviewPageState.intValue = currentPageNumber
         }
@@ -1400,15 +1354,23 @@ private fun MushafBottomSliderOverlay(
                 savedPage = savedPage,
                 isDraggingState = isDraggingState,
                 previewPageState = sliderPreviewPageState,
+                pendingPageState = pendingPageState,
                 screenWidth = screenWidth,
                 screenWidthPx = screenWidthPx,
                 hazeState = hazeState,
                 isDark = isDark,
                 blurEnabled = blurEnabled,
-                onReturn = onReturn,
-                onOpenSearch = onOpenSearch,
+                onReturn = {
+                    pendingPageState.intValue = -1
+                    onReturn()
+                },
+                onOpenSearch = {
+                    pendingPageState.intValue = -1
+                    onOpenSearch()
+                },
                 onDragStart = { origin, target ->
                     onDragInterrupt()
+                    pendingPageState.intValue = -1
                     sliderOriginPageState.intValue = origin
                     sliderPreviewPageState.intValue = target
                     isDraggingState.value = true
@@ -1424,6 +1386,7 @@ private fun MushafBottomSliderOverlay(
                     isSliderPopupVisible = false
                 },
                 onDragEnd = { target ->
+                    pendingPageState.intValue = if (target == currentPageNumber) -1 else target
                     isDraggingState.value = false
                     isSliderPopupVisible = false
                     sliderPreviewPageState.intValue = target
@@ -1431,6 +1394,7 @@ private fun MushafBottomSliderOverlay(
                 },
                 onDragCancel = {
                     onDragInterrupt()
+                    pendingPageState.intValue = -1
                     isDraggingState.value = false
                     isSliderPopupVisible = false
                     sliderPreviewPageState.intValue = currentPageNumber
@@ -1512,11 +1476,7 @@ private fun MushafMadaniPageView(
     bundle: MushafBundle,
     screenWidth: Dp,
     screenHeight: Dp,
-    globalTypography: MushafGlobalTypography,
-    pageTypeface: Typeface?,
-    pageFontFamily: FontFamily?,
-    p1Typeface: Typeface,
-    p1FontFamily: FontFamily,
+    preparedLayout: MushafPreparedPageLayout?,
     wordColor: Color,
     isDark: Boolean,
     isReducedMotion: Boolean,
@@ -1532,35 +1492,17 @@ private fun MushafMadaniPageView(
     val isOpeningPage = pageData.pageNumber == 1 || pageData.pageNumber == 2
     val isOddPage = pageData.pageNumber % 2 == 1
 
-    val effectiveFontSizePx = globalTypography.fontSizePx
-    val effectiveLineHeightPx = globalTypography.lineHeightPx
-    val effectiveFontSize = with(density) { effectiveFontSizePx.toSp() }
-    val effectiveLineHeight = with(density) { effectiveLineHeightPx.toSp() }
-    val lineHeightDp = with(density) { effectiveLineHeightPx.toDp() }
-    val centeredWordGapPx = effectiveFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO
-
-    val lineHorizontalMargin = screenWidth * 0.03f
-    val maxLineWidthPx = with(density) { (screenWidth * 0.94f).toPx().coerceAtLeast(1f) }
     val frameHeightDp = screenWidth * 0.125f
-
     val metaRowHeight = 28.dp
     val metaSideMargin = screenWidth * MUSHAF_META_SIDE_MARGIN_FRACTION
     val topMetaTop = (screenHeight * MUSHAF_TOP_META_CENTER_FRACTION - metaRowHeight / 2f).coerceAtLeast(0.dp)
     val bottomMetaTop = (screenHeight * MUSHAF_BOTTOM_META_CENTER_FRACTION - metaRowHeight / 2f).coerceAtLeast(0.dp)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Page content (edge-to-edge full W x H coordinates; bars float over it without moving/resizing).
+        // 1a. Surah header frames (pages 1-2 centered at 33% H; pages 3-604 at their slot center with zIndex -1).
         if (isOpeningPage) {
-            // Pages 1 & 2 (identical geometry, untouched):
-            // - Frame center at 33% of H.
-            // - 7 text rows below it, first row center at 46% of H, row spacing 10% of W.
             val frameTop = (screenHeight * 0.33f - frameHeightDp / 2f).coerceAtLeast(0.dp)
-            val firstRowCenter = screenHeight * 0.46f
-            val rowSpacing = screenWidth * 0.10f
-
             val frameLine = pageData.lines.firstOrNull { it.type == MushafLineType.SURAH_NAME }
-            val textLines = pageData.lines.filter { it.type != MushafLineType.SURAH_NAME }
-
             if (frameLine != null) {
                 Box(
                     modifier = Modifier
@@ -1576,144 +1518,47 @@ private fun MushafMadaniPageView(
                     )
                 }
             }
-
-            textLines.forEachIndexed { rowIndex, line ->
-                val rowCenterY = firstRowCenter + rowSpacing * rowIndex
-                val rowTop = (rowCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
-                val isBasmallah = line.type == MushafLineType.BASMALLAH
-                val tf = if (isBasmallah) p1Typeface else pageTypeface
-                val ff = if (isBasmallah) p1FontFamily else pageFontFamily
-                if (tf != null && ff != null) {
+        } else {
+            val lineHeightDp = preparedLayout?.let { with(density) { it.config.lineHeightPx.toDp() } } ?: 40.dp
+            pageData.lines.forEachIndexed { idx, line ->
+                if (line.type == MushafLineType.SURAH_NAME) {
+                    val slotIndex = if (line.lineNumber in 1..15) line.lineNumber - 1 else idx.coerceIn(0, 14)
+                    val slotCenterY = screenHeight * computeMushafLineCenterYFraction(slotIndex)
+                    val slotTop = (slotCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = rowTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
+                            .padding(top = slotTop)
                             .fillMaxWidth()
-                            .height(lineHeightDp),
+                            .height(lineHeightDp)
+                            .zIndex(-1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        MushafWordLine(
+                        MushafSurahHeader(
                             line = line,
-                            typeface = tf,
-                            fontFamily = ff,
-                            fontSize = effectiveFontSize,
-                            fontSizePx = effectiveFontSizePx,
-                            lineHeight = effectiveLineHeight,
-                            lineHeightPx = effectiveLineHeightPx,
-                            maxLineWidthPx = maxLineWidthPx,
-                            centeredWordGapPx = centeredWordGapPx,
-                            forceCentered = true,
-                            wordColor = wordColor,
+                            bundle = bundle,
+                            screenWidth = screenWidth,
                             isDark = isDark,
-                            isReducedMotion = isReducedMotion,
-                            enableAyahSelection = !isBasmallah,
-                            ayahHighlights = if (isBasmallah) emptyMap() else ayahHighlights,
-                            selectedAyahSheet = if (isBasmallah) null else selectedAyahSheet,
-                            highlightedAyah = if (isBasmallah) null else highlightedAyah,
-                            onToggleControls = onToggleControls,
-                            onWordLongPress = onWordLongPress
+                            modifier = Modifier.wrapContentHeight(unbounded = true)
                         )
                     }
                 }
             }
-        } else {
-            // Pages 3-604: 15 equal-spaced line slots from 13.8% H (first center) to 91% H (last center).
-            pageData.lines.forEachIndexed { idx, line ->
-                val slotIndex = if (line.lineNumber in 1..15) line.lineNumber - 1 else idx.coerceIn(0, 14)
-                val slotCenterY = screenHeight * computeMushafLineCenterYFraction(slotIndex)
-                val slotTop = (slotCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
-
-                when (line.type) {
-                    MushafLineType.SURAH_NAME -> {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = slotTop)
-                                .fillMaxWidth()
-                                .height(lineHeightDp)
-                                .zIndex(-1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MushafSurahHeader(
-                                line = line,
-                                bundle = bundle,
-                                screenWidth = screenWidth,
-                                isDark = isDark,
-                                modifier = Modifier.wrapContentHeight(unbounded = true)
-                            )
-                        }
-                    }
-
-                    MushafLineType.BASMALLAH -> {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = slotTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
-                                .fillMaxWidth()
-                                .height(lineHeightDp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MushafWordLine(
-                                line = line,
-                                typeface = p1Typeface,
-                                fontFamily = p1FontFamily,
-                                fontSize = effectiveFontSize,
-                                fontSizePx = effectiveFontSizePx,
-                                lineHeight = effectiveLineHeight,
-                                lineHeightPx = effectiveLineHeightPx,
-                                maxLineWidthPx = maxLineWidthPx,
-                                centeredWordGapPx = centeredWordGapPx,
-                                forceCentered = true,
-                                wordColor = wordColor,
-                                isDark = isDark,
-                                isReducedMotion = isReducedMotion,
-                                enableAyahSelection = false,
-                                ayahHighlights = emptyMap(),
-                                selectedAyahSheet = null,
-                                highlightedAyah = null,
-                                onToggleControls = onToggleControls,
-                                onWordLongPress = onWordLongPress
-                            )
-                        }
-                    }
-
-                    MushafLineType.AYAH -> {
-                        if (pageTypeface != null && pageFontFamily != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = slotTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
-                                    .fillMaxWidth()
-                                    .height(lineHeightDp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                MushafWordLine(
-                                    line = line,
-                                    typeface = pageTypeface,
-                                    fontFamily = pageFontFamily,
-                                    fontSize = effectiveFontSize,
-                                    fontSizePx = effectiveFontSizePx,
-                                    lineHeight = effectiveLineHeight,
-                                    lineHeightPx = effectiveLineHeightPx,
-                                    maxLineWidthPx = maxLineWidthPx,
-                                    centeredWordGapPx = centeredWordGapPx,
-                                    forceCentered = line.isCentered,
-                                    wordColor = wordColor,
-                                    isDark = isDark,
-                                    isReducedMotion = isReducedMotion,
-                                    enableAyahSelection = true,
-                                    ayahHighlights = ayahHighlights,
-                                    selectedAyahSheet = selectedAyahSheet,
-                                    highlightedAyah = highlightedAyah,
-                                    onToggleControls = onToggleControls,
-                                    onWordLongPress = onWordLongPress
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
+
+        // 1b. Single-Canvas text, highlight, and ayah-end ornament layer for all lines on the page.
+        MushafCanvasPageLayer(
+            preparedLayout = preparedLayout,
+            wordColor = wordColor,
+            isDark = isDark,
+            isReducedMotion = isReducedMotion,
+            ayahHighlights = ayahHighlights,
+            selectedAyahSheet = selectedAyahSheet,
+            highlightedAyah = highlightedAyah,
+            onToggleControls = onToggleControls,
+            onWordLongPress = onWordLongPress,
+            modifier = Modifier.fillMaxSize()
+        )
 
         val pageJuz = remember(pageData) { MushafJuzHizbData.juzForPage(pageData) }
         val pageHizbLabel = remember(pageData) { MushafJuzHizbData.hizbQuarterLabelForPage(pageData) }
@@ -1935,359 +1780,4 @@ private fun MushafSurahHeader(
     }
 }
 
-@Composable
-private fun MushafWordLine(
-    line: MushafLine,
-    typeface: Typeface,
-    fontFamily: FontFamily,
-    fontSize: TextUnit,
-    fontSizePx: Float,
-    lineHeight: TextUnit,
-    lineHeightPx: Float,
-    maxLineWidthPx: Float,
-    centeredWordGapPx: Float,
-    forceCentered: Boolean,
-    wordColor: Color,
-    isDark: Boolean,
-    isReducedMotion: Boolean,
-    enableAyahSelection: Boolean,
-    ayahHighlights: Map<String, String>,
-    selectedAyahSheet: MushafAyahRef?,
-    highlightedAyah: MushafAyahRef?,
-    onToggleControls: () -> Unit,
-    onWordLongPress: (surah: Int, ayah: Int) -> Unit
-) {
-    val tempSelectionColor = if (isDark) {
-        HeroAccentTintDark.copy(alpha = 0.22f)
-    } else {
-        Color.semanticPrimaryAccent.copy(alpha = 0.14f)
-    }
-    val currentOnToggleControls by rememberUpdatedState(onToggleControls)
-    val currentOnWordLongPress by rememberUpdatedState(onWordLongPress)
 
-    // Record horizontal bounds [left, right] of each word inside the Layout to draw continuous 6dp highlight blocks.
-    val wordBounds = remember(line.lineNumber, line.words.firstOrNull()?.id, line.words.size) {
-        mutableStateMapOf<Int, Pair<Float, Float>>()
-    }
-
-    // Horizontal scale factor applied ONLY when this single line's natural width exceeds 94% of W.
-    val fitScaleState = remember(line.lineNumber, line.words.firstOrNull()?.id, line.words.size, typeface, fontSizePx) {
-        mutableFloatStateOf(1f)
-    }
-
-    // Animate each distinct ayah's highlight colour on this line with a 200ms fade (instant if reduced motion).
-    val distinctAyahKeys = remember(line.words, enableAyahSelection) {
-        if (!enableAyahSelection) {
-            emptyList()
-        } else {
-            line.words
-                .asSequence()
-                .filter { it.surah > 0 && it.ayah > 0 }
-                .map { (it.surah shl 16) or it.ayah }
-                .distinct()
-                .toList()
-        }
-    }
-    val animatedColorsByAyah = HashMap<Int, Color>(distinctAyahKeys.size)
-    for (ayahKey in distinctAyahKeys) {
-        key(ayahKey) {
-            val surah = ayahKey ushr 16
-            val ayah = ayahKey and 0xFFFF
-            val savedColor = findMushafHighlightColor(ayahHighlights["$surah:$ayah"], isDark)
-            val isTempSelected = (selectedAyahSheet?.surah == surah && selectedAyahSheet.ayah == ayah) ||
-                (selectedAyahSheet == null && highlightedAyah?.surah == surah && highlightedAyah.ayah == ayah)
-            val targetColor = savedColor ?: if (isTempSelected) tempSelectionColor else Color.Transparent
-            val animatedColor by animateColorAsState(
-                targetValue = targetColor,
-                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
-                label = "mushaf_ayah_hl_${surah}_${ayah}"
-            )
-            animatedColorsByAyah[ayahKey] = animatedColor
-        }
-    }
-
-    // Custom RTL Layout measuring words unconstrained so nothing clips, justifying normal lines,
-    // centering short lines, and compressing horizontally ONLY when a single line exceeds 94% W.
-    Layout(
-        content = {
-            line.words.forEachIndexed { idx, word ->
-                val wordModifier = if (enableAyahSelection && word.surah > 0 && word.ayah > 0) {
-                    Modifier
-                        .onPlaced { coords ->
-                            val left = coords.positionInParent().x
-                            val right = left + coords.size.width.toFloat()
-                            val prev = wordBounds[idx]
-                            if (prev == null || kotlin.math.abs(prev.first - left) > 0.5f || kotlin.math.abs(prev.second - right) > 0.5f) {
-                                wordBounds[idx] = left to right
-                            }
-                        }
-                        .pointerInput(word.id, word.surah, word.ayah) {
-                            detectTapGestures(
-                                onTap = { currentOnToggleControls() },
-                                onLongPress = { currentOnWordLongPress(word.surah, word.ayah) }
-                            )
-                        }
-                } else {
-                    Modifier
-                }
-
-                if (word.isAyahEnd) {
-                    MushafAyahOrnamentWord(
-                        word = word,
-                        typeface = typeface,
-                        fontFamily = fontFamily,
-                        fontSize = fontSize,
-                        lineHeight = lineHeight,
-                        fallbackColor = wordColor,
-                        isDark = isDark,
-                        modifier = wordModifier
-                    )
-                } else {
-                    Text(
-                        text = word.text,
-                        fontFamily = fontFamily,
-                        fontSize = fontSize,
-                        lineHeight = lineHeight,
-                        color = wordColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Visible,
-                        modifier = wordModifier
-                    )
-                }
-            }
-        },
-        modifier = Modifier
-            .wrapContentWidth(unbounded = true, align = Alignment.CenterHorizontally)
-            .graphicsLayer { scaleX = fitScaleState.floatValue }
-            .drawBehind {
-                if (!enableAyahSelection || line.words.isEmpty()) return@drawBehind
-                val bleedPx = 2.dp.toPx()
-                val radiusPx = 6.dp.toPx()
-
-                var runAyahKey = 0
-                var runMinX = Float.POSITIVE_INFINITY
-                var runMaxX = Float.NEGATIVE_INFINITY
-                var runColor = Color.Transparent
-
-                fun flushRun() {
-                    if (runAyahKey != 0 && runColor.alpha > 0.005f && runMinX <= runMaxX) {
-                        drawRoundRect(
-                            color = runColor,
-                            topLeft = Offset(runMinX - bleedPx, 0f),
-                            size = Size((runMaxX - runMinX) + bleedPx * 2f, size.height),
-                            cornerRadius = CornerRadius(radiusPx, radiusPx)
-                        )
-                    }
-                    runAyahKey = 0
-                    runMinX = Float.POSITIVE_INFINITY
-                    runMaxX = Float.NEGATIVE_INFINITY
-                    runColor = Color.Transparent
-                }
-
-                line.words.forEachIndexed { idx, word ->
-                    val bounds = wordBounds[idx]
-                    val key = if (word.surah > 0 && word.ayah > 0) {
-                        (word.surah shl 16) or word.ayah
-                    } else {
-                        0
-                    }
-                    val color = if (key != 0) animatedColorsByAyah[key] ?: Color.Transparent else Color.Transparent
-
-                    if (key == 0 || bounds == null || color.alpha <= 0.005f) {
-                        flushRun()
-                    } else if (key == runAyahKey) {
-                        runMinX = minOf(runMinX, bounds.first)
-                        runMaxX = maxOf(runMaxX, bounds.second)
-                    } else {
-                        flushRun()
-                        runAyahKey = key
-                        runMinX = bounds.first
-                        runMaxX = bounds.second
-                        runColor = color
-                    }
-                }
-                flushRun()
-            }
-    ) { measurables, _ ->
-        val unconstrained = Constraints(
-            minWidth = 0,
-            maxWidth = Constraints.Infinity,
-            minHeight = 0,
-            maxHeight = Constraints.Infinity
-        )
-        val placeables = measurables.map { it.measure(unconstrained) }
-        val totalWordsWidth = placeables.sumOf { it.width }
-        val maxHeight = maxOf(lineHeightPx.roundToInt(), placeables.maxOfOrNull { it.height } ?: 0)
-        val targetWidth = maxLineWidthPx.roundToInt().coerceAtLeast(1)
-        val count = placeables.size
-
-        if (count == 0) {
-            fitScaleState.floatValue = 1f
-            return@Layout layout(targetWidth, maxHeight) {}
-        }
-
-        val layoutWidth: Int
-        val gapPx: Float
-        val startRightX: Float
-
-        if (totalWordsWidth > targetWidth) {
-            fitScaleState.floatValue = targetWidth.toFloat() / totalWordsWidth.toFloat()
-            layoutWidth = totalWordsWidth
-            gapPx = 0f
-            startRightX = layoutWidth.toFloat()
-        } else if (forceCentered) {
-            fitScaleState.floatValue = 1f
-            layoutWidth = targetWidth
-            val desiredTotal = totalWordsWidth + centeredWordGapPx * (count - 1).coerceAtLeast(0)
-            gapPx = if (count <= 1) {
-                0f
-            } else if (desiredTotal <= targetWidth) {
-                centeredWordGapPx
-            } else {
-                (targetWidth - totalWordsWidth).toFloat() / (count - 1)
-            }
-            val usedWidth = totalWordsWidth + gapPx * (count - 1).coerceAtLeast(0)
-            startRightX = (layoutWidth + usedWidth) / 2f
-        } else {
-            fitScaleState.floatValue = 1f
-            layoutWidth = targetWidth
-            gapPx = if (count > 1) {
-                (targetWidth - totalWordsWidth).toFloat() / (count - 1)
-            } else {
-                0f
-            }
-            startRightX = layoutWidth.toFloat()
-        }
-
-        layout(layoutWidth, maxHeight) {
-            // Explicit physical RTL placement: word 0 at right edge moving left.
-            var cursorX = startRightX
-            placeables.forEach { placeable ->
-                cursorX -= placeable.width
-                val y = (maxHeight - placeable.height) / 2
-                placeable.place(x = cursorX.roundToInt(), y = y)
-                cursorX -= gapPx
-            }
-        }
-    }
-}
-
-/**
- * Renders the ayah-end ornament word without changing its measured size, baseline, or line spacing:
- * - No backing circle, disc, or background (page background shows through in both modes).
- * - Light mode: radial gradient #0B1F6B -> #0A5EC0 -> #3A9FD9 -> #62C4E0, #0B1F6B outline.
- * - Dark mode: radial gradient #62C4E0 (centre) -> #3A9FD9 (outer), #3A9FD9 outline.
- */
-@Composable
-private fun MushafAyahOrnamentWord(
-    word: MushafWordItem,
-    typeface: Typeface,
-    fontFamily: FontFamily,
-    fontSize: TextUnit,
-    lineHeight: TextUnit,
-    fallbackColor: Color,
-    isDark: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val density = LocalDensity.current
-    var textLayoutResult by remember(word.id, word.text, fontSize) {
-        mutableStateOf<TextLayoutResult?>(null)
-    }
-    val fontSizePx = with(density) { fontSize.toPx() }
-    val outlineWidthPx = with(density) { 0.25.dp.toPx() }
-    val outlineColor = if (isDark) 0xFF3A9FD9.toInt() else 0xFF0B1F6B.toInt()
-    val gradientColors = if (isDark) MushafOrnamentDarkColors else MushafOrnamentColors
-    val gradientStops = if (isDark) MushafOrnamentDarkStops else MushafOrnamentStops
-
-    val fillPaint = remember(typeface, fontSizePx) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = fontSizePx
-            style = Paint.Style.FILL
-        }
-    }
-    val strokePaint = remember(typeface, fontSizePx, outlineWidthPx, outlineColor) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = fontSizePx
-            style = Paint.Style.STROKE
-            strokeWidth = outlineWidthPx
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
-            color = outlineColor
-        }
-    }
-    val glyphPath = remember { AndroidPath() }
-    val glyphBounds = remember { RectF() }
-    val shaderCache = remember(fontSizePx, isDark) {
-        object {
-            var cx: Float = Float.NaN
-            var cy: Float = Float.NaN
-            var r: Float = Float.NaN
-            var shader: RadialGradient? = null
-        }
-    }
-
-    Text(
-        text = word.text,
-        fontFamily = fontFamily,
-        fontSize = fontSize,
-        lineHeight = lineHeight,
-        color = fallbackColor,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Visible,
-        onTextLayout = { textLayoutResult = it },
-        modifier = modifier.drawWithContent {
-            val layout = textLayoutResult
-            if (layout == null || layout.lineCount == 0) {
-                drawContent()
-                return@drawWithContent
-            }
-            val baselineY = layout.getLineBaseline(0)
-            val startX = layout.getLineLeft(0)
-            glyphPath.reset()
-            fillPaint.getTextPath(word.text, 0, word.text.length, startX, baselineY, glyphPath)
-            if (glyphPath.isEmpty) {
-                drawContent()
-                return@drawWithContent
-            }
-            glyphPath.computeBounds(glyphBounds, true)
-            val cx = glyphBounds.centerX()
-            val cy = glyphBounds.centerY()
-            val width = glyphBounds.width()
-            val maxDim = maxOf(width, glyphBounds.height())
-            if (width <= 0f || maxDim <= 0f) {
-                drawContent()
-                return@drawWithContent
-            }
-
-            // Radial gradient fill + thin ~0.25dp outline only (page background shows through inside).
-            val gradRadius = maxDim * 0.50f
-            val shader = if (shaderCache.cx == cx && shaderCache.cy == cy && shaderCache.r == gradRadius) {
-                shaderCache.shader
-            } else {
-                RadialGradient(
-                    cx,
-                    cy,
-                    gradRadius,
-                    gradientColors,
-                    gradientStops,
-                    Shader.TileMode.CLAMP
-                ).also {
-                    shaderCache.cx = cx
-                    shaderCache.cy = cy
-                    shaderCache.r = gradRadius
-                    shaderCache.shader = it
-                }
-            }
-            fillPaint.shader = shader
-            drawIntoCanvas { canvas ->
-                val nc = canvas.nativeCanvas
-                nc.drawPath(glyphPath, fillPaint)
-                nc.drawPath(glyphPath, strokePaint)
-            }
-        }
-    )
-}

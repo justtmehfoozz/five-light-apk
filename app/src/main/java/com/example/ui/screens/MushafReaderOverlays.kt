@@ -422,6 +422,7 @@ internal fun MushafFloatingBottomPanel(
     savedPage: Int?,
     isDraggingState: State<Boolean>,
     previewPageState: State<Int>,
+    pendingPageState: State<Int>,
     screenWidth: Dp,
     screenWidthPx: Float,
     hazeState: HazeState,
@@ -486,6 +487,7 @@ internal fun MushafFloatingBottomPanel(
                     currentPage = currentPage,
                     isDraggingState = isDraggingState,
                     previewPageState = previewPageState,
+                    pendingPageState = pendingPageState,
                     hizbLabels = hizbLabels,
                     mutedText = mutedText,
                     modifier = Modifier
@@ -616,11 +618,16 @@ private fun MushafPanelMetaRow(
     currentPage: Int,
     isDraggingState: State<Boolean>,
     previewPageState: State<Int>,
+    pendingPageState: State<Int>,
     hizbLabels: Array<String>,
     mutedText: Color,
     modifier: Modifier = Modifier
 ) {
-    val displayedPage = if (isDraggingState.value) previewPageState.value else currentPage
+    val displayedPage = when {
+        isDraggingState.value -> previewPageState.value
+        pendingPageState.value != -1 -> pendingPageState.value
+        else -> currentPage
+    }
     val hizbLabel = if (displayedPage in hizbLabels.indices) hizbLabels[displayedPage] else ""
     Row(
         modifier = modifier,
@@ -757,6 +764,33 @@ private fun MushafSearchGlassIcon(
  * - Momentum continues in the drag direction only, then springs to the nearest tick.
  * - Popup opens on touch down and fades out immediately on release; drags jump live via scrollToPage.
  */
+private val TickHeightPct = floatArrayOf(
+    7.0f, 6.9f, 6.75f, 6.55f, 6.3f, 5.95f, 5.55f, 5.1f, 4.65f,
+    4.2f, 3.75f, 3.3f, 2.9f, 2.55f, 2.25f, 2.05f, 1.9f, 1.9f
+)
+private val TickAlpha = floatArrayOf(
+    1.00f, 1.00f, 0.95f, 0.85f, 0.80f, 0.78f, 0.72f, 0.65f, 0.57f,
+    0.50f, 0.45f, 0.42f, 0.38f, 0.33f, 0.28f, 0.25f, 0.22f, 0.20f
+)
+private fun tickLerp(table: FloatArray, d: Float): Float {
+    val c = d.coerceIn(0f, (table.size - 1).toFloat())
+    val i = c.toInt().coerceAtMost(table.size - 2)
+    return table[i] + (table[i + 1] - table[i]) * (c - i)
+}
+
+/**
+ * Returns true if moving from [prevPage] to [nextPage] reaches or crosses at least one
+ * multiple of 10 (10, 20, 30, ... 600) in either direction.
+ */
+internal fun crossedMushafMultipleOfTen(prevPage: Int, nextPage: Int): Boolean {
+    if (prevPage == nextPage) return false
+    return if (nextPage > prevPage) {
+        (nextPage / 10) > (prevPage / 10)
+    } else {
+        ((nextPage - 1) / 10) < ((prevPage - 1) / 10)
+    }
+}
+
 @Composable
 private fun MushafPageRuler(
     currentPage: Int,
@@ -774,8 +808,8 @@ private fun MushafPageRuler(
     val density = LocalDensity.current
     val tickSpacingPx = (screenWidthPx * 0.021f).coerceAtLeast(1f)
     val tickWidthPx = with(density) { 1.dp.toPx() }
-    val maxTickHeightPx = screenWidthPx * 0.08f
-    val minTickHeightPx = screenWidthPx * 0.02f
+    val halfTickWidthPx = tickWidthPx * 0.5f
+    val tickCornerRadius = CornerRadius(halfTickWidthPx, halfTickWidthPx)
     val handleWidthPx = screenWidthPx * 0.03f
     val handleHeightPx = screenWidthPx * 0.09f
     val handlePeakHeightPx = handleHeightPx * (8f / 36f)
@@ -795,17 +829,17 @@ private fun MushafPageRuler(
     val rulerPageState = remember { mutableFloatStateOf(currentPage.coerceIn(1, safeTotal).toFloat()) }
     var semanticPage by remember { mutableIntStateOf(currentPage.coerceIn(1, safeTotal)) }
     var isInteracting by remember { mutableStateOf(false) }
-    var pendingTargetPage by remember { mutableIntStateOf(-1) }
+    var pendingPage by remember { mutableIntStateOf(-1) }
     var activeSettleJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(currentPage, isInteracting) {
         if (!isInteracting && activeSettleJob?.isActive != true) {
             val clamped = currentPage.coerceIn(1, safeTotal)
-            if (pendingTargetPage != -1) {
-                if (clamped == pendingTargetPage) {
-                    pendingTargetPage = -1
+            if (pendingPage != -1) {
+                if (clamped == pendingPage) {
+                    pendingPage = -1
                 } else {
-                    // Keep ruler parked on the settled target page while its font loads in the background.
+                    // Hold ruler at the settled target page until currentPage actually equals it.
                     return@LaunchedEffect
                 }
             }
@@ -818,7 +852,6 @@ private fun MushafPageRuler(
     }
 
     var lastTickTimeMs by remember { mutableLongStateOf(0L) }
-    var lastHapticPage by remember { mutableIntStateOf(currentPage) }
     val latestCurrentPage by rememberUpdatedState(currentPage)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
     val latestOnDragPageChange by rememberUpdatedState(onDragPageChange)
@@ -826,11 +859,9 @@ private fun MushafPageRuler(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by rememberUpdatedState(onDragCancel)
 
-    fun maybeHapticForPage(page: Int) {
-        if (page != lastHapticPage) {
-            lastHapticPage = page
+    fun maybeHapticForCrossing(prevPage: Int, nextPage: Int) {
+        if (crossedMushafMultipleOfTen(prevPage, nextPage)) {
             val now = android.os.SystemClock.elapsedRealtime()
-            // At most one haptic tick every 40 ms so fast drags/flings stay silky and crisp.
             if (now - lastTickTimeMs >= 40L) {
                 FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
                 lastTickTimeMs = now
@@ -855,21 +886,18 @@ private fun MushafPageRuler(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
 
-                        // Cancel any running momentum/snap or pending page open before settling.
+                        // Catch the ruler exactly where it is during glide/snap and clear any pending open.
                         activeSettleJob?.cancel()
                         activeSettleJob = null
-                        pendingTargetPage = -1
+                        pendingPage = -1
                         isInteracting = true
 
                         val startOrigin = latestCurrentPage.coerceIn(1, safeTotal)
                         var dragPage = rulerPageState.floatValue.coerceIn(1f, safeTotal.toFloat())
                         val initialPreview = dragPage.roundToInt().coerceIn(1, safeTotal)
                         var lastReportedPage = initialPreview
-                        lastHapticPage = initialPreview
-                        lastTickTimeMs = android.os.SystemClock.elapsedRealtime()
 
                         latestOnDragStart(startOrigin, initialPreview)
-                        FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
 
                         val velocityTracker = VelocityTracker()
                         velocityTracker.addPosition(down.uptimeMillis, down.position)
@@ -895,9 +923,9 @@ private fun MushafPageRuler(
                                 rulerPageState.floatValue = dragPage
                                 val nextInt = dragPage.roundToInt().coerceIn(1, safeTotal)
                                 if (nextInt != lastReportedPage) {
+                                    maybeHapticForCrossing(lastReportedPage, nextInt)
                                     lastReportedPage = nextInt
                                     latestOnDragPageChange(nextInt)
-                                    maybeHapticForPage(nextInt)
                                 }
                             }
                         }
@@ -916,27 +944,30 @@ private fun MushafPageRuler(
                                 var settledCleanly = false
                                 var finalSettledPage = dragPage.roundToInt().coerceIn(1, safeTotal)
                                 try {
+                                    var carryVelocity = velocityPagesPerSec
                                     if (abs(velocityPagesPerSec) > 3f) {
-                                        val decaySpec = exponentialDecay<Float>(frictionMultiplier = 3.2f)
-                                        settleAnim.animateDecay(velocityPagesPerSec, decaySpec) {
+                                        val decaySpec = exponentialDecay<Float>(frictionMultiplier = 2.0f)
+                                        val decayResult = settleAnim.animateDecay(velocityPagesPerSec, decaySpec) {
                                             rulerPageState.floatValue = value
                                             val liveInt = value.roundToInt().coerceIn(1, safeTotal)
                                             if (liveInt != lastReportedPage) {
+                                                maybeHapticForCrossing(lastReportedPage, liveInt)
                                                 lastReportedPage = liveInt
                                                 latestOnDragPageChange(liveInt)
-                                                maybeHapticForPage(liveInt)
                                             }
                                         }
+                                        carryVelocity = decayResult.endState.velocity
                                     }
                                     val finalPage = settleAnim.value.roundToInt().coerceIn(1, safeTotal)
                                     if (finalPage != lastReportedPage) {
+                                        maybeHapticForCrossing(lastReportedPage, finalPage)
                                         lastReportedPage = finalPage
                                         latestOnDragPageChange(finalPage)
-                                        maybeHapticForPage(finalPage)
                                     }
                                     settleAnim.animateTo(
                                         targetValue = finalPage.toFloat(),
-                                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 540f)
+                                        animationSpec = spring(dampingRatio = 1f, stiffness = 400f),
+                                        initialVelocity = carryVelocity
                                     ) {
                                         rulerPageState.floatValue = value
                                     }
@@ -948,7 +979,7 @@ private fun MushafPageRuler(
                                         activeSettleJob = null
                                     }
                                     if (settledCleanly) {
-                                        pendingTargetPage = if (finalSettledPage == latestCurrentPage.coerceIn(1, safeTotal)) -1 else finalSettledPage
+                                        pendingPage = if (finalSettledPage == latestCurrentPage.coerceIn(1, safeTotal)) -1 else finalSettledPage
                                         isInteracting = false
                                         semanticPage = finalSettledPage
                                         latestOnDragEnd(finalSettledPage)
@@ -958,7 +989,7 @@ private fun MushafPageRuler(
                             activeSettleJob = job
                         } else {
                             latestOnDragRelease()
-                            pendingTargetPage = -1
+                            pendingPage = -1
                             isInteracting = false
                             semanticPage = startOrigin
                             latestOnDragCancel()
@@ -967,7 +998,7 @@ private fun MushafPageRuler(
                                 try {
                                     cancelAnim.animateTo(
                                         targetValue = startOrigin.toFloat(),
-                                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f)
+                                        animationSpec = spring(dampingRatio = 1f, stiffness = 400f)
                                     ) {
                                         rulerPageState.floatValue = value
                                     }
@@ -989,13 +1020,13 @@ private fun MushafPageRuler(
                 val h = size.height
                 if (w <= 0f || h <= 0f) return@Canvas
 
-                val centerY = h / 2f
-                val centerX = w / 2f
+                val centerY = h * 0.5f
+                val centerX = w * 0.5f
                 val p = rulerPageState.floatValue.coerceIn(1f, safeTotal.toFloat())
 
                 // About 17 ticks visible on each side of the fixed center handle.
                 val visibleHalfCount = 17f
-                val maxDist = minOf(visibleHalfCount, (w / 2f - tickWidthPx) / tickSpacingPx)
+                val maxDist = minOf(visibleHalfCount, (w * 0.5f - tickWidthPx) / tickSpacingPx)
                     .coerceAtLeast(1f)
                 val minPage = (p - maxDist - 1f).toInt().coerceAtLeast(1)
                 val maxPage = (p + maxDist + 1f).toInt().coerceAtMost(safeTotal)
@@ -1006,23 +1037,22 @@ private fun MushafPageRuler(
                     val d = abs(pageNum - p)
                     if (d > maxDist) continue
                     val tickX = centerX + (p - pageNum) * tickSpacingPx
-                    val t = (d / maxDist).coerceIn(0f, 1f)
-                    val tickH = maxTickHeightPx + (minTickHeightPx - maxTickHeightPx) * t
-                    val tickAlpha = 1.0f + (0.15f - 1.0f) * t
+                    val tickH = screenWidthPx * tickLerp(TickHeightPct, d) / 100f
+                    val tickAlpha = tickLerp(TickAlpha, d)
 
                     drawRoundRect(
                         color = tickBaseColor.copy(alpha = tickAlpha),
-                        topLeft = Offset(tickX - tickWidthPx / 2f, centerY - tickH / 2f),
+                        topLeft = Offset(tickX - halfTickWidthPx, centerY - tickH * 0.5f),
                         size = Size(tickWidthPx, tickH),
-                        cornerRadius = CornerRadius(tickWidthPx / 2f, tickWidthPx / 2f)
+                        cornerRadius = tickCornerRadius
                     )
                 }
 
                 // Handle ALWAYS fixed at centerX: 12.dp x 36.dp, flat bottom with 3.dp rounded corners,
                 // straight sides for 28.dp, top 8.dp curving smoothly to a soft point via two quadratics.
-                val hw = handleWidthPx / 2f
-                val topY = centerY - handleHeightPx / 2f
-                val bottomY = centerY + handleHeightPx / 2f
+                val hw = handleWidthPx * 0.5f
+                val topY = centerY - handleHeightPx * 0.5f
+                val bottomY = centerY + handleHeightPx * 0.5f
                 val shoulderY = topY + handlePeakHeightPx
                 val r = handleBottomRadiusPx
 

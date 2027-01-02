@@ -84,7 +84,13 @@ class MushafBundle(
 ) {
     companion object {
         const val FONT_CACHE_LIMIT = 9
+        const val LAYOUT_CACHE_LIMIT = 12
     }
+
+    private data class LayoutCacheKey(
+        val pageNumber: Int,
+        val config: MushafLayoutConfig
+    )
 
     private val typefaceCacheLock = Any()
     private val typefaceCache = object : LinkedHashMap<Int, Typeface>(FONT_CACHE_LIMIT + 1, 0.75f, true) {
@@ -95,6 +101,16 @@ class MushafBundle(
     private val fontFamilyCache = object : LinkedHashMap<Int, FontFamily>(FONT_CACHE_LIMIT + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, FontFamily>?): Boolean {
             return size > FONT_CACHE_LIMIT
+        }
+    }
+    private val layoutCacheLock = Any()
+    private val layoutCache = object : LinkedHashMap<LayoutCacheKey, MushafPreparedPageLayout>(
+        LAYOUT_CACHE_LIMIT + 1,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LayoutCacheKey, MushafPreparedPageLayout>?): Boolean {
+            return size > LAYOUT_CACHE_LIMIT
         }
     }
     private val pageMaxLineWidthRatioCache = HashMap<Int, Float>(32)
@@ -170,6 +186,17 @@ class MushafBundle(
         }
     }
 
+    /**
+     * Non-blocking, cache-only prepared layout lookup for the main thread during composition.
+     */
+    fun getCachedPageLayout(pageNumber: Int, config: MushafLayoutConfig): MushafPreparedPageLayout? {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        val key = LayoutCacheKey(safePage, config)
+        synchronized(layoutCacheLock) {
+            return layoutCache[key]
+        }
+    }
+
     fun getCachedFontCount(): Int = synchronized(typefaceCacheLock) { typefaceCache.size }
 
     fun getPageTypeface(pageNumber: Int): Typeface {
@@ -211,19 +238,59 @@ class MushafBundle(
     }
 
     /**
-     * Preloads [centerPage] and 2 pages before/after in the active swipe/drag direction on Dispatchers.IO.
+     * Loads font (if needed) and computes exact per-word layout + ornament paths off the main thread.
      */
-    suspend fun preloadWindow(centerPage: Int, direction: Int = 1) = withContext(Dispatchers.IO) {
+    suspend fun preloadPageLayout(
+        pageNumber: Int,
+        config: MushafLayoutConfig
+    ): MushafPreparedPageLayout? {
+        val safePage = pageNumber.coerceIn(1, totalPages)
+        getCachedPageLayout(safePage, config)?.let { return it }
+        val pageData = getPage(safePage) ?: return null
+        val (pageTypeface, _) = preloadPageFont(safePage)
+        return withContext(Dispatchers.Default) {
+            val key = LayoutCacheKey(safePage, config)
+            synchronized(layoutCacheLock) {
+                layoutCache[key]?.let { return@withContext it }
+            }
+            val prepared = computeMushafPageLayout(
+                pageData = pageData,
+                config = config,
+                pageTypeface = pageTypeface,
+                p1Typeface = p1Typeface
+            )
+            synchronized(layoutCacheLock) {
+                layoutCache[key] = prepared
+            }
+            prepared
+        }
+    }
+
+    /**
+     * Preloads [centerPage], 2 pages ahead in the active swipe direction, and 1 page behind
+     * (fonts on Dispatchers.IO and, when [layoutConfig] is provided, layouts on Dispatchers.Default).
+     */
+    suspend fun preloadWindow(
+        centerPage: Int,
+        direction: Int = 1,
+        layoutConfig: MushafLayoutConfig? = null
+    ) {
         val safeCenter = centerPage.coerceIn(1, totalPages)
         val offsets = if (direction >= 0) {
-            intArrayOf(0, 1, 2, -1, -2)
+            intArrayOf(0, 1, 2, -1)
         } else {
-            intArrayOf(0, -1, -2, 1, 2)
+            intArrayOf(0, -1, -2, 1)
         }
         for (offset in offsets) {
             val target = safeCenter + offset
-            if (target in 1..totalPages && target != 1 && getCachedPageFont(target) == null) {
-                preloadPageFont(target)
+            if (target in 1..totalPages) {
+                if (layoutConfig != null) {
+                    if (getCachedPageLayout(target, layoutConfig) == null) {
+                        preloadPageLayout(target, layoutConfig)
+                    }
+                } else if (target != 1 && getCachedPageFont(target) == null) {
+                    preloadPageFont(target)
+                }
             }
         }
     }
