@@ -500,9 +500,14 @@ object MushafRepository {
                 inSampleSize = 4
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val bitmap = context.assets.open(SURAH_FRAME_ASSET).use { stream ->
+            val rawBitmap = context.assets.open(SURAH_FRAME_ASSET).use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return@runCatching null
+
+            val bitmap = trimTransparentPadding(rawBitmap, alphaThreshold = 8)
+            if (bitmap !== rawBitmap) {
+                rawBitmap.recycle()
+            }
 
             val centerAlpha = AndroidColor.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
             SurahFrameAsset(
@@ -510,6 +515,38 @@ object MushafRepository {
                 isCenterTransparent = centerAlpha < 40
             )
         }.getOrNull()
+    }
+
+    private fun trimTransparentPadding(source: Bitmap, alphaThreshold: Int): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w <= 0 || h <= 0) return source
+        val pixels = IntArray(w * h)
+        source.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            for (x in 0 until w) {
+                val alpha = (pixels[rowOffset + x] ushr 24) and 0xFF
+                if (alpha > alphaThreshold) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+
+        if (maxX < minX || maxY < minY) return source
+        val trimW = maxX - minX + 1
+        val trimH = maxY - minY + 1
+        if (trimW == w && trimH == h) return source
+        return Bitmap.createBitmap(source, minX, minY, trimW, trimH)
     }
 
     private class WordTable(

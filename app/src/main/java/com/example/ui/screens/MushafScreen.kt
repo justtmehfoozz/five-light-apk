@@ -10,8 +10,8 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +40,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
@@ -70,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +80,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -92,6 +93,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -108,11 +110,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import com.example.data.model.AppearanceMode
 import com.example.data.mushaf.MushafBookmarkStore
@@ -141,12 +145,9 @@ import com.example.ui.theme.semanticSecondaryText
 import com.example.ui.theme.semanticSurface
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private val MushafNavyColor = Color(0xFF0B1F6B)
 private val MushafOrnamentStops = floatArrayOf(0f, 0.22f, 0.42f, 0.62f, 0.80f, 1.0f)
@@ -735,18 +736,16 @@ private fun MushafReaderContent(
 
     // Persisted scroll direction ("horizontal" | "vertical") and ayah highlight colours.
     var scrollDirection by remember(context) { mutableStateOf(MushafRepository.getScrollDirection(context)) }
-    var displayScrollDirection by remember(context) { mutableStateOf(scrollDirection) }
-    var isSwitchingDirection by remember { mutableStateOf(false) }
-    val pagerAlphaAnim = remember { Animatable(1f) }
-    val pagerScaleAnim = remember { Animatable(1f) }
     val isVerticalMode = scrollDirection.equals("vertical", ignoreCase = true)
     var ayahHighlights by remember(context) { mutableStateOf(MushafRepository.getAyahHighlights(context)) }
 
-    LaunchedEffect(scrollDirection, isSwitchingDirection) {
-        if (!isSwitchingDirection) {
-            displayScrollDirection = scrollDirection
-        }
+    // Single source of truth for current page across scroll-direction switches.
+    var activePage by remember(bundle) {
+        mutableIntStateOf(initialPage.coerceIn(1, bundle.totalPages))
     }
+    var jumpRequest by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+    var nextJumpToken by remember { mutableLongStateOf(1L) }
+    var lastHandledJumpToken by remember { mutableLongStateOf(0L) }
 
     // Continuous progress for top buttons & bottom panel (enter 220ms, exit 180ms, FastOutSlowInEasing).
     val controlsProgress by animateFloatAsState(
@@ -807,53 +806,11 @@ private fun MushafReaderContent(
     // RTL tick-mark slider drag state.
     var isDraggingSlider by remember { mutableStateOf(false) }
     var isSliderPopupVisible by remember { mutableStateOf(false) }
-    var sliderOriginPage by remember { mutableIntStateOf(initialPage) }
-    var sliderPreviewPage by remember { mutableIntStateOf(initialPage) }
+    var sliderOriginPage by remember { mutableIntStateOf(activePage) }
+    var sliderPreviewPage by remember { mutableIntStateOf(activePage) }
     val mushafHazeState = remember { HazeState() }
 
-    val pagerState = rememberPagerState(
-        initialPage = (initialPage - 1).coerceIn(0, bundle.totalPages - 1),
-        pageCount = { bundle.totalPages }
-    )
-    val verticalPagerState = rememberPagerState(
-        initialPage = (initialPage - 1).coerceIn(0, bundle.totalPages - 1),
-        pageCount = { bundle.totalPages }
-    )
-
-    // Preserve the exact page when switching between Horizontal and Vertical modes.
-    var pendingSyncPage by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(isVerticalMode) {
-        val syncTarget = pendingSyncPage ?: return@LaunchedEffect
-        val targetIndex = (syncTarget - 1).coerceIn(0, bundle.totalPages - 1)
-        if (isVerticalMode) {
-            verticalPagerState.scrollToPage(targetIndex)
-        } else {
-            pagerState.scrollToPage(targetIndex)
-        }
-        pendingSyncPage = null
-    }
-
-    LaunchedEffect(pagerState, verticalPagerState, isVerticalMode) {
-        snapshotFlow {
-            if (isVerticalMode) verticalPagerState.settledPage + 1 else pagerState.settledPage + 1
-        }
-            .distinctUntilChanged()
-            .collect { pageNumber ->
-                if (pendingSyncPage != null) return@collect
-                MushafRepository.saveLastPage(context, pageNumber)
-                val targetPage = highlightedAyahPage
-                if (targetPage != null && pageNumber != targetPage && selectedAyahSheet == null) {
-                    highlightedAyah = null
-                    highlightedAyahPage = null
-                }
-            }
-    }
-
-    val currentPageNumber = pendingSyncPage ?: if (isVerticalMode) {
-        verticalPagerState.currentPage + 1
-    } else {
-        pagerState.currentPage + 1
-    }
+    val currentPageNumber = activePage
     val currentPageData = bundle.getPage(currentPageNumber)
     val headerSurah = currentPageData?.headerSurah
     val selectedAyahSavedTabIds = remember(allAyahBookmarks, selectedAyahSheet) {
@@ -871,20 +828,19 @@ private fun MushafReaderContent(
         showBookmarkTabsSheet ||
         showShareScreen ||
         selectedAyahSheet != null
-    val pageHorizontalPadding = 12.dp
+
+    fun requestScrollToPage(targetPage: Int) {
+        val safeTarget = targetPage.coerceIn(1, bundle.totalPages)
+        activePage = safeTarget
+        val token = nextJumpToken++
+        jumpRequest = safeTarget to token
+    }
 
     fun performJump(targetPage: Int, originPage: Int = currentPageNumber) {
         val safeTarget = targetPage.coerceIn(1, bundle.totalPages)
         if (safeTarget != originPage) {
             savedPage = originPage
-            coroutineScope.launch {
-                val targetIndex = safeTarget - 1
-                if (isVerticalMode) {
-                    verticalPagerState.scrollToPage(targetIndex)
-                } else {
-                    pagerState.scrollToPage(targetIndex)
-                }
-            }
+            requestScrollToPage(safeTarget)
         }
     }
 
@@ -894,11 +850,27 @@ private fun MushafReaderContent(
             .background(pageBgColor)
     ) {
         val screenWidth = maxWidth
+        val screenHeight = maxHeight
         val screenWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+        val screenHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
         val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
         val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
         val bottomPanelHeightPx = screenWidthPx * 0.34f
         var topBarHeightPx by remember { mutableFloatStateOf(0f) }
+
+        val surahNameRowHeightDp = 28.dp
+        val footerRowHeightDp = 28.dp
+        val globalTypography = remember(screenWidthPx, screenHeightPx, statusBarTopPx, navBarBottomPx, density) {
+            computeMushafGlobalTypography(
+                screenWidthPx = screenWidthPx,
+                screenHeightPx = screenHeightPx,
+                statusBarTopPx = statusBarTopPx,
+                navBarBottomPx = navBarBottomPx,
+                surahNameHeightPx = with(density) { surahNameRowHeightDp.toPx() },
+                footerHeightPx = with(density) { footerRowHeightDp.toPx() },
+                verticalGapPx = with(density) { 8.dp.toPx() }
+            )
+        }
 
         // LAYER 1: Edge-to-edge Mushaf pager behind the status bar and gesture bar.
         // Header and footer belong to each page inside the pager and scroll with it.
@@ -931,11 +903,14 @@ private fun MushafReaderContent(
                     MushafMadaniPageView(
                         pageData = pageData,
                         bundle = bundle,
+                        screenWidth = screenWidth,
+                        screenHeight = screenHeight,
+                        statusBarTopDp = with(density) { statusBarTopPx.toDp() },
+                        globalTypography = globalTypography,
                         pageTypeface = pageTypeface,
                         pageFontFamily = pageFontFamily,
                         p1Typeface = p1Typeface,
                         p1FontFamily = p1FontFamily,
-                        horizontalPadding = pageHorizontalPadding,
                         wordColor = primaryText,
                         isDark = isDark,
                         isReducedMotion = isReducedMotion,
@@ -961,19 +936,60 @@ private fun MushafReaderContent(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = pagerAlphaAnim.value
-                        scaleX = pagerScaleAnim.value
-                        scaleY = pagerScaleAnim.value
+            Crossfade(
+                targetState = isVerticalMode,
+                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 250),
+                label = "mushaf_scroll_direction_crossfade"
+            ) { vertical ->
+                // Each pager owns its own state, starting at the exact same current page.
+                val startIndex = remember { (activePage - 1).coerceIn(0, bundle.totalPages - 1) }
+                val modePagerState = rememberPagerState(
+                    initialPage = startIndex,
+                    pageCount = { bundle.totalPages }
+                )
+
+                LaunchedEffect(vertical, isVerticalMode) {
+                    if (vertical == isVerticalMode && modePagerState.currentPage + 1 != activePage) {
+                        modePagerState.scrollToPage((activePage - 1).coerceIn(0, bundle.totalPages - 1))
                     }
-            ) {
-                if (!isVerticalMode) {
+                }
+
+                LaunchedEffect(modePagerState, vertical, isVerticalMode) {
+                    if (vertical != isVerticalMode) return@LaunchedEffect
+                    snapshotFlow { modePagerState.currentPage + 1 }
+                        .distinctUntilChanged()
+                        .collect { page ->
+                            activePage = page
+                        }
+                }
+
+                LaunchedEffect(modePagerState, vertical, isVerticalMode) {
+                    if (vertical != isVerticalMode) return@LaunchedEffect
+                    snapshotFlow { modePagerState.settledPage + 1 }
+                        .distinctUntilChanged()
+                        .collect { page ->
+                            MushafRepository.saveLastPage(context, page)
+                            val targetPage = highlightedAyahPage
+                            if (targetPage != null && page != targetPage && selectedAyahSheet == null) {
+                                highlightedAyah = null
+                                highlightedAyahPage = null
+                            }
+                        }
+                }
+
+                LaunchedEffect(jumpRequest, modePagerState, vertical, isVerticalMode) {
+                    if (vertical != isVerticalMode) return@LaunchedEffect
+                    val req = jumpRequest ?: return@LaunchedEffect
+                    if (req.second <= lastHandledJumpToken) return@LaunchedEffect
+                    lastHandledJumpToken = req.second
+                    val targetIndex = (req.first - 1).coerceIn(0, bundle.totalPages - 1)
+                    modePagerState.scrollToPage(targetIndex)
+                }
+
+                if (!vertical) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         HorizontalPager(
-                            state = pagerState,
+                            state = modePagerState,
                             beyondViewportPageCount = 1,
                             key = { index -> index + 1 },
                             modifier = Modifier
@@ -985,11 +1001,11 @@ private fun MushafReaderContent(
                     }
                 } else {
                     val verticalFlingBehavior = PagerDefaults.flingBehavior(
-                        state = verticalPagerState,
+                        state = modePagerState,
                         pagerSnapDistance = PagerSnapDistance.atMost(1)
                     )
                     VerticalPager(
-                        state = verticalPagerState,
+                        state = modePagerState,
                         beyondViewportPageCount = 1,
                         flingBehavior = verticalFlingBehavior,
                         key = { index -> index + 1 },
@@ -1080,14 +1096,7 @@ private fun MushafReaderContent(
                         val target = savedPage
                         if (target != null && target != currentPageNumber) {
                             savedPage = currentPageNumber
-                            coroutineScope.launch {
-                                val targetIndex = (target - 1).coerceIn(0, bundle.totalPages - 1)
-                                if (isVerticalMode) {
-                                    verticalPagerState.scrollToPage(targetIndex)
-                                } else {
-                                    pagerState.scrollToPage(targetIndex)
-                                }
-                            }
+                            requestScrollToPage(target)
                         }
                     },
                     onOpenSearch = {
@@ -1136,94 +1145,15 @@ private fun MushafReaderContent(
         MushafSettingsSheet(
             visible = showSettingsSheet,
             themeMode = themeMode,
-            scrollDirection = displayScrollDirection,
+            scrollDirection = scrollDirection,
             keepScreenOn = keepScreenOn,
             isDark = isDark,
             onSelectThemeMode = onSelectThemeMode,
             onSelectScrollDirection = { newDir ->
                 val normalized = if (newDir.equals("vertical", ignoreCase = true)) "vertical" else "horizontal"
-                if (normalized.equals(scrollDirection, ignoreCase = true) || isSwitchingDirection) {
-                    return@MushafSettingsSheet
-                }
-                displayScrollDirection = normalized
-                isSwitchingDirection = true
-                val targetPage = currentPageNumber
-                val targetIndex = (targetPage - 1).coerceIn(0, bundle.totalPages - 1)
-                coroutineScope.launch {
-                    try {
-                        if (isReducedMotion) {
-                            showSettingsSheet = false
-                            withContext(Dispatchers.IO) {
-                                bundle.getPageTypeface(targetPage)
-                                bundle.getPageFontFamily(targetPage)
-                                bundle.getPageTypeface(1)
-                                bundle.getPageFontFamily(1)
-                            }
-                            if (normalized == "vertical") {
-                                verticalPagerState.scrollToPage(targetIndex)
-                            } else {
-                                pagerState.scrollToPage(targetIndex)
-                            }
-                            pendingSyncPage = targetPage
-                            scrollDirection = normalized
-                            MushafRepository.saveScrollDirection(context, normalized)
-                            pagerAlphaAnim.snapTo(1f)
-                            pagerScaleAnim.snapTo(1f)
-                        } else {
-                            // 1. Pill glides (200ms).
-                            delay(200L)
-                            // 2. Settings sheet closes.
-                            showSettingsSheet = false
-                            // 3. Old layout fades out and scales to 0.96f (150ms).
-                            coroutineScope {
-                                launch {
-                                    pagerAlphaAnim.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                                launch {
-                                    pagerScaleAnim.animateTo(
-                                        targetValue = 0.96f,
-                                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                            }
-                            // 4. Preload target page font before new layout fades in.
-                            withContext(Dispatchers.IO) {
-                                bundle.getPageTypeface(targetPage)
-                                bundle.getPageFontFamily(targetPage)
-                                bundle.getPageTypeface(1)
-                                bundle.getPageFontFamily(1)
-                            }
-                            // 5. Switch pager mode on the exact same page, then fade in 1.04f -> 1.0f (250ms).
-                            if (normalized == "vertical") {
-                                verticalPagerState.scrollToPage(targetIndex)
-                            } else {
-                                pagerState.scrollToPage(targetIndex)
-                            }
-                            pendingSyncPage = targetPage
-                            scrollDirection = normalized
-                            MushafRepository.saveScrollDirection(context, normalized)
-                            pagerScaleAnim.snapTo(1.04f)
-                            coroutineScope {
-                                launch {
-                                    pagerAlphaAnim.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                                launch {
-                                    pagerScaleAnim.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                            }
-                        }
-                    } finally {
-                        isSwitchingDirection = false
-                    }
+                if (!normalized.equals(scrollDirection, ignoreCase = true)) {
+                    scrollDirection = normalized
+                    MushafRepository.saveScrollDirection(context, normalized)
                 }
             },
             onToggleKeepScreenOn = onToggleKeepScreenOn,
@@ -1363,15 +1293,72 @@ private fun MushafReaderContent(
     }
 }
 
+internal data class MushafGlobalTypography(
+    val fontSizePx: Float,
+    val lineHeightFactor: Float,
+    val lineHeightPx: Float
+)
+
+/**
+ * Computes ONE global font size and line pitch for all 604 pages from screen size W x H only:
+ * - base fontSize = 0.94 * W / 16
+ * - if 15 lines do not fit between the top surah name (centre 8.5% H) and bottom footer,
+ *   tightens line spacing first (down to 1.22x) and then reduces the single global font size
+ *   equally for all pages.
+ */
+internal fun computeMushafGlobalTypography(
+    screenWidthPx: Float,
+    screenHeightPx: Float,
+    statusBarTopPx: Float,
+    navBarBottomPx: Float,
+    surahNameHeightPx: Float,
+    footerHeightPx: Float,
+    verticalGapPx: Float
+): MushafGlobalTypography {
+    val safeW = screenWidthPx.coerceAtLeast(1f)
+    val safeH = screenHeightPx.coerceAtLeast(1f)
+    val baseFontSizePx = (0.94f * safeW) / 16f
+    val defaultFactor = 1.85f
+    val minFactor = 1.22f
+    val lineCount = 15f
+
+    val contentTopPx = maxOf(statusBarTopPx, safeH * 0.085f + surahNameHeightPx / 2f)
+    val contentBottomPx = safeH - navBarBottomPx - footerHeightPx
+    val availHeightPx = (contentBottomPx - contentTopPx - verticalGapPx).coerceAtLeast(1f)
+
+    val neededDefault = lineCount * baseFontSizePx * defaultFactor
+    val (fontPx, factor) = if (neededDefault <= availHeightPx) {
+        baseFontSizePx to defaultFactor
+    } else {
+        val neededMin = lineCount * baseFontSizePx * minFactor
+        if (neededMin <= availHeightPx) {
+            val fittedFactor = (availHeightPx / (lineCount * baseFontSizePx))
+                .coerceIn(minFactor, defaultFactor)
+            baseFontSizePx to fittedFactor
+        } else {
+            val fittedFontPx = (availHeightPx / (lineCount * minFactor)).coerceAtLeast(1f)
+            fittedFontPx to minFactor
+        }
+    }
+    return MushafGlobalTypography(
+        fontSizePx = fontPx,
+        lineHeightFactor = factor,
+        lineHeightPx = fontPx * factor
+    )
+}
+
 @Composable
 private fun MushafMadaniPageView(
     pageData: MushafPageData,
     bundle: MushafBundle,
+    screenWidth: Dp,
+    screenHeight: Dp,
+    statusBarTopDp: Dp,
+    globalTypography: MushafGlobalTypography,
     pageTypeface: Typeface,
     pageFontFamily: FontFamily,
     p1Typeface: Typeface,
     p1FontFamily: FontFamily,
-    horizontalPadding: Dp,
     wordColor: Color,
     isDark: Boolean,
     isReducedMotion: Boolean,
@@ -1386,148 +1373,97 @@ private fun MushafMadaniPageView(
     val mutedText = Color.semanticMutedText
     val isOpeningPage = pageData.pageNumber == 1 || pageData.pageNumber == 2
     val isOddPage = pageData.pageNumber % 2 == 1
-    val verticalPadding = if (isOpeningPage) 8.dp else 4.dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // 1. Page header row (28dp): English surah name at LEFT, 20dp padding, 12sp, muted.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .padding(horizontal = 20.dp)
-                    .graphicsLayer { alpha = headerFooterAlpha },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Text(
-                    text = pageData.headerSurah?.nameEnglish.orEmpty(),
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = mutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("mushaf_page_surah_name")
-                )
-            }
-        }
+    val effectiveFontSizePx = globalTypography.fontSizePx
+    val effectiveLineHeightPx = globalTypography.lineHeightPx
+    val effectiveFontSize = with(density) { effectiveFontSizePx.toSp() }
+    val effectiveLineHeight = with(density) { effectiveLineHeightPx.toSp() }
+    val lineHeightDp = with(density) { effectiveLineHeightPx.toDp() }
+    val centeredWordGapPx = effectiveFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO
 
-        // 2. Content (weight 1f): surah frames and 15 lines, vertically centred.
-        // 2. Content (weight 1f): surah frames and lines.
-        // Pages 1-2 use W-relative sizing (widest line ~64% W, pitch 10% W, frame-to-line gap 17% W,
-        // whole block slightly below vertical centre). Pages 3-604 stay unchanged.
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val screenWidth = maxWidth
-            val screenWidthPx = with(density) { screenWidth.toPx().coerceAtLeast(1f) }
-            val contentWidthPx = with(density) {
-                (maxWidth - horizontalPadding * 2).toPx().coerceAtLeast(1f)
-            }
-            val availableHeight = maxHeight
-            val ratio = remember(bundle, pageData.pageNumber) {
-                bundle.getPageMaxLineWidthRatio(pageData.pageNumber)
-            }
-            val baseFontSizePx = remember(bundle, pageData.pageNumber, screenWidthPx, contentWidthPx, isOpeningPage) {
-                if (isOpeningPage) {
-                    (screenWidthPx * 0.64f) / ratio
-                } else {
-                    (contentWidthPx / ratio) * 0.96f
-                }
-            }
-            val openingFrameGap = screenWidth * 0.17f
-            val openingLinePitchPx = screenWidthPx * 0.10f
+    val lineHorizontalMargin = screenWidth * 0.03f
+    val maxLineWidthPx = with(density) { (screenWidth * 0.94f).toPx().coerceAtLeast(1f) }
+    val frameHeightDp = screenWidth * 0.125f
 
-            val (effectiveFontSizePx, effectiveLineHeightFactor) = remember(
-                pageData,
-                bundle,
-                baseFontSizePx,
-                screenWidthPx,
-                contentWidthPx,
-                availableHeight,
-                density,
-                isOpeningPage
-            ) {
-                if (isOpeningPage) {
-                    val availHeightPx = with(density) { (availableHeight - verticalPadding * 2).toPx().coerceAtLeast(1f) }
-                    val frame = bundle.surahFrame
-                    val frameWidthPx = screenWidthPx * 0.94f
-                    val surahFrameHeightPx = if (frame != null && frame.bitmap.width > 0) {
-                        frameWidthPx * (frame.bitmap.height.toFloat() / frame.bitmap.width.toFloat())
-                    } else {
-                        with(density) { 40.dp.toPx() }
-                    }
-                    val surahLineCount = pageData.lines.count { it.type == MushafLineType.SURAH_NAME }
-                    val textLineCount = pageData.lines.size - surahLineCount
-                    val gapPx = with(density) { openingFrameGap.toPx() } * surahLineCount
-                    val remainingForText = (availHeightPx - surahLineCount * surahFrameHeightPx - gapPx)
-                        .coerceAtLeast(textLineCount.toFloat().coerceAtLeast(1f))
-                    val targetPitchPx = openingLinePitchPx
-                    val fittedPitchPx = if (textLineCount > 0 && textLineCount * targetPitchPx > remainingForText) {
-                        (remainingForText / textLineCount).coerceAtLeast(baseFontSizePx * 1.15f)
-                    } else {
-                        targetPitchPx
-                    }
-                    val fittedFontPx = if (textLineCount > 0 && textLineCount * fittedPitchPx > remainingForText) {
-                        (remainingForText / (textLineCount * 1.15f)).coerceAtLeast(1f)
-                    } else {
-                        baseFontSizePx
-                    }
-                    return@remember fittedFontPx to (fittedPitchPx / fittedFontPx).coerceAtLeast(1.15f)
-                }
+    val surahNameHeight = 28.dp
+    val surahNameTop = (screenHeight * 0.085f - surahNameHeight / 2f).coerceAtLeast(0.dp)
+    val surahNameLeft = screenWidth * 0.045f
+    val contentTopDp = maxOf(statusBarTopDp, screenHeight * 0.085f + surahNameHeight / 2f)
 
-                val defaultFactor = 1.85f
-                val minFactor = 1.22f
-                val availHeightPx = with(density) { (availableHeight - verticalPadding * 2).toPx().coerceAtLeast(1f) }
-                val frame = bundle.surahFrame
-                val frameWidthPx = screenWidthPx * 0.94f
-                val surahFrameHeightPx = if (frame != null && frame.bitmap.width > 0) {
-                    frameWidthPx * (frame.bitmap.height.toFloat() / frame.bitmap.width.toFloat())
-                } else {
-                    with(density) { 40.dp.toPx() }
-                }
-                val surahLineCount = pageData.lines.count { it.type == MushafLineType.SURAH_NAME }
-                val textLineCount = pageData.lines.size - surahLineCount
-                if (textLineCount <= 0) {
-                    return@remember baseFontSizePx to defaultFactor
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. Page content (edge-to-edge full W x H coordinates).
+        if (isOpeningPage) {
+            // Pages 1 & 2 (identical geometry):
+            // - Frame center at 33% of H.
+            // - 7 text rows below it, first row center at 46% of H, row spacing 10% of W,
+            //   all centered horizontally at the exact same global font size.
+            val frameTop = (screenHeight * 0.33f - frameHeightDp / 2f).coerceAtLeast(0.dp)
+            val firstRowCenter = screenHeight * 0.46f
+            val rowSpacing = screenWidth * 0.10f
 
-                val remainingForText = (availHeightPx - surahLineCount * surahFrameHeightPx)
-                    .coerceAtLeast(textLineCount.toFloat())
-                val neededDefault = textLineCount * baseFontSizePx * defaultFactor
-                if (neededDefault <= remainingForText) {
-                    baseFontSizePx to defaultFactor
-                } else {
-                    val neededMinFactor = textLineCount * baseFontSizePx * minFactor
-                    if (neededMinFactor <= remainingForText) {
-                        val fittedFactor = (remainingForText / (textLineCount * baseFontSizePx)).coerceIn(minFactor, defaultFactor)
-                        baseFontSizePx to fittedFactor
-                    } else {
-                        val fittedFontPx = (remainingForText / (textLineCount * minFactor)).coerceAtLeast(1f)
-                        fittedFontPx to minFactor
-                    }
+            val frameLine = pageData.lines.firstOrNull { it.type == MushafLineType.SURAH_NAME }
+            val textLines = pageData.lines.filter { it.type != MushafLineType.SURAH_NAME }
+
+            if (frameLine != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = frameTop),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MushafSurahHeader(
+                        line = frameLine,
+                        bundle = bundle,
+                        screenWidth = screenWidth,
+                        isDark = isDark
+                    )
                 }
             }
 
-            val effectiveFontSize = with(density) { effectiveFontSizePx.toSp() }
-            val effectiveLineHeight = with(density) { (effectiveFontSizePx * effectiveLineHeightFactor).toSp() }
-            val centeredWordGap = with(density) {
-                (effectiveFontSizePx * MushafRepository.CENTERED_WORD_GAP_RATIO).toDp()
+            textLines.forEachIndexed { rowIndex, line ->
+                val rowCenterY = firstRowCenter + rowSpacing * rowIndex
+                val rowTop = (rowCenterY - lineHeightDp / 2f).coerceAtLeast(0.dp)
+                val isBasmallah = line.type == MushafLineType.BASMALLAH
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = rowTop, start = lineHorizontalMargin, end = lineHorizontalMargin)
+                        .fillMaxWidth()
+                        .height(lineHeightDp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MushafWordLine(
+                        line = line,
+                        typeface = if (isBasmallah) p1Typeface else pageTypeface,
+                        fontFamily = if (isBasmallah) p1FontFamily else pageFontFamily,
+                        fontSize = effectiveFontSize,
+                        fontSizePx = effectiveFontSizePx,
+                        lineHeight = effectiveLineHeight,
+                        lineHeightPx = effectiveLineHeightPx,
+                        maxLineWidthPx = maxLineWidthPx,
+                        centeredWordGapPx = centeredWordGapPx,
+                        forceCentered = true,
+                        wordColor = wordColor,
+                        isDark = isDark,
+                        isReducedMotion = isReducedMotion,
+                        enableAyahSelection = !isBasmallah,
+                        ayahHighlights = if (isBasmallah) emptyMap() else ayahHighlights,
+                        selectedAyahSheet = if (isBasmallah) null else selectedAyahSheet,
+                        highlightedAyah = if (isBasmallah) null else highlightedAyah,
+                        onToggleControls = onToggleControls,
+                        onWordLongPress = onWordLongPress
+                    )
+                }
             }
-
+        } else {
+            // Pages 3-604: 15 equal-height slots using the single global font size & pitch.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = verticalPadding),
-                contentAlignment = if (isOpeningPage) BiasAlignment(0f, 0.10f) else Alignment.Center
+                    .padding(top = contentTopDp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1537,31 +1473,43 @@ private fun MushafMadaniPageView(
                     pageData.lines.forEach { line ->
                         when (line.type) {
                             MushafLineType.SURAH_NAME -> {
-                                MushafSurahHeader(
-                                    line = line,
-                                    bundle = bundle,
-                                    screenWidth = screenWidth,
-                                    isDark = isDark
-                                )
-                                if (isOpeningPage) {
-                                    Spacer(modifier = Modifier.height(openingFrameGap))
+                                // Occupies exact 1-line slot; frame centres on slot and may extend
+                                // slightly into adjacent whitespace without affecting text size or pitch.
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(lineHeightDp)
+                                        .zIndex(-1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MushafSurahHeader(
+                                        line = line,
+                                        bundle = bundle,
+                                        screenWidth = screenWidth,
+                                        isDark = isDark,
+                                        modifier = Modifier.wrapContentHeight(unbounded = true)
+                                    )
                                 }
                             }
 
                             MushafLineType.BASMALLAH -> {
-                                // Basmallah line uses word IDs 1-4 rendered exclusively with p1.ttf.
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding)
+                                        .height(lineHeightDp)
+                                        .padding(horizontal = lineHorizontalMargin),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     MushafWordLine(
                                         line = line,
                                         typeface = p1Typeface,
                                         fontFamily = p1FontFamily,
                                         fontSize = effectiveFontSize,
+                                        fontSizePx = effectiveFontSizePx,
                                         lineHeight = effectiveLineHeight,
-                                        centeredWordGap = centeredWordGap,
+                                        lineHeightPx = effectiveLineHeightPx,
+                                        maxLineWidthPx = maxLineWidthPx,
+                                        centeredWordGapPx = centeredWordGapPx,
                                         forceCentered = true,
                                         wordColor = wordColor,
                                         isDark = isDark,
@@ -1580,16 +1528,21 @@ private fun MushafMadaniPageView(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = horizontalPadding)
+                                        .height(lineHeightDp)
+                                        .padding(horizontal = lineHorizontalMargin),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     MushafWordLine(
                                         line = line,
                                         typeface = pageTypeface,
                                         fontFamily = pageFontFamily,
                                         fontSize = effectiveFontSize,
+                                        fontSizePx = effectiveFontSizePx,
                                         lineHeight = effectiveLineHeight,
-                                        centeredWordGap = centeredWordGap,
-                                        forceCentered = isOpeningPage || line.isCentered,
+                                        lineHeightPx = effectiveLineHeightPx,
+                                        maxLineWidthPx = maxLineWidthPx,
+                                        centeredWordGapPx = centeredWordGapPx,
+                                        forceCentered = line.isCentered,
                                         wordColor = wordColor,
                                         isDark = isDark,
                                         isReducedMotion = isReducedMotion,
@@ -1608,11 +1561,36 @@ private fun MushafMadaniPageView(
             }
         }
 
+        // 2. Top-left English surah name: centre at 8.5% of full H, left margin 4.5% of W.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = surahNameTop, start = surahNameLeft)
+                    .height(surahNameHeight)
+                    .graphicsLayer { alpha = headerFooterAlpha },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = pageData.headerSurah?.nameEnglish.orEmpty(),
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("mushaf_page_surah_name")
+                )
+            }
+        }
+
         // 3. Page footer row (28dp, 20dp padding, 12sp, muted):
         // Odd pages: page number RIGHT, Hizb LEFT. Even pages: page number LEFT, Hizb RIGHT.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .fillMaxWidth()
                     .height(28.dp)
                     .padding(horizontal = 20.dp)
@@ -1667,7 +1645,8 @@ private fun MushafSurahHeader(
     line: MushafLine,
     bundle: MushafBundle,
     screenWidth: Dp,
-    isDark: Boolean
+    isDark: Boolean,
+    modifier: Modifier = Modifier
 ) {
     val surahNumber = line.surahNumber ?: return
     val frame: SurahFrameAsset? = bundle.surahFrame
@@ -1682,22 +1661,23 @@ private fun MushafSurahHeader(
     }
 
     if (frame != null) {
-        val frameAspect = frame.bitmap.width.toFloat() / frame.bitmap.height.toFloat()
-        BoxWithConstraints(
-            modifier = Modifier
-                .width(screenWidth * 0.94f)
-                .aspectRatio(frameAspect),
+        // Visible artwork (transparent padding already trimmed in loadSurahFrame) spans exact
+        // 94% W width (3% margin each side) and 12.5% W height.
+        val frameWidth = screenWidth * 0.94f
+        val frameHeight = screenWidth * 0.125f
+        Box(
+            modifier = modifier
+                .width(frameWidth)
+                .height(frameHeight),
             contentAlignment = Alignment.Center
         ) {
-            val frameWidth = maxWidth
-            val frameHeight = maxHeight
-            // Target ~70% of frame height, centred in the empty centre of surah_frame.png.
-            val safeCenterWidth = frameWidth * 0.46f
+            // Keep surah name at its exact previous size inside the frame centre.
+            val safeCenterWidth = frameWidth * 0.50f
             val safeCenterHeight = frameHeight * 0.76f
             val density = LocalDensity.current
-            val headerFontSize = remember(bundle, nameLigature, safeCenterWidth, frameHeight, density) {
-                val safeWidthPx = with(density) { safeCenterWidth.toPx() }
-                val frameHeightPx = with(density) { frameHeight.toPx() }
+            val headerFontSize = remember(bundle, nameLigature, frameWidth, density) {
+                val safeWidthPx = with(density) { (frameWidth * 0.50f).toPx() }
+                val referenceFrameHeightPx = with(density) { (frameWidth / 8f).toPx() }
                 val gapPx = with(density) { 2.dp.toPx() }
                 val refPx = 100f
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1708,15 +1688,14 @@ private fun MushafSurahHeader(
                 val nameRatio = paint.measureText(nameLigature) / refPx
                 val combinedRatio = (iconRatio + nameRatio).coerceAtLeast(0.5f)
                 val maxByWidth = ((safeWidthPx - gapPx).coerceAtLeast(1f) / combinedRatio) * 0.94f
-                val maxByHeight = frameHeightPx * 0.70f
+                val maxByHeight = referenceFrameHeightPx * 0.70f
                 with(density) { minOf(maxByWidth, maxByHeight).coerceAtLeast(1f).toSp() }
             }
 
-            // Preserve original frame colors and aspect ratio with ContentScale.Fit (no stretch, no tint).
             Image(
                 bitmap = frame.bitmap.asImageBitmap(),
                 contentDescription = line.surah?.nameEnglish ?: "Surah header",
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -1754,7 +1733,7 @@ private fun MushafSurahHeader(
         // Fallback when surah_frame.png is missing: show the ligature name without a frame.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Row(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1787,8 +1766,11 @@ private fun MushafWordLine(
     typeface: Typeface,
     fontFamily: FontFamily,
     fontSize: TextUnit,
+    fontSizePx: Float,
     lineHeight: TextUnit,
-    centeredWordGap: Dp,
+    lineHeightPx: Float,
+    maxLineWidthPx: Float,
+    centeredWordGapPx: Float,
     forceCentered: Boolean,
     wordColor: Color,
     isDark: Boolean,
@@ -1800,11 +1782,6 @@ private fun MushafWordLine(
     onToggleControls: () -> Unit,
     onWordLongPress: (surah: Int, ayah: Int) -> Unit
 ) {
-    val arrangement = if (forceCentered) {
-        Arrangement.spacedBy(centeredWordGap, Alignment.CenterHorizontally)
-    } else {
-        Arrangement.SpaceBetween
-    }
     val tempSelectionColor = if (isDark) {
         HeroAccentTintDark.copy(alpha = 0.22f)
     } else {
@@ -1813,9 +1790,14 @@ private fun MushafWordLine(
     val currentOnToggleControls by rememberUpdatedState(onToggleControls)
     val currentOnWordLongPress by rememberUpdatedState(onWordLongPress)
 
-    // Record horizontal bounds [left, right] of each word inside the Row to draw continuous 6dp highlight blocks.
+    // Record horizontal bounds [left, right] of each word inside the Layout to draw continuous 6dp highlight blocks.
     val wordBounds = remember(line.lineNumber, line.words.firstOrNull()?.id, line.words.size) {
         mutableStateMapOf<Int, Pair<Float, Float>>()
+    }
+
+    // Horizontal scale factor applied ONLY when this single line's natural width exceeds 94% of W.
+    val fitScaleState = remember(line.lineNumber, line.words.firstOrNull()?.id, line.words.size, typeface, fontSizePx) {
+        mutableFloatStateOf(1f)
     }
 
     // Animate each distinct ayah's highlight colour on this line with a 200ms fade (instant if reduced motion).
@@ -1849,65 +1831,11 @@ private fun MushafWordLine(
         }
     }
 
-    // Explicit RTL Row with one Text per word; never wraps.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    if (!enableAyahSelection || line.words.isEmpty()) return@drawBehind
-                    val bleedPx = 2.dp.toPx()
-                    val radiusPx = 6.dp.toPx()
-
-                    var runAyahKey = 0
-                    var runMinX = Float.POSITIVE_INFINITY
-                    var runMaxX = Float.NEGATIVE_INFINITY
-                    var runColor = Color.Transparent
-
-                    fun flushRun() {
-                        if (runAyahKey != 0 && runColor.alpha > 0.005f && runMinX <= runMaxX) {
-                            drawRoundRect(
-                                color = runColor,
-                                topLeft = Offset(runMinX - bleedPx, 0f),
-                                size = Size((runMaxX - runMinX) + bleedPx * 2f, size.height),
-                                cornerRadius = CornerRadius(radiusPx, radiusPx)
-                            )
-                        }
-                        runAyahKey = 0
-                        runMinX = Float.POSITIVE_INFINITY
-                        runMaxX = Float.NEGATIVE_INFINITY
-                        runColor = Color.Transparent
-                    }
-
-                    line.words.forEachIndexed { idx, word ->
-                        val bounds = wordBounds[idx]
-                        val key = if (word.surah > 0 && word.ayah > 0) {
-                            (word.surah shl 16) or word.ayah
-                        } else {
-                            0
-                        }
-                        val color = if (key != 0) animatedColorsByAyah[key] ?: Color.Transparent else Color.Transparent
-
-                        if (key == 0 || bounds == null || color.alpha <= 0.005f) {
-                            flushRun()
-                        } else if (key == runAyahKey) {
-                            runMinX = minOf(runMinX, bounds.first)
-                            runMaxX = maxOf(runMaxX, bounds.second)
-                        } else {
-                            flushRun()
-                            runAyahKey = key
-                            runMinX = bounds.first
-                            runMaxX = bounds.second
-                            runColor = color
-                        }
-                    }
-                    flushRun()
-                },
-            horizontalArrangement = arrangement,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    // Custom RTL Layout measuring words unconstrained so nothing clips, justifying normal lines,
+    // centering short lines, and compressing horizontally ONLY when a single line exceeds 94% W.
+    Layout(
+        content = {
             line.words.forEachIndexed { idx, word ->
-                // Draw-only bounds tracking + long-press detector: zero change to word size or spacing.
                 val wordModifier = if (enableAyahSelection && word.surah > 0 && word.ayah > 0) {
                     Modifier
                         .onPlaced { coords ->
@@ -1952,6 +1880,119 @@ private fun MushafWordLine(
                         modifier = wordModifier
                     )
                 }
+            }
+        },
+        modifier = Modifier
+            .wrapContentWidth(unbounded = true, align = Alignment.CenterHorizontally)
+            .graphicsLayer { scaleX = fitScaleState.floatValue }
+            .drawBehind {
+                if (!enableAyahSelection || line.words.isEmpty()) return@drawBehind
+                val bleedPx = 2.dp.toPx()
+                val radiusPx = 6.dp.toPx()
+
+                var runAyahKey = 0
+                var runMinX = Float.POSITIVE_INFINITY
+                var runMaxX = Float.NEGATIVE_INFINITY
+                var runColor = Color.Transparent
+
+                fun flushRun() {
+                    if (runAyahKey != 0 && runColor.alpha > 0.005f && runMinX <= runMaxX) {
+                        drawRoundRect(
+                            color = runColor,
+                            topLeft = Offset(runMinX - bleedPx, 0f),
+                            size = Size((runMaxX - runMinX) + bleedPx * 2f, size.height),
+                            cornerRadius = CornerRadius(radiusPx, radiusPx)
+                        )
+                    }
+                    runAyahKey = 0
+                    runMinX = Float.POSITIVE_INFINITY
+                    runMaxX = Float.NEGATIVE_INFINITY
+                    runColor = Color.Transparent
+                }
+
+                line.words.forEachIndexed { idx, word ->
+                    val bounds = wordBounds[idx]
+                    val key = if (word.surah > 0 && word.ayah > 0) {
+                        (word.surah shl 16) or word.ayah
+                    } else {
+                        0
+                    }
+                    val color = if (key != 0) animatedColorsByAyah[key] ?: Color.Transparent else Color.Transparent
+
+                    if (key == 0 || bounds == null || color.alpha <= 0.005f) {
+                        flushRun()
+                    } else if (key == runAyahKey) {
+                        runMinX = minOf(runMinX, bounds.first)
+                        runMaxX = maxOf(runMaxX, bounds.second)
+                    } else {
+                        flushRun()
+                        runAyahKey = key
+                        runMinX = bounds.first
+                        runMaxX = bounds.second
+                        runColor = color
+                    }
+                }
+                flushRun()
+            }
+    ) { measurables, _ ->
+        val unconstrained = Constraints(
+            minWidth = 0,
+            maxWidth = Constraints.Infinity,
+            minHeight = 0,
+            maxHeight = Constraints.Infinity
+        )
+        val placeables = measurables.map { it.measure(unconstrained) }
+        val totalWordsWidth = placeables.sumOf { it.width }
+        val maxHeight = maxOf(lineHeightPx.roundToInt(), placeables.maxOfOrNull { it.height } ?: 0)
+        val targetWidth = maxLineWidthPx.roundToInt().coerceAtLeast(1)
+        val count = placeables.size
+
+        if (count == 0) {
+            fitScaleState.floatValue = 1f
+            return@Layout layout(targetWidth, maxHeight) {}
+        }
+
+        val layoutWidth: Int
+        val gapPx: Float
+        val startRightX: Float
+
+        if (totalWordsWidth > targetWidth) {
+            fitScaleState.floatValue = targetWidth.toFloat() / totalWordsWidth.toFloat()
+            layoutWidth = totalWordsWidth
+            gapPx = 0f
+            startRightX = layoutWidth.toFloat()
+        } else if (forceCentered) {
+            fitScaleState.floatValue = 1f
+            layoutWidth = targetWidth
+            val desiredTotal = totalWordsWidth + centeredWordGapPx * (count - 1).coerceAtLeast(0)
+            gapPx = if (count <= 1) {
+                0f
+            } else if (desiredTotal <= targetWidth) {
+                centeredWordGapPx
+            } else {
+                (targetWidth - totalWordsWidth).toFloat() / (count - 1)
+            }
+            val usedWidth = totalWordsWidth + gapPx * (count - 1).coerceAtLeast(0)
+            startRightX = (layoutWidth + usedWidth) / 2f
+        } else {
+            fitScaleState.floatValue = 1f
+            layoutWidth = targetWidth
+            gapPx = if (count > 1) {
+                (targetWidth - totalWordsWidth).toFloat() / (count - 1)
+            } else {
+                0f
+            }
+            startRightX = layoutWidth.toFloat()
+        }
+
+        layout(layoutWidth, maxHeight) {
+            // Explicit physical RTL placement: word 0 at right edge moving left.
+            var cursorX = startRightX
+            placeables.forEach { placeable ->
+                cursorX -= placeable.width
+                val y = (maxHeight - placeable.height) / 2
+                placeable.place(x = cursorX.roundToInt(), y = y)
+                cursorX -= gapPx
             }
         }
     }
