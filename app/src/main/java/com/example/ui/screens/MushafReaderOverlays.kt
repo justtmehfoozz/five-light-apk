@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
@@ -96,6 +96,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -106,6 +109,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -377,8 +381,9 @@ internal fun MushafSliderDragPopup(
 }
 
 /**
- * Full-width bottom slider panel attached to the screen bottom (no side margins,
- * top corners 24dp, bottom corners square), reusing the main dock's exact [LiquidGlassSurface].
+ * Full-width bottom slider panel attached to the physical bottom edge (no side margins,
+ * rounded top corners, square bottom corners, no drop shadow), reusing the main dock's
+ * exact [LiquidGlassSurface]. All geometry is relative to screen width [screenWidth] (W).
  * Forced to [LayoutDirection.Ltr] so positions stay physically left/right regardless of RTL page.
  */
 @Composable
@@ -388,6 +393,8 @@ internal fun MushafFloatingBottomPanel(
     savedPage: Int?,
     isDragging: Boolean,
     previewPage: Int,
+    screenWidth: Dp,
+    screenWidthPx: Float,
     hazeState: HazeState,
     isDark: Boolean,
     onReturn: () -> Unit,
@@ -404,17 +411,6 @@ internal fun MushafFloatingBottomPanel(
     val mutedText = Color.semanticMutedText
     val displayedPage = if (isDragging) previewPage else currentPage
 
-    val spotShadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.45f)
-    } else {
-        AppBackground.copy(alpha = 0.22f)
-    }
-    val ambientShadowColor = if (isDark) {
-        Color.Black.copy(alpha = 0.20f)
-    } else {
-        AppBackground.copy(alpha = 0.09f)
-    }
-
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
@@ -425,8 +421,17 @@ internal fun MushafFloatingBottomPanel(
         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "mushaf_return_icon_turn"
     )
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val panelHeight = 16.dp + 20.dp + 36.dp + 48.dp + 8.dp + navBarBottom
+
+    val panelHeight = screenWidth * 0.34f
+    val row1Height = 24.dp
+    val row1BottomPadding = (screenWidth * 0.27f - row1Height / 2f).coerceAtLeast(0.dp)
+    val row2Height = maxOf(48.dp, screenWidth * 0.09f)
+    val row2BottomPadding = (screenWidth * 0.17f - row2Height / 2f).coerceAtLeast(0.dp)
+    val returnIconSize = screenWidth * 0.045f
+    val searchIconSize = screenWidth * 0.04f
+    val sideInset = screenWidth * 0.05f
+    val rulerSideInset = screenWidth * 0.14f
+    val iconCenterX = screenWidth * 0.07f
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         LiquidGlassSurface(
@@ -436,67 +441,73 @@ internal fun MushafFloatingBottomPanel(
                 .testTag("mushaf_bottom_panel"),
             hazeState = hazeState,
             backgroundColor = Color.semanticDockBackground,
-            borderColor = Color.semanticDockBorder,
+            borderColor = Color.semanticDockBorder.copy(alpha = 0.20f),
             cornerRadius = 24.dp,
             bottomCornerRadius = 0.dp,
-            borderWidth = 1.5.dp,
-            elevation = 16.dp,
-            spotShadowColor = spotShadowColor,
-            ambientShadowColor = ambientShadowColor,
+            borderWidth = 0.5.dp,
+            elevation = 0.dp,
+            spotShadowColor = Color.Transparent,
+            ambientShadowColor = Color.Transparent,
             isDark = isDark
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 16.dp, bottom = 8.dp + navBarBottom)
-            ) {
-                // Row 1 (top padding 16dp): page number LEFT (20dp), Hizb area RIGHT (20dp).
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Row 1 (centre at 27% W from physical bottom): page number left, "Hizb" right.
                 Row(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(20.dp)
-                        .padding(horizontal = 20.dp),
+                        .padding(bottom = row1BottomPadding, start = sideInset, end = sideInset)
+                        .height(row1Height),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "$displayedPage",
                         fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = primaryText,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 13.sp,
+                        color = mutedText,
                         maxLines = 1,
                         modifier = Modifier.testTag("mushaf_panel_page_number")
                     )
 
                     Text(
-                        text = "",
+                        text = "Hizb",
                         fontFamily = SpaceGrotesk,
-                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 13.sp,
                         color = mutedText,
                         maxLines = 1,
                         modifier = Modifier.testTag("mushaf_panel_hizb")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(36.dp))
-
-                // Row 2 (36dp below row 1, height 48dp):
-                // return button (centre 28dp from left), 16dp gap, ruler (handle at screen centre),
-                // 16dp gap, search button (centre 28dp from right).
-                Row(
+                // Row 2 (centre at 17% W from physical bottom): return, ticks, handle, and search
+                // share ONE vertical centre line.
+                Box(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = row2BottomPadding)
+                        .height(row2Height)
                 ) {
+                    // Return button: 48dp target centred at 7% W from LEFT.
                     val returnInteraction = remember { MutableInteractionSource() }
                     val hasSavedPage = savedPage != null
+                    val returnTint = if (hasSavedPage) primaryText else primaryText.copy(alpha = 0.60f)
                     Box(
                         modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset(x = iconCenterX - 24.dp)
                             .size(48.dp)
                             .clip(CircleShape)
+                            .semantics {
+                                contentDescription = if (savedPage != null) {
+                                    "Return to page $savedPage"
+                                } else {
+                                    "No saved page"
+                                }
+                            }
                             .clickable(
                                 enabled = hasSavedPage,
                                 interactionSource = returnInteraction,
@@ -510,42 +521,35 @@ internal fun MushafFloatingBottomPanel(
                             .testTag("mushaf_return_button"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Undo,
-                                contentDescription = if (savedPage != null) {
-                                    "Return to page $savedPage"
-                                } else {
-                                    "No saved page"
-                                },
-                                tint = if (hasSavedPage) primaryText else primaryText.copy(alpha = 0.40f),
+                        MushafReturnUTurnIcon(
+                            color = returnTint,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(returnIconSize)
+                                .graphicsLayer { rotationY = returnIconRotationY }
+                        )
+                        if (savedPage != null) {
+                            Text(
+                                text = "$savedPage",
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 10.sp,
+                                lineHeight = 10.sp,
+                                color = secondaryText,
+                                maxLines = 1,
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer { rotationY = returnIconRotationY }
+                                    .align(Alignment.Center)
+                                    .offset(y = returnIconSize / 2f + 8.dp)
+                                    .testTag("mushaf_return_page_number")
                             )
-                            if (savedPage != null) {
-                                Text(
-                                    text = "$savedPage",
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 10.sp,
-                                    lineHeight = 10.sp,
-                                    color = secondaryText,
-                                    maxLines = 1,
-                                    modifier = Modifier.testTag("mushaf_return_page_number")
-                                )
-                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
-
+                    // Tick ruler: symmetric margins so handle centre is strictly at 50% W.
                     MushafPageRuler(
                         currentPage = currentPage,
                         totalPages = totalPages,
+                        screenWidthPx = screenWidthPx,
                         isDark = isDark,
                         onDragStart = onDragStart,
                         onDragPageChange = onDragPageChange,
@@ -553,17 +557,23 @@ internal fun MushafFloatingBottomPanel(
                         onDragEnd = onDragEnd,
                         onDragCancel = onDragCancel,
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = rulerSideInset)
+                            .height(row2Height)
                     )
 
-                    Spacer(modifier = Modifier.width(16.dp))
-
+                    // Search button: 48dp target centred at 7% W from RIGHT.
                     val searchInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = -(iconCenterX - 24.dp))
                             .size(48.dp)
                             .clip(CircleShape)
+                            .semantics {
+                                contentDescription = "Search pages or surahs"
+                            }
                             .clickable(
                                 interactionSource = searchInteraction,
                                 indication = ripple(bounded = true),
@@ -575,11 +585,11 @@ internal fun MushafFloatingBottomPanel(
                             .testTag("mushaf_panel_search_button"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search pages or surahs",
-                            tint = primaryText,
-                            modifier = Modifier.size(20.dp)
+                        MushafSearchGlassIcon(
+                            color = primaryText,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(searchIconSize)
                         )
                     }
                 }
@@ -589,12 +599,109 @@ internal fun MushafFloatingBottomPanel(
 }
 
 /**
- * Centered-handle tick ruler for pages 1..604:
- * - Handle ALWAYS fixed at the horizontal center (12.dp x 34.dp, rounded bottom, pointed top).
- * - Only ticks move: one tick per page, 8.dp apart, 1.5.dp wide, ~18 visible on each side.
+ * Custom thin outlined U-turn return icon (1.5dp stroke):
+ * short top horizontal line, left half-circle, bottom line going right ending in an arrowhead.
+ */
+@Composable
+private fun MushafReturnUTurnIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val path = remember { Path() }
+    val density = LocalDensity.current
+    val strokeWidthPx = with(density) { 1.5.dp.toPx() }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val pad = strokeWidthPx / 2f
+        val topY = h * 0.24f
+        val bottomY = h * 0.72f
+        val midY = (topY + bottomY) / 2f
+        val radius = (bottomY - topY) / 2f
+        val arcLeft = pad
+        val arcRight = arcLeft + radius * 2f
+        val rightX = w - pad
+        val headX = w * 0.26f
+        val headY = h * 0.19f
+
+        path.reset()
+        // Short top line going left into the left half-circle.
+        path.moveTo(w * 0.62f, topY)
+        path.lineTo(arcLeft + radius, topY)
+        // Left half-circle going down counter-clockwise (270° -> 90°).
+        path.arcTo(
+            rect = Rect(left = arcLeft, top = topY, right = arcRight, bottom = bottomY),
+            startAngleDegrees = 270f,
+            sweepAngleDegrees = -180f,
+            forceMoveTo = false
+        )
+        // Bottom line going right.
+        path.lineTo(rightX, bottomY)
+        // Right-pointing arrowhead.
+        path.moveTo(rightX - headX, bottomY - headY)
+        path.lineTo(rightX, bottomY)
+        path.lineTo(rightX - headX, bottomY + headY)
+
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(
+                width = strokeWidthPx,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+        // Keep midY referenced cleanly if adjusted; no extra draw needed.
+        if (midY < 0f) return@Canvas
+    }
+}
+
+/**
+ * Custom thin outlined magnifying glass icon (1.5dp stroke) matching the U-turn return icon.
+ */
+@Composable
+private fun MushafSearchGlassIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val strokeWidthPx = with(density) { 1.5.dp.toPx() }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val pad = strokeWidthPx / 2f
+        val radius = minOf(w, h) * 0.34f
+        val cx = pad + radius
+        val cy = pad + radius
+        val diag = 0.70710677f
+        val startX = cx + radius * diag
+        val startY = cy + radius * diag
+        val endX = w - pad
+        val endY = h - pad
+
+        drawCircle(
+            color = color,
+            radius = radius,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeWidthPx)
+        )
+        drawLine(
+            color = color,
+            start = Offset(startX, startY),
+            end = Offset(endX, endY),
+            strokeWidth = strokeWidthPx,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Centered-handle tick ruler for pages 1..604 (all dimensions relative to screen width W):
+ * - Handle ALWAYS fixed at the horizontal center (3% W x 9% W, rounded bottom, pointed top).
+ * - Only ticks move: one tick per page, 2.1% W apart, ~17 visible on each side.
  * - Left of handle = following pages (pageNum > p); right = previous pages (pageNum < p).
  *   Page 1: ticks only on the left. Page 604: ticks only on the right.
- * - Height/alpha fall smoothly from 24.dp/100% beside the handle to 6.dp/15% at the ends.
+ * - Height/alpha fall smoothly from 8% W / 100% beside the handle to 2% W / 15% at the ends.
  * - Drag RIGHT increases page 1:1 and fractionally with no jumping (synchronous float state).
  * - Momentum continues in the drag direction only, then springs to the nearest tick.
  * - Popup opens on touch down and fades out immediately on release; page changes only on release.
@@ -603,6 +710,7 @@ internal fun MushafFloatingBottomPanel(
 private fun MushafPageRuler(
     currentPage: Int,
     totalPages: Int,
+    screenWidthPx: Float,
     isDark: Boolean,
     onDragStart: (originPage: Int, initialTargetPage: Int) -> Unit,
     onDragPageChange: (targetPage: Int) -> Unit,
@@ -613,15 +721,15 @@ private fun MushafPageRuler(
 ) {
     val safeTotal = totalPages.coerceAtLeast(2)
     val density = LocalDensity.current
-    val tickSpacingPx = with(density) { 8.dp.toPx() }
+    val tickSpacingPx = (screenWidthPx * 0.021f).coerceAtLeast(1f)
     val tickWidthPx = with(density) { 1.dp.toPx() }
-    val maxTickHeightPx = with(density) { 24.dp.toPx() }
-    val minTickHeightPx = with(density) { 6.dp.toPx() }
-    val handleWidthPx = with(density) { 12.dp.toPx() }
-    val handleHeightPx = with(density) { 36.dp.toPx() }
-    val handlePeakHeightPx = with(density) { 8.dp.toPx() }
+    val maxTickHeightPx = screenWidthPx * 0.08f
+    val minTickHeightPx = screenWidthPx * 0.02f
+    val handleWidthPx = screenWidthPx * 0.03f
+    val handleHeightPx = screenWidthPx * 0.09f
+    val handlePeakHeightPx = handleHeightPx * (8f / 36f)
     val handleBottomRadiusPx = with(density) { 3.dp.toPx() }
-    val handleControlOffsetYPx = with(density) { 2.dp.toPx() }
+    val handleControlOffsetYPx = handlePeakHeightPx * 0.25f
 
     val handleColor = if (isDark) Color.White else Color.semanticPrimaryText
     val tickBaseColor = Color.semanticPrimaryText
@@ -798,8 +906,8 @@ private fun MushafPageRuler(
                 val centerX = w / 2f
                 val p = rulerPage.coerceIn(1f, safeTotal.toFloat())
 
-                // About 18 ticks visible on each side of the fixed center handle.
-                val visibleHalfCount = 18f
+                // About 17 ticks visible on each side of the fixed center handle.
+                val visibleHalfCount = 17f
                 val maxDist = minOf(visibleHalfCount, (w / 2f - tickWidthPx) / tickSpacingPx)
                     .coerceAtLeast(1f)
                 val minPage = (p - maxDist - 1f).toInt().coerceAtLeast(1)
@@ -1524,7 +1632,8 @@ internal fun MushafSettingsSheet(
                     onSelectScrollDirection(if (idx == 1) "vertical" else "horizontal")
                 },
                 isDark = isDark,
-                testTagPrefix = "mushaf_scroll_dir"
+                testTagPrefix = "mushaf_scroll_dir",
+                pillTweenDurationMs = 200
             )
 
             Spacer(modifier = Modifier.height(18.dp))

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -311,7 +312,8 @@ internal fun MushafGlidingSegmentedControl(
     onSelect: (Int) -> Unit,
     isDark: Boolean,
     modifier: Modifier = Modifier,
-    testTagPrefix: String = "mushaf_segment"
+    testTagPrefix: String = "mushaf_segment",
+    pillTweenDurationMs: Int? = null
 ) {
     val isReducedMotion = rememberIsReducedMotion()
     val view = LocalView.current
@@ -327,10 +329,13 @@ internal fun MushafGlidingSegmentedControl(
     val safeIndex = selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
     val animatedIndex by animateFloatAsState(
         targetValue = safeIndex.toFloat(),
-        animationSpec = if (isReducedMotion) {
-            snap()
-        } else {
-            spring(dampingRatio = 0.80f, stiffness = 380f)
+        animationSpec = when {
+            isReducedMotion -> snap()
+            pillTweenDurationMs != null -> tween(
+                durationMillis = pillTweenDurationMs,
+                easing = FastOutSlowInEasing
+            )
+            else -> spring(dampingRatio = 0.80f, stiffness = 380f)
         },
         label = "mushaf_gliding_pill"
     )
