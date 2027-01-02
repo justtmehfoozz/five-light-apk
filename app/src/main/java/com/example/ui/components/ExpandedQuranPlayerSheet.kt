@@ -57,6 +57,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -119,27 +120,38 @@ private fun PlaybackWaveform(
     modifier: Modifier = Modifier
 ) {
     val isPlaying = isPlayingProvider()
-    val infiniteTransition = rememberInfiniteTransition(label = "waveformAnim")
-    val b1 = infiniteTransition.animateFloat(
-        initialValue = if (isPlaying && !isReducedMotion) 0.35f else 0.25f, targetValue = if (isPlaying && !isReducedMotion) 0.95f else 0.25f,
-        animationSpec = if (isPlaying && !isReducedMotion) infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse) else infiniteRepeatable(tween(300)),
-        label = "b1"
-    )
-    val b2 = infiniteTransition.animateFloat(
-        initialValue = if (isPlaying && !isReducedMotion) 0.85f else 0.25f, targetValue = if (isPlaying && !isReducedMotion) 0.25f else 0.25f,
-        animationSpec = if (isPlaying && !isReducedMotion) infiniteRepeatable(tween(350, easing = FastOutSlowInEasing), RepeatMode.Reverse) else infiniteRepeatable(tween(300)),
-        label = "b2"
-    )
-    val b3 = infiniteTransition.animateFloat(
-        initialValue = if (isPlaying && !isReducedMotion) 0.40f else 0.25f, targetValue = if (isPlaying && !isReducedMotion) 1.00f else 0.25f,
-        animationSpec = if (isPlaying && !isReducedMotion) infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse) else infiniteRepeatable(tween(300)),
-        label = "b3"
-    )
-    val b4 = infiniteTransition.animateFloat(
-        initialValue = if (isPlaying && !isReducedMotion) 0.90f else 0.25f, targetValue = if (isPlaying && !isReducedMotion) 0.30f else 0.25f,
-        animationSpec = if (isPlaying && !isReducedMotion) infiniteRepeatable(tween(390, easing = FastOutSlowInEasing), RepeatMode.Reverse) else infiniteRepeatable(tween(300)),
-        label = "b4"
-    )
+    val b1: State<Float>
+    val b2: State<Float>
+    val b3: State<Float>
+    val b4: State<Float>
+    if (isPlaying && !isReducedMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "waveformAnim")
+        b1 = infiniteTransition.animateFloat(
+            initialValue = 0.35f, targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b1"
+        )
+        b2 = infiniteTransition.animateFloat(
+            initialValue = 0.85f, targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(350, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b2"
+        )
+        b3 = infiniteTransition.animateFloat(
+            initialValue = 0.40f, targetValue = 1.00f,
+            animationSpec = infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b3"
+        )
+        b4 = infiniteTransition.animateFloat(
+            initialValue = 0.90f, targetValue = 0.30f,
+            animationSpec = infiniteRepeatable(tween(390, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b4"
+        )
+    } else {
+        b1 = remember { mutableFloatStateOf(0.25f) }
+        b2 = remember { mutableFloatStateOf(0.25f) }
+        b3 = remember { mutableFloatStateOf(0.25f) }
+        b4 = remember { mutableFloatStateOf(0.25f) }
+    }
 
     androidx.compose.foundation.Canvas(modifier = modifier.width(18.dp).height(14.dp)) {
         val spacing = 2.5.dp.toPx()

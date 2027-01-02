@@ -83,6 +83,7 @@ fun LiquidGlassSurface(
     isMorphing: Boolean = false,
     morphProgress: Float = 0f,
     isDark: Boolean = true,
+    blurEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(
@@ -115,7 +116,8 @@ fun LiquidGlassSurface(
                     elevation = elevation,
                     spotShadowColor = spotShadowColor,
                     ambientShadowColor = ambientShadowColor,
-                    blurRadius = 24.dp
+                    blurRadius = 24.dp,
+                    blurEnabled = blurEnabled
                 )
         ) {
             // SVG/Canvas Refraction & Specular Edge Simulation Layer
@@ -232,7 +234,8 @@ internal fun Modifier.fiveLightGlass(
     elevation: Dp = 16.dp,
     spotShadowColor: Color = Color.Black.copy(alpha = 0.25f),
     ambientShadowColor: Color = Color.Black.copy(alpha = 0.12f),
-    blurRadius: Dp = 24.dp
+    blurRadius: Dp = 24.dp,
+    blurEnabled: Boolean = true
 ): Modifier = this
     .shadow(
         elevation = elevation,
@@ -241,13 +244,19 @@ internal fun Modifier.fiveLightGlass(
         ambientColor = ambientShadowColor
     )
     .clip(shape)
-    .hazeChild(
-        state = hazeState,
-        style = HazeStyle(
-            backgroundColor = backgroundColor,
-            tint = HazeTint(Color.Transparent),
-            blurRadius = blurRadius
-        )
+    .then(
+        if (blurEnabled) {
+            Modifier.hazeChild(
+                state = hazeState,
+                style = HazeStyle(
+                    backgroundColor = backgroundColor,
+                    tint = HazeTint(Color.Transparent),
+                    blurRadius = blurRadius
+                )
+            )
+        } else {
+            Modifier
+        }
     )
     .border(
         width = borderWidth,
@@ -263,7 +272,8 @@ internal fun Modifier.fiveLightGlass(
 internal fun Modifier.fiveLightDockGlass(
     hazeState: HazeState,
     shape: Shape,
-    isDark: Boolean
+    isDark: Boolean,
+    blurEnabled: Boolean = true
 ): Modifier {
     val spotShadowColor = if (isDark) {
         Color.Black.copy(alpha = 0.45f)
@@ -284,7 +294,8 @@ internal fun Modifier.fiveLightDockGlass(
         elevation = 16.dp,
         spotShadowColor = spotShadowColor,
         ambientShadowColor = ambientShadowColor,
-        blurRadius = 24.dp
+        blurRadius = 24.dp,
+        blurEnabled = blurEnabled
     )
 }
 

@@ -663,16 +663,22 @@ fun QuranScreen(
                             label = "verses_loading_transition"
                         ) { isLoading ->
                             if (isLoading) {
-                                val infiniteTransition = rememberInfiniteTransition(label = "quran_skeleton_shimmer")
-                                val shimmerAlpha by infiniteTransition.animateFloat(
-                                    initialValue = 0.06f,
-                                    targetValue = 0.10f,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(durationMillis = 1350, easing = LinearEasing),
-                                        repeatMode = RepeatMode.Reverse
-                                    ),
-                                    label = "shimmer_alpha"
-                                )
+                                val isReducedMotionSkeleton = rememberIsReducedMotion()
+                                val shimmerAlphaProvider: () -> Float = if (!isReducedMotionSkeleton) {
+                                    val infiniteTransition = rememberInfiniteTransition(label = "quran_skeleton_shimmer")
+                                    val shimmerAlphaState = infiniteTransition.animateFloat(
+                                        initialValue = 0.06f,
+                                        targetValue = 0.10f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 1350, easing = LinearEasing),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "shimmer_alpha"
+                                    )
+                                    remember(shimmerAlphaState) { { shimmerAlphaState.value } }
+                                } else {
+                                    remember { { 0.08f } }
+                                }
 
                                 LazyColumn(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -684,10 +690,10 @@ fun QuranScreen(
                                     ),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    items(4, contentType = { "verse_skeleton" }) {
+                                    items(4, key = { it }, contentType = { "verse_skeleton" }) {
                                         VerseCardSkeleton(
                                             isNightMode = isNightReadingMode,
-                                            shimmerAlpha = shimmerAlpha
+                                            shimmerAlphaProvider = shimmerAlphaProvider
                                         )
                                     }
                                     item(contentType = "reader_spacer") {
@@ -3160,12 +3166,11 @@ fun VerseContextMenuSheet(
 @Composable
 fun VerseCardSkeleton(
     isNightMode: Boolean,
-    shimmerAlpha: Float,
+    shimmerAlphaProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
     val isDark = isNightMode || isAppInDarkTheme()
     val baseColor = if (isDark) Color.White else LightPrimaryText
-    val skeletonFill = baseColor.copy(alpha = shimmerAlpha)
 
     Column(
         modifier = modifier
@@ -3182,7 +3187,7 @@ fun VerseCardSkeleton(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(skeletonFill)
+                    .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3190,19 +3195,19 @@ fun VerseCardSkeleton(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(skeletonFill)
+                        .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
                 )
                 Box(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(skeletonFill)
+                        .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
                 )
                 Box(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(skeletonFill)
+                        .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
                 )
             }
         }
@@ -3219,7 +3224,7 @@ fun VerseCardSkeleton(
                     .fillMaxWidth(0.92f)
                     .height(24.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(skeletonFill)
+                    .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
             )
             Spacer(modifier = Modifier.height(8.dp))
             Box(
@@ -3227,7 +3232,7 @@ fun VerseCardSkeleton(
                     .fillMaxWidth(0.68f)
                     .height(24.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(skeletonFill)
+                    .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
             )
         }
 
@@ -3240,7 +3245,7 @@ fun VerseCardSkeleton(
                     .fillMaxWidth(0.85f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(skeletonFill)
+                    .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
             )
             Spacer(modifier = Modifier.height(6.dp))
             Box(
@@ -3248,7 +3253,7 @@ fun VerseCardSkeleton(
                     .fillMaxWidth(0.55f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(skeletonFill)
+                    .drawBehind { drawRect(baseColor.copy(alpha = shimmerAlphaProvider())) }
             )
         }
 

@@ -205,11 +205,9 @@ fun DailyPrayersPentagon(
         label = "pentagon_progress_fill"
     )
 
-    // Pulsing outer glow for the active prayer wedge
-    val infiniteTransition = rememberInfiniteTransition(label = "currentWedgeGlow")
-    val glowAlphaState = if (isReducedMotion || currentPrayerInfo.currentPrayer == null) {
-        remember { mutableFloatStateOf(0.85f) }
-    } else {
+    // Pulsing outer glow for the active prayer wedge (only runs when active & motion enabled)
+    val glowAlphaState: State<Float> = if (!isReducedMotion && currentPrayerInfo.currentPrayer != null) {
+        val infiniteTransition = rememberInfiniteTransition(label = "currentWedgeGlow")
         infiniteTransition.animateFloat(
             initialValue = 0.6f,
             targetValue = 1.0f,
@@ -219,6 +217,8 @@ fun DailyPrayersPentagon(
             ),
             label = "currentGlowPulse"
         )
+    } else {
+        remember { mutableFloatStateOf(0.85f) }
     }
 
     // Interactive wedge scales & shakes

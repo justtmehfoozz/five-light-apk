@@ -1242,9 +1242,9 @@ private fun ProfileRow(
 ) {
     val isReducedMotion = rememberIsReducedMotion()
 
-    val dotAlpha = if (isSyncing && !isReducedMotion) {
+    val dotAlphaState: androidx.compose.runtime.State<Float> = if (isSyncing && !isReducedMotion) {
         val infiniteTransition = rememberInfiniteTransition(label = "syncDotPulse")
-        val alpha by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0.35f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -1253,9 +1253,8 @@ private fun ProfileRow(
             ),
             label = "syncPulseAlpha"
         )
-        alpha
     } else {
-        1.0f
+        remember { androidx.compose.runtime.mutableFloatStateOf(1.0f) }
     }
 
     val modifier = if (onClick != null) {
@@ -1289,7 +1288,7 @@ private fun ProfileRow(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .graphicsLayer { alpha = dotAlpha }
+                        .graphicsLayer { alpha = dotAlphaState.value }
                         .clip(CircleShape)
                         .background(statusDotColor)
                 )

@@ -229,7 +229,7 @@ private fun EmotionSelectionGridView(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(EmotionCategoryFilter.entries) { filter ->
+            items(EmotionCategoryFilter.entries, key = { it.name }) { filter ->
                 val isSelected = filter == selectedFilter
                 Surface(
                     shape = CircleShape,

@@ -103,6 +103,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -396,28 +397,36 @@ fun SereneBottomNavBar(
 
     var searchQuery by remember { mutableStateOf("") }
 
-    // Idle breathing pulse for selector ball outer glow
-    val idleTransition = rememberInfiniteTransition(label = "selectorIdlePulse")
-    val idlePulseState: androidx.compose.runtime.State<Float> = if (isReducedMotion) {
-        remember { mutableFloatStateOf(0.5f) }
-    } else {
-        idleTransition.animateFloat(
-            initialValue = 0f,
+    // Selector glow pulse: runs for ~4.4s (one gentle breath) after an interaction, then stops completely.
+    val idlePulseAnimatable = remember { Animatable(0f) }
+    var lastPulseTriggerKey by remember { mutableIntStateOf(0) }
+    val idlePulseState: androidx.compose.runtime.State<Float> = idlePulseAnimatable.asState()
+
+    LaunchedEffect(lastPulseTriggerKey, isReducedMotion) {
+        if (isReducedMotion) {
+            idlePulseAnimatable.snapTo(0.5f)
+            return@LaunchedEffect
+        }
+        if (lastPulseTriggerKey == 0) {
+            idlePulseAnimatable.snapTo(0f)
+            return@LaunchedEffect
+        }
+        idlePulseAnimatable.animateTo(
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "idlePulse"
+            animationSpec = tween(durationMillis = 1600, easing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f))
+        )
+        idlePulseAnimatable.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 2200, easing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f))
         )
     }
 
-    // Active music player breathing pulse for internal audio indicator
-    val musicIndicatorTransition = rememberInfiniteTransition(label = "musicIndicatorPulse")
-    val musicIndicatorScaleState: androidx.compose.runtime.State<Float> = if (isReducedMotion || !isPlaying) {
-        remember(isPlaying) { mutableFloatStateOf(1f) }
-    } else {
-        musicIndicatorTransition.animateFloat(
+    // Active music player breathing pulse: only create the infinite transition while audio is actively playing.
+    val musicIndicatorScaleState: androidx.compose.runtime.State<Float>
+    val musicIndicatorAlphaState: androidx.compose.runtime.State<Float>
+    if (!isReducedMotion && isPlaying) {
+        val musicIndicatorTransition = rememberInfiniteTransition(label = "musicIndicatorPulse")
+        musicIndicatorScaleState = musicIndicatorTransition.animateFloat(
             initialValue = 0.94f,
             targetValue = 1.06f,
             animationSpec = infiniteRepeatable(
@@ -426,11 +435,7 @@ fun SereneBottomNavBar(
             ),
             label = "musicIndicatorScale"
         )
-    }
-    val musicIndicatorAlphaState: androidx.compose.runtime.State<Float> = if (isReducedMotion || !isPlaying) {
-        remember(isPlaying) { mutableFloatStateOf(0.16f) }
-    } else {
-        musicIndicatorTransition.animateFloat(
+        musicIndicatorAlphaState = musicIndicatorTransition.animateFloat(
             initialValue = 0.14f,
             targetValue = 0.28f,
             animationSpec = infiniteRepeatable(
@@ -439,6 +444,9 @@ fun SereneBottomNavBar(
             ),
             label = "musicIndicatorAlpha"
         )
+    } else {
+        musicIndicatorScaleState = remember { mutableFloatStateOf(1f) }
+        musicIndicatorAlphaState = remember { mutableFloatStateOf(0.16f) }
     }
 
     // Morph animatables for shared surface
@@ -550,6 +558,19 @@ fun SereneBottomNavBar(
     }
     val defaultController = rememberDockSelectorController(initialIndex = selectedIndex)
     val controller = selectorController ?: defaultController
+
+    LaunchedEffect(controller, selectedIndex) {
+        lastPulseTriggerKey += 1
+    }
+
+    LaunchedEffect(controller) {
+        androidx.compose.runtime.snapshotFlow { controller.isDragging.value }
+            .collect { dragging ->
+                if (dragging) {
+                    lastPulseTriggerKey += 1
+                }
+            }
+    }
 
     LaunchedEffect(controller, pagerFractionProvider, pagerFraction, selectedIndex) {
         androidx.compose.runtime.snapshotFlow {
@@ -1182,10 +1203,8 @@ fun SereneBottomNavBar(
                             }
                             val haptic = LocalHapticFeedback.current
 
-                            val ambientInfiniteTransition = rememberInfiniteTransition(label = "ambientPulse")
-                            val ambientPulseAlphaState: androidx.compose.runtime.State<Float> = if (isReducedMotion || !isPlaying) {
-                                remember { mutableFloatStateOf(0.12f) }
-                            } else {
+                            val ambientPulseAlphaState: androidx.compose.runtime.State<Float> = if (!isReducedMotion && isPlaying) {
+                                val ambientInfiniteTransition = rememberInfiniteTransition(label = "ambientPulse")
                                 ambientInfiniteTransition.animateFloat(
                                     initialValue = 0.08f,
                                     targetValue = 0.20f,
@@ -1195,6 +1214,8 @@ fun SereneBottomNavBar(
                                     ),
                                     label = "ambientAlpha"
                                 )
+                            } else {
+                                remember { mutableFloatStateOf(0.12f) }
                             }
 
                             Row(

@@ -151,7 +151,13 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
 
         setContent {
             val activityContext = androidx.compose.ui.platform.LocalContext.current
-            var crashLogText by remember { mutableStateOf(com.example.util.CrashLogger.getCrashReport(activityContext)) }
+            var crashLogText by remember { mutableStateOf<String?>(null) }
+            androidx.compose.runtime.LaunchedEffect(activityContext) {
+                val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.util.CrashLogger.getCrashReport(activityContext)
+                }
+                if (report != null) crashLogText = report
+            }
 
             if (crashLogText != null) {
                 FiveLightTheme {
@@ -502,12 +508,14 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     scaleY = appContentScale
                                 }
                         ) {
-                            val playingSurahNumber by viewModel.playingSurahNumber.collectAsStateWithLifecycle()
-                            val playingVerseNumber by viewModel.playingVerseNumber.collectAsStateWithLifecycle()
-                            val playingVerse by viewModel.playingVerse.collectAsStateWithLifecycle()
-                            val isPlayingAudio by viewModel.isPlayingAudio.collectAsStateWithLifecycle()
-                            val isLoadingAudio by viewModel.isLoadingAudio.collectAsStateWithLifecycle()
-                            val audioProgress by viewModel.audioProgress.collectAsStateWithLifecycle()
+                            // Keep fast-changing audio flows as State holders so reading .value inside
+                            // provider lambdas only recomposes leaf consumers, never the root Box or pager.
+                            val playingSurahNumberState = viewModel.playingSurahNumber.collectAsStateWithLifecycle()
+                            val playingVerseNumberState = viewModel.playingVerseNumber.collectAsStateWithLifecycle()
+                            val playingVerseState = viewModel.playingVerse.collectAsStateWithLifecycle()
+                            val isPlayingAudioState = viewModel.isPlayingAudio.collectAsStateWithLifecycle()
+                            val isLoadingAudioState = viewModel.isLoadingAudio.collectAsStateWithLifecycle()
+                            val audioProgressState = viewModel.audioProgress.collectAsStateWithLifecycle()
 
                             val navBarCompactProgress by animateFloatAsState(
                                 targetValue = if (showSearchOverlay) 0f else navBarCompactTarget,
@@ -555,6 +563,10 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         enabled = !showSearchOverlay && !isAdhkarReaderActive && !isMushafReaderActive,
                         modifier = Modifier.fillMaxSize()
                     ) {
+                    val isDockHiddenForReader =
+                        (isAdhkarReaderActive && pagerState.currentPage == 4 && exploreSubRoute == "adhkar") ||
+                            isMushafReaderActive
+                    val isRootHazeActive = !isDockHiddenForReader || activeDailyPopup != null || showUpdatePopup
                     HorizontalPager(
                         state = pagerState,
                         userScrollEnabled = isPagerSwipeEnabled,
@@ -562,7 +574,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         modifier = Modifier
                             .fillMaxSize()
                             .clipToBounds()
-                            .haze(state = hazeState),
+                            .then(if (isRootHazeActive) Modifier.haze(state = hazeState) else Modifier),
                         beyondViewportPageCount = 1
                     ) { pageIndex ->
                         val isManualJumpActive = jumpFromPage != null && jumpToPage != null
@@ -812,11 +824,11 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                                     onSelectTranslation = { viewModel.setQuranTranslation(it) },
                                     isNightReadingMode = isNightReadingMode,
                                     onToggleNightReading = { viewModel.toggleNightReadingMode() },
-                                    playingSurahNumberProvider = { playingSurahNumber },
-                                    playingVerseNumberProvider = { playingVerseNumber },
-                                    isPlayingAudioProvider = { isPlayingAudio },
-                                    isLoadingAudioProvider = { isLoadingAudio },
-                                    audioProgressProvider = { audioProgress },
+                                    playingSurahNumberProvider = { playingSurahNumberState.value },
+                                    playingVerseNumberProvider = { playingVerseNumberState.value },
+                                    isPlayingAudioProvider = { isPlayingAudioState.value },
+                                    isLoadingAudioProvider = { isLoadingAudioState.value },
+                                    audioProgressProvider = { audioProgressState.value },
                                     surahPlaybackProgress = surahPlaybackProgress,
                                     surahDownloadStates = surahDownloadStates,
                                     completedTickSurahs = completedTickSurahs,
@@ -964,35 +976,12 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                     }
                 }
 
-                    // Part 3: App-Wide "Last Light" Maghrib Ambient Overlay (Passive top atmospheric glow)
-                    val maghribOverlayAlpha by viewModel.maghribOverlayAlpha.collectAsStateWithLifecycle()
-                    val animatedMaghribAlpha by animateFloatAsState(
-                        targetValue = maghribOverlayAlpha,
-                        animationSpec = tween(durationMillis = 1000),
-                        label = "maghrib_ambient_alpha"
-                    )
-
+                    // Part 3: App-Wide "Last Light" Maghrib Ambient Overlay (isolated so alpha ticks never recompose root Box)
                     val isMushafActiveForGlow = pagerState.currentPage == 4 && exploreSubRoute == "mushaf"
-                    if (animatedMaghribAlpha > 0.0005f && !isMushafActiveForGlow) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .drawBehind {
-                                    val topGlow = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFFB14D6B).copy(alpha = animatedMaghribAlpha),
-                                            Color(0xFFB14D6B).copy(alpha = animatedMaghribAlpha * 0.35f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width / 2f, 0f),
-                                        radius = size.width * 0.95f
-                                    )
-                                    drawRect(brush = topGlow)
-                                }
-                        )
-                    }
-
-                    val allDhikrs by viewModel.allDhikrs.collectAsStateWithLifecycle()
+                    MaghribAmbientOverlay(
+                        viewModel = viewModel,
+                        isMushafActive = isMushafActiveForGlow
+                    )
 
                     val exploreSearchScope = when {
                         pagerState.currentPage == 4 && exploreSubRoute == "dua" -> ExploreSearchScope.DUA_LIBRARY
@@ -1012,6 +1001,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
 
                     // Floating Dock overlay sitting directly over content (hidden in Adhkar Reader and Mushaf)
                     if (!hideDockForAdhkarReader) {
+                    val allDhikrs by viewModel.allDhikrs.collectAsStateWithLifecycle()
                     SereneBottomNavBar(
                         currentRoute = currentRoute,
                         onNavigate = { navItem ->
@@ -1041,14 +1031,14 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         hazeState = hazeState,
                         pagerFractionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                         selectorController = selectorController,
-                        isPlaybackModeProvider = { playingSurahNumber != null },
-                        playingSurahNumberProvider = { playingSurahNumber },
-                        playingVerseNumberProvider = { playingVerseNumber },
-                        isPlayingProvider = { isPlayingAudio },
-                        isLoadingProvider = { isLoadingAudio },
+                        isPlaybackModeProvider = { playingSurahNumberState.value != null },
+                        playingSurahNumberProvider = { playingSurahNumberState.value },
+                        playingVerseNumberProvider = { playingVerseNumberState.value },
+                        isPlayingProvider = { isPlayingAudioState.value },
+                        isLoadingProvider = { isLoadingAudioState.value },
                         isPlayingFlow = viewModel.isPlayingAudio,
                         isLoadingFlow = viewModel.isLoadingAudio,
-                        audioProgressProvider = { audioProgress },
+                        audioProgressProvider = { audioProgressState.value },
                         audioProgressFlow = viewModel.audioProgress,
                         audioDurationMsFlow = viewModel.audioDurationMs,
                         onPlayPause = { viewModel.togglePlayPauseAudio() },
@@ -1120,7 +1110,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         onExpandPlayer = {
                             showExpandedPlayerSheet = true
                         },
-                        isScrolledAwayFromActiveVerse = isScrolledAwayFromActiveVerse && (playingSurahNumber != null) && (playingVerseNumber != null) && !showExpandedPlayerSheet && (currentRoute == "quran" || pagerState.currentPage == 2),
+                        isScrolledAwayFromActiveVerse = isScrolledAwayFromActiveVerse && (playingSurahNumberState.value != null) && (playingVerseNumberState.value != null) && !showExpandedPlayerSheet && (currentRoute == "quran" || pagerState.currentPage == 2),
                         onJumpToActiveVerse = {
                             jumpToActiveVerseTrigger = System.currentTimeMillis()
                         },
@@ -1167,31 +1157,28 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                         )
                     }
 
-                    if (showExpandedPlayerSheet && playingSurahNumber != null) {
-                        val playingSurah = remember(playingSurahNumber) {
-                            com.example.data.util.QuranData.SURAHS_DIRECTORY.find { it.number == playingSurahNumber }
+                    if (showExpandedPlayerSheet) {
+                        val activeSurahNumber = playingSurahNumberState.value
+                        if (activeSurahNumber != null) {
+                        val playingSurah = remember(activeSurahNumber) {
+                            com.example.data.util.QuranData.SURAHS_DIRECTORY.find { it.number == activeSurahNumber }
                         }
                         val bookmarkedVerses by viewModel.bookmarks.collectAsStateWithLifecycle()
-                        val isCurrentBookmarked = remember(playingSurahNumber, playingVerseNumber, bookmarkedVerses) {
-                            val sNum = playingSurahNumber ?: 0
-                            val vNum = playingVerseNumber ?: 0
-                            bookmarkedVerses.any { it.surahNumber == sNum && it.verseNumber == vNum }
-                        }
 
                         ExpandedQuranPlayerSheet(
                             surah = playingSurah,
-                            verseProvider = { playingVerse },
-                            currentVerseNumberProvider = { playingVerseNumber },
-                            isPlayingProvider = { isPlayingAudio },
-                            isLoadingProvider = { isLoadingAudio },
+                            verseProvider = { playingVerseState.value },
+                            currentVerseNumberProvider = { playingVerseNumberState.value },
+                            isPlayingProvider = { isPlayingAudioState.value },
+                            isLoadingProvider = { isLoadingAudioState.value },
                             isPlayingFlow = viewModel.isPlayingAudio,
                             isLoadingFlow = viewModel.isLoadingAudio,
                             audioProgressFlow = viewModel.audioProgress,
                             audioPositionMsFlow = viewModel.audioPositionMs,
                             audioDurationMsFlow = viewModel.audioDurationMs,
                             isBookmarkedProvider = { 
-                                val sNum = playingSurahNumber ?: 0
-                                val vNum = playingVerseNumber ?: 0
+                                val sNum = playingSurahNumberState.value ?: 0
+                                val vNum = playingVerseNumberState.value ?: 0
                                 val bk = bookmarkedVerses
                                 bk.any { it.surahNumber == sNum && it.verseNumber == vNum }
                             },
@@ -1211,6 +1198,7 @@ class MainActivity : ComponentActivity(), VolumeKeyDispatcher {
                             },
                             onDismiss = { showExpandedPlayerSheet = false }
                         )
+                        }
                     }
 
                     if (showSettingsSheet) {
@@ -1534,6 +1522,7 @@ private fun GuestPermissionOrchestrator(
     }
 
     // Launcher 3: Location Permission
+    val locationScope = rememberCoroutineScope()
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -1542,8 +1531,12 @@ private fun GuestPermissionOrchestrator(
         if (fineGranted || coarseGranted) {
             val loc = LocationHelper.getLastKnownLocation(context)
             if (loc != null) {
-                val cityLoc = LocationHelper.resolveCityLocation(context, loc)
-                viewModel.autoConfigureFromLocation(cityLoc)
+                locationScope.launch {
+                    val cityLoc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        LocationHelper.resolveCityLocation(context, loc)
+                    }
+                    viewModel.autoConfigureFromLocation(cityLoc)
+                }
             }
         }
         currentStep = 3
@@ -1685,6 +1678,42 @@ private fun CrashReportScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MaghribAmbientOverlay(
+    viewModel: AppViewModel,
+    isMushafActive: Boolean
+) {
+    if (isMushafActive) return
+    val maghribOverlayAlpha by viewModel.maghribOverlayAlpha.collectAsStateWithLifecycle()
+    val animatedMaghribAlphaState = animateFloatAsState(
+        targetValue = maghribOverlayAlpha,
+        animationSpec = tween(durationMillis = 1000),
+        label = "maghrib_ambient_alpha"
+    )
+    val shouldDraw by remember {
+        androidx.compose.runtime.derivedStateOf { animatedMaghribAlphaState.value > 0.0005f }
+    }
+    if (shouldDraw) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val alpha = animatedMaghribAlphaState.value
+                    val topGlow = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFB14D6B).copy(alpha = alpha),
+                            Color(0xFFB14D6B).copy(alpha = alpha * 0.35f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width / 2f, 0f),
+                        radius = size.width * 0.95f
+                    )
+                    drawRect(brush = topGlow)
+                }
+        )
     }
 }
 

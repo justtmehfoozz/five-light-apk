@@ -52,7 +52,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -842,8 +844,8 @@ private fun FiveLightsProgressRow(
     }
     val litColor = if (isDark) Color(0xFFD6D0E8) else accentColor
 
-    val pulseTransition = rememberInfiniteTransition(label = "activeLightPulse")
-    val pulseFactor by if (isDownloading && !isReducedMotion) {
+    val pulseFactorState: State<Float> = if (isDownloading && !isReducedMotion) {
+        val pulseTransition = rememberInfiniteTransition(label = "activeLightPulse")
         pulseTransition.animateFloat(
             initialValue = 0.55f,
             targetValue = 1.0f,
@@ -854,7 +856,7 @@ private fun FiveLightsProgressRow(
             label = "lightPulseAlpha"
         )
     } else {
-        remember { mutableStateOf(1f) }
+        remember { mutableFloatStateOf(1f) }
     }
 
     Row(
@@ -881,18 +883,18 @@ private fun FiveLightsProgressRow(
                 label = "lightFill_$i"
             )
 
-            val glowStrength = when {
-                completionGlow > 0f -> 0.55f * completionGlow
-                isActiveSeg -> 0.42f * pulseFactor
-                isComplete -> 0.24f
-                !isDownloading && isFilledSeg -> 0.16f * animatedFill
-                else -> 0f
-            }
-
             Box(
                 modifier = Modifier
                     .size(dotSize + 10.dp)
                     .drawBehind {
+                        val pulseFactor = pulseFactorState.value
+                        val glowStrength = when {
+                            completionGlow > 0f -> 0.55f * completionGlow
+                            isActiveSeg -> 0.42f * pulseFactor
+                            isComplete -> 0.24f
+                            !isDownloading && isFilledSeg -> 0.16f * animatedFill
+                            else -> 0f
+                        }
                         if (glowStrength > 0.01f) {
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val radius = (size.minDimension / 2f) * (1f + 0.35f * completionGlow)
@@ -918,17 +920,16 @@ private fun FiveLightsProgressRow(
                         .clip(CircleShape)
                         .background(unlitColor)
                 ) {
-                    val alphaOverlay = when {
-                        isActiveSeg -> (0.45f + 0.55f * animatedFill) * pulseFactor
-                        else -> animatedFill
-                    }.coerceIn(0f, 1f)
-
-                    if (alphaOverlay > 0.01f) {
+                    val baseFill = if (isActiveSeg) (0.45f + 0.55f * animatedFill) else animatedFill
+                    if (baseFill > 0.01f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = (if (isActiveSeg) baseFill * pulseFactorState.value else baseFill).coerceIn(0f, 1f)
+                                }
                                 .clip(CircleShape)
-                                .background(litColor.copy(alpha = alphaOverlay))
+                                .background(litColor)
                         )
                     }
                 }

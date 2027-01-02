@@ -95,25 +95,30 @@ object FiveLightMotion {
     val SPEC_SHEET_TWEEN: TweenSpec<Float> = tween(durationMillis = DURATION_SHEET)
     val SPEC_SHEET_OFFSET_TWEEN: TweenSpec<androidx.compose.ui.unit.IntOffset> = tween(durationMillis = DURATION_SHEET)
 
-    // 5. SHARED SPRINGS
+    // 5. SHARED SPRINGS (no bounce for transitions, immediate response for press feedback)
     val SPRING_DOCK: SpringSpec<Float> = spring(
         stiffness = 500f,
-        dampingRatio = 0.7071f
+        dampingRatio = Spring.DampingRatioNoBouncy
     )
 
     val SPRING_PILL: SpringSpec<Float> = spring(
-        stiffness = 500f,
-        dampingRatio = 0.80f
+        stiffness = 520f,
+        dampingRatio = Spring.DampingRatioNoBouncy
     )
 
     val SPRING_CALENDAR: SpringSpec<Float> = spring(
         stiffness = 480f,
-        dampingRatio = 0.82f
+        dampingRatio = Spring.DampingRatioNoBouncy
+    )
+
+    val SPRING_TRANSITION_NO_BOUNCE: SpringSpec<Float> = spring(
+        stiffness = Spring.StiffnessMedium,
+        dampingRatio = Spring.DampingRatioNoBouncy
     )
 
     val SPRING_PRESS: SpringSpec<Float> = spring(
-        stiffness = 600f,
-        dampingRatio = 0.75f
+        stiffness = 1200f,
+        dampingRatio = Spring.DampingRatioNoBouncy
     )
 
     /**

@@ -69,7 +69,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -213,12 +215,15 @@ fun PrayerJourneySheet(
         }
     }
 
-    // Very gentle breathing pulse for the current point on the light line
-    val breatheAlpha = if (isReducedMotion) {
-        0.28f
+    // Very gentle breathing pulse for the current point on the light line (read strictly inside Canvas draw)
+    val breatheAlphaState: State<Float>
+    val breatheScaleState: State<Float>
+    if (isReducedMotion) {
+        breatheAlphaState = remember { mutableFloatStateOf(0.28f) }
+        breatheScaleState = remember { mutableFloatStateOf(1f) }
     } else {
         val transition = rememberInfiniteTransition(label = "light_path_breathe")
-        val anim by transition.animateFloat(
+        breatheAlphaState = transition.animateFloat(
             initialValue = 0.16f,
             targetValue = 0.40f,
             animationSpec = infiniteRepeatable(
@@ -227,14 +232,7 @@ fun PrayerJourneySheet(
             ),
             label = "light_path_breathe_alpha"
         )
-        anim
-    }
-
-    val breatheScale = if (isReducedMotion) {
-        1f
-    } else {
-        val transition = rememberInfiniteTransition(label = "light_path_breathe_scale")
-        val anim by transition.animateFloat(
+        breatheScaleState = transition.animateFloat(
             initialValue = 0.90f,
             targetValue = 1.18f,
             animationSpec = infiniteRepeatable(
@@ -243,7 +241,6 @@ fun PrayerJourneySheet(
             ),
             label = "light_path_breathe_scale_val"
         )
-        anim
     }
 
     val currentIndex = remember(nodes) { nodes.indexOfFirst { it.isCurrentNow } }
@@ -376,8 +373,8 @@ fun PrayerJourneySheet(
                             totalCount = nodes.size,
                             currentIndex = currentIndex,
                             lineFillProgress = lineFillAnim.value,
-                            breatheAlpha = breatheAlpha,
-                            breatheScale = breatheScale,
+                            breatheAlphaProvider = { breatheAlphaState.value },
+                            breatheScaleProvider = { breatheScaleState.value },
                             isExpanded = isExpanded,
                             isDark = isDark,
                             isReducedMotion = isReducedMotion,
@@ -721,8 +718,8 @@ private fun LightPathTimelineItem(
     totalCount: Int,
     currentIndex: Int,
     lineFillProgress: Float,
-    breatheAlpha: Float,
-    breatheScale: Float,
+    breatheAlphaProvider: () -> Float,
+    breatheScaleProvider: () -> Float,
     isExpanded: Boolean,
     isDark: Boolean,
     isReducedMotion: Boolean,
@@ -834,9 +831,9 @@ private fun LightPathTimelineItem(
             val dotCenter = Offset(centerX, dotY)
             when {
                 node.isCurrentNow -> {
-                    val haloRadius = with(density) { 11.dp.toPx() } * breatheScale
+                    val haloRadius = with(density) { 11.dp.toPx() } * breatheScaleProvider()
                     drawCircle(
-                        color = accent.copy(alpha = breatheAlpha),
+                        color = accent.copy(alpha = breatheAlphaProvider()),
                         radius = haloRadius,
                         center = dotCenter
                     )

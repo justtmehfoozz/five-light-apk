@@ -1570,27 +1570,29 @@ private fun WhereAreYouStep(
     fun resolveCurrentGPS(triggerAutoAdvance: Boolean = false) {
         isDetectingLocation = true
         errorMessage = null
-        try {
-            val location = LocationHelper.getLastKnownLocation(context)
-            if (location != null) {
-                val resolved = LocationHelper.resolveCityLocation(context, location)
-                viewModel.autoConfigureFromLocation(resolved)
+        scope.launch {
+            try {
+                val location = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    LocationHelper.getLastKnownLocation(context)
+                }
+                if (location != null) {
+                    val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        LocationHelper.resolveCityLocation(context, location)
+                    }
+                    viewModel.autoConfigureFromLocation(resolved)
+                }
                 locationState = "RESOLVED"
-            } else {
-                locationState = "RESOLVED"
-            }
 
-            if (triggerAutoAdvance) {
-                scope.launch {
+                if (triggerAutoAdvance) {
                     delay(350)
                     onContinue()
                 }
+            } catch (_: Exception) {
+                locationState = "UNAVAILABLE"
+                errorMessage = "Location unavailable. Please choose your city manually."
+            } finally {
+                isDetectingLocation = false
             }
-        } catch (_: Exception) {
-            locationState = "UNAVAILABLE"
-            errorMessage = "Location unavailable. Please choose your city manually."
-        } finally {
-            isDetectingLocation = false
         }
     }
 

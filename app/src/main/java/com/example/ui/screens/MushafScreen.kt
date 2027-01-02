@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -810,11 +811,20 @@ private fun MushafReaderContent(
     // Saved jump origin for back-and-forward return button (normal swipes do not change it).
     var savedPage by remember { mutableStateOf<Int?>(null) }
 
-    // Non-recomposing live jump channel for slider drag (cancels stale requests, jumps via scrollToPage).
-    val liveDragJumpFlow = remember { MutableStateFlow<Pair<Int, Long>?>(null) }
-    var lastDragPreloadJob by remember { mutableStateOf<Job?>(null) }
+    // Debounced font preload while sliding (only after ~100 ms on one page) and deferred smooth open job.
+    var idlePreloadJob by remember { mutableStateOf<Job?>(null) }
+    var pendingOpenJob by remember { mutableStateOf<Job?>(null) }
+    val pageSwitchAlpha = remember { Animatable(1f) }
     var lastObservedPage by remember(bundle) { mutableIntStateOf(initialPage.coerceIn(1, bundle.totalPages)) }
     var swipeDirection by remember { mutableIntStateOf(1) }
+
+    // Warm precomputed 604-page metadata arrays once off the first touch frame.
+    LaunchedEffect(bundle) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            bundle.pageSurahNames
+            bundle.pageHizbLabels
+        }
+    }
 
     val mushafHazeState = remember { HazeState() }
 
@@ -882,12 +892,14 @@ private fun MushafReaderContent(
             )
         }
 
+        val isMushafBlurActive = controlsVisible || controlsProgress > 0.001f
+
         // LAYER 1: Edge-to-edge Mushaf pager behind the status bar and gesture bar.
         // Header and footer belong to each page inside the pager and scroll with it.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .haze(state = mushafHazeState)
+                .then(if (isMushafBlurActive) Modifier.haze(state = mushafHazeState) else Modifier)
                 .background(pageBgColor)
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = {
@@ -949,6 +961,7 @@ private fun MushafReaderContent(
             Crossfade(
                 targetState = isVerticalMode,
                 animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 250),
+                modifier = Modifier.graphicsLayer { alpha = pageSwitchAlpha.value },
                 label = "mushaf_scroll_direction_crossfade"
             ) { vertical ->
                 // Each pager owns its own state, starting at the exact same current page.
@@ -1009,19 +1022,6 @@ private fun MushafReaderContent(
                     modePagerState.scrollToPage(targetIndex)
                 }
 
-                // Live slider drag jumps: collectLatest cancels stale targets and only shows latest page.
-                LaunchedEffect(liveDragJumpFlow, modePagerState, vertical, isVerticalMode) {
-                    if (vertical != isVerticalMode) return@LaunchedEffect
-                    liveDragJumpFlow
-                        .filterNotNull()
-                        .collectLatest { (targetPage, _) ->
-                            val targetIndex = (targetPage - 1).coerceIn(0, bundle.totalPages - 1)
-                            if (modePagerState.currentPage != targetIndex) {
-                                modePagerState.scrollToPage(targetIndex)
-                            }
-                        }
-                }
-
                 if (!vertical) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         HorizontalPager(
@@ -1068,6 +1068,7 @@ private fun MushafReaderContent(
             MushafFloatingTopBar(
                 hazeState = mushafHazeState,
                 isDark = isDark,
+                blurEnabled = isMushafBlurActive,
                 onBack = { if (controlsProgress > 0.05f) onBack() },
                 onOpenBookmarks = { if (controlsProgress > 0.05f) showBookmarkTabsSheet = true },
                 onOpenIndex = { if (controlsProgress > 0.05f) showIndexSheet = true },
@@ -1090,6 +1091,7 @@ private fun MushafReaderContent(
             navBarBottomPx = navBarBottomPx,
             hazeState = mushafHazeState,
             isDark = isDark,
+            blurEnabled = isMushafBlurActive,
             onReturn = {
                 if (controlsProgress > 0.05f) {
                     val target = savedPage
@@ -1102,18 +1104,53 @@ private fun MushafReaderContent(
             onOpenSearch = {
                 if (controlsProgress > 0.05f) showIndexSheet = true
             },
-            onLiveJump = { targetPage, dir ->
+            onDragInterrupt = {
+                idlePreloadJob?.cancel()
+                idlePreloadJob = null
+                pendingOpenJob?.cancel()
+                pendingOpenJob = null
+                if (pageSwitchAlpha.value < 0.999f) {
+                    coroutineScope.launch { pageSwitchAlpha.snapTo(1f) }
+                }
+            },
+            onPreviewPageChange = { targetPage, dir ->
                 swipeDirection = dir
-                val token = nextJumpToken++
-                liveDragJumpFlow.value = targetPage to token
-                lastDragPreloadJob?.cancel()
-                lastDragPreloadJob = coroutineScope.launch {
-                    bundle.preloadWindow(targetPage, dir)
+                // Preload only when the slider slows or pauses (~100 ms on one page); cancel older requests.
+                idlePreloadJob?.cancel()
+                idlePreloadJob = coroutineScope.launch {
+                    kotlinx.coroutines.delay(100L)
+                    bundle.preloadPageFont(targetPage)
                 }
             },
             onCommitJump = { targetPage, originPage ->
-                lastDragPreloadJob?.cancel()
-                performJump(targetPage = targetPage, originPage = originPage)
+                idlePreloadJob?.cancel()
+                idlePreloadJob = null
+                pendingOpenJob?.cancel()
+                if (targetPage == currentPageNumber) {
+                    pendingOpenJob = null
+                } else {
+                    pendingOpenJob = coroutineScope.launch {
+                        // Keep the old page fully visible while loading target font in the background.
+                        bundle.preloadPageFont(targetPage)
+                        if (isReducedMotion) {
+                            performJump(targetPage = targetPage, originPage = originPage)
+                            pageSwitchAlpha.snapTo(1f)
+                        } else {
+                            // Short ~150 ms smooth fade: brief fade out, instant switch with cached font, fade in.
+                            pageSwitchAlpha.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing)
+                            )
+                            performJump(targetPage = targetPage, originPage = originPage)
+                            androidx.compose.runtime.withFrameNanos { }
+                            pageSwitchAlpha.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)
+                            )
+                        }
+                        pendingOpenJob = null
+                    }
+                }
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1300,18 +1337,25 @@ private fun MushafBottomSliderOverlay(
     navBarBottomPx: Float,
     hazeState: HazeState,
     isDark: Boolean,
+    blurEnabled: Boolean = true,
     onReturn: () -> Unit,
     onOpenSearch: () -> Unit,
-    onLiveJump: (targetPage: Int, direction: Int) -> Unit,
+    onDragInterrupt: () -> Unit,
+    onPreviewPageChange: (targetPage: Int, direction: Int) -> Unit,
     onCommitJump: (targetPage: Int, originPage: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isDraggingSlider by remember { mutableStateOf(false) }
+    // Store dragging/preview page as State holders so ticks only recompose leaf Text composables,
+    // never this overlay, the panel, its haze blur, or the ruler.
+    val isDraggingState = remember { mutableStateOf(false) }
     var isSliderPopupVisible by remember { mutableStateOf(false) }
-    var sliderOriginPage by remember { mutableIntStateOf(currentPageNumber) }
-    var sliderPreviewPage by remember { mutableIntStateOf(currentPageNumber) }
-    val previewSurahName = remember(bundle, sliderPreviewPage) {
-        bundle.getPage(sliderPreviewPage)?.headerSurah?.nameEnglish.orEmpty()
+    val sliderOriginPageState = remember { mutableIntStateOf(currentPageNumber) }
+    val sliderPreviewPageState = remember { mutableIntStateOf(currentPageNumber) }
+
+    LaunchedEffect(currentPageNumber) {
+        if (!isDraggingState.value) {
+            sliderPreviewPageState.intValue = currentPageNumber
+        }
     }
 
     Column(
@@ -1333,8 +1377,8 @@ private fun MushafBottomSliderOverlay(
             modifier = Modifier.padding(bottom = 12.dp)
         ) {
             MushafSliderDragPopup(
-                surahName = previewSurahName,
-                previewPage = sliderPreviewPage,
+                previewPageState = sliderPreviewPageState,
+                surahNames = bundle.pageSurahNames,
                 totalPages = bundle.totalPages,
                 hazeState = hazeState,
                 isDark = isDark
@@ -1349,45 +1393,47 @@ private fun MushafBottomSliderOverlay(
                     translationY = (1f - controlsProgress) * distance
                 }
         ) {
-            val displayedPageForPanel = if (isDraggingSlider) sliderPreviewPage else currentPageNumber
-            val displayedHizbLabel = remember(bundle, displayedPageForPanel) {
-                MushafJuzHizbData.hizbQuarterLabelForPage(bundle.getPage(displayedPageForPanel))
-            }
             MushafFloatingBottomPanel(
                 currentPage = currentPageNumber,
                 totalPages = bundle.totalPages,
-                hizbLabel = displayedHizbLabel,
+                hizbLabels = bundle.pageHizbLabels,
                 savedPage = savedPage,
-                isDragging = isDraggingSlider,
-                previewPage = sliderPreviewPage,
+                isDraggingState = isDraggingState,
+                previewPageState = sliderPreviewPageState,
                 screenWidth = screenWidth,
                 screenWidthPx = screenWidthPx,
                 hazeState = hazeState,
                 isDark = isDark,
+                blurEnabled = blurEnabled,
                 onReturn = onReturn,
                 onOpenSearch = onOpenSearch,
                 onDragStart = { origin, target ->
-                    sliderOriginPage = origin
-                    sliderPreviewPage = target
-                    isDraggingSlider = true
+                    onDragInterrupt()
+                    sliderOriginPageState.intValue = origin
+                    sliderPreviewPageState.intValue = target
+                    isDraggingState.value = true
                     isSliderPopupVisible = true
                 },
                 onDragPageChange = { target ->
-                    val dir = if (target >= sliderPreviewPage) 1 else -1
-                    sliderPreviewPage = target
-                    onLiveJump(target, dir)
+                    val prev = sliderPreviewPageState.intValue
+                    val dir = if (target >= prev) 1 else -1
+                    sliderPreviewPageState.intValue = target
+                    onPreviewPageChange(target, dir)
                 },
                 onDragRelease = {
                     isSliderPopupVisible = false
                 },
                 onDragEnd = { target ->
-                    isDraggingSlider = false
+                    isDraggingState.value = false
                     isSliderPopupVisible = false
-                    onCommitJump(target, sliderOriginPage)
+                    sliderPreviewPageState.intValue = target
+                    onCommitJump(target, sliderOriginPageState.intValue)
                 },
                 onDragCancel = {
-                    isDraggingSlider = false
+                    onDragInterrupt()
+                    isDraggingState.value = false
                     isSliderPopupVisible = false
+                    sliderPreviewPageState.intValue = currentPageNumber
                 }
             )
         }

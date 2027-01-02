@@ -99,6 +99,40 @@ class MushafBundle(
     }
     private val pageMaxLineWidthRatioCache = HashMap<Int, Float>(32)
 
+    /**
+     * Precomputed English surah names for pages 1..totalPages so slider ticks
+     * never perform repeated page lookups or string allocations.
+     */
+    val pageSurahNames: Array<String> by lazy {
+        Array(totalPages + 1) { pageNum ->
+            if (pageNum in 1..totalPages) {
+                pages[pageNum]?.headerSurah?.nameEnglish.orEmpty()
+            } else {
+                ""
+            }
+        }
+    }
+
+    /**
+     * Precomputed quarter-Hizb labels for pages 1..totalPages so slider ticks
+     * never recompute Juz/Hizb boundaries on the main thread.
+     */
+    val pageHizbLabels: Array<String> by lazy {
+        Array(totalPages + 1) { pageNum ->
+            if (pageNum in 1..totalPages) {
+                MushafJuzHizbData.hizbQuarterLabelForPage(pages[pageNum])
+            } else {
+                ""
+            }
+        }
+    }
+
+    fun getPageSurahName(pageNumber: Int): String =
+        if (pageNumber in 1..totalPages) pageSurahNames[pageNumber] else ""
+
+    fun getPageHizbLabel(pageNumber: Int): String =
+        if (pageNumber in 1..totalPages) pageHizbLabels[pageNumber] else ""
+
     fun getPage(pageNumber: Int): MushafPageData? {
         if (pageNumber !in 1..totalPages) return null
         return pages[pageNumber]

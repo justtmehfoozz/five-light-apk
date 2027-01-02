@@ -77,6 +77,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -175,6 +176,7 @@ internal fun MushafFloatingTopBar(
     onOpenBookmarks: () -> Unit,
     onOpenIndex: () -> Unit,
     onOpenSettings: () -> Unit,
+    blurEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val primaryText = Color.semanticPrimaryText
@@ -215,7 +217,8 @@ internal fun MushafFloatingTopBar(
                         .fiveLightDockGlass(
                             hazeState = hazeState,
                             shape = CircleShape,
-                            isDark = isDark
+                            isDark = isDark,
+                            blurEnabled = blurEnabled
                         )
                         .indication(
                             interactionSource = backInteractionSource,
@@ -254,7 +257,8 @@ internal fun MushafFloatingTopBar(
                     .fiveLightDockGlass(
                         hazeState = hazeState,
                         shape = CircleShape,
-                        isDark = isDark
+                        isDark = isDark,
+                        blurEnabled = blurEnabled
                     )
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -330,8 +334,8 @@ internal fun MushafFloatingTopBar(
  */
 @Composable
 internal fun MushafSliderDragPopup(
-    surahName: String,
-    previewPage: Int,
+    previewPageState: State<Int>,
+    surahNames: Array<String>,
     totalPages: Int,
     hazeState: HazeState,
     isDark: Boolean,
@@ -342,7 +346,7 @@ internal fun MushafSliderDragPopup(
     val shape = RoundedCornerShape(18.dp)
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(
+        Box(
             modifier = modifier
                 .fiveLightDockGlass(
                     hazeState = hazeState,
@@ -351,33 +355,56 @@ internal fun MushafSliderDragPopup(
                 )
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .testTag("mushaf_slider_popup"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            contentAlignment = Alignment.Center
         ) {
-            if (surahName.isNotBlank()) {
-                Text(
-                    text = surahName,
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = primaryText,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = "$previewPage/$totalPages",
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = secondaryText,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false
+            MushafSliderPopupText(
+                previewPageState = previewPageState,
+                surahNames = surahNames,
+                totalPages = totalPages,
+                primaryText = primaryText,
+                secondaryText = secondaryText
             )
         }
+    }
+}
+
+@Composable
+private fun MushafSliderPopupText(
+    previewPageState: State<Int>,
+    surahNames: Array<String>,
+    totalPages: Int,
+    primaryText: Color,
+    secondaryText: Color
+) {
+    val previewPage = previewPageState.value
+    val surahName = if (previewPage in surahNames.indices) surahNames[previewPage] else ""
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (surahName.isNotBlank()) {
+            Text(
+                text = surahName,
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = primaryText,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = "$previewPage/$totalPages",
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            color = secondaryText,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -391,10 +418,10 @@ internal fun MushafSliderDragPopup(
 internal fun MushafFloatingBottomPanel(
     currentPage: Int,
     totalPages: Int,
-    hizbLabel: String,
+    hizbLabels: Array<String>,
     savedPage: Int?,
-    isDragging: Boolean,
-    previewPage: Int,
+    isDraggingState: State<Boolean>,
+    previewPageState: State<Int>,
     screenWidth: Dp,
     screenWidthPx: Float,
     hazeState: HazeState,
@@ -406,12 +433,12 @@ internal fun MushafFloatingBottomPanel(
     onDragRelease: () -> Unit,
     onDragEnd: (targetPage: Int) -> Unit,
     onDragCancel: () -> Unit,
+    blurEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val primaryText = Color.semanticPrimaryText
     val secondaryText = Color.semanticSecondaryText
     val mutedText = Color.semanticMutedText
-    val displayedPage = if (isDragging) previewPage else currentPage
 
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
@@ -450,39 +477,23 @@ internal fun MushafFloatingBottomPanel(
             elevation = 0.dp,
             spotShadowColor = Color.Transparent,
             ambientShadowColor = Color.Transparent,
-            isDark = isDark
+            isDark = isDark,
+            blurEnabled = blurEnabled
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Row 1 (centre at 27% W from physical bottom): page number left, quarter Hizb label right.
-                Row(
+                // Row 1 (centre at 27% W from physical bottom): isolated leaf so only text recomposes on tick.
+                MushafPanelMetaRow(
+                    currentPage = currentPage,
+                    isDraggingState = isDraggingState,
+                    previewPageState = previewPageState,
+                    hizbLabels = hizbLabels,
+                    mutedText = mutedText,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(bottom = row1BottomPadding, start = sideInset, end = sideInset)
-                        .height(row1Height),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "$displayedPage",
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 13.sp,
-                        color = mutedText,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("mushaf_panel_page_number")
-                    )
-
-                    Text(
-                        text = hizbLabel,
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 13.sp,
-                        color = mutedText,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("mushaf_panel_hizb")
-                    )
-                }
+                        .height(row1Height)
+                )
 
                 // Row 2 (centre at 17% W from physical bottom): return, ticks, handle, and search
                 // share ONE vertical centre line.
@@ -597,6 +608,44 @@ internal fun MushafFloatingBottomPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MushafPanelMetaRow(
+    currentPage: Int,
+    isDraggingState: State<Boolean>,
+    previewPageState: State<Int>,
+    hizbLabels: Array<String>,
+    mutedText: Color,
+    modifier: Modifier = Modifier
+) {
+    val displayedPage = if (isDraggingState.value) previewPageState.value else currentPage
+    val hizbLabel = if (displayedPage in hizbLabels.indices) hizbLabels[displayedPage] else ""
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "$displayedPage",
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Normal,
+            fontSize = 13.sp,
+            color = mutedText,
+            maxLines = 1,
+            modifier = Modifier.testTag("mushaf_panel_page_number")
+        )
+
+        Text(
+            text = hizbLabel,
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Normal,
+            fontSize = 13.sp,
+            color = mutedText,
+            maxLines = 1,
+            modifier = Modifier.testTag("mushaf_panel_hizb")
+        )
     }
 }
 
@@ -742,16 +791,28 @@ private fun MushafPageRuler(
     val vibrationEnabled = LocalVibrationEnabled.current
     val coroutineScope = rememberCoroutineScope()
 
-    // Synchronous fractional page value for zero-jitter 1:1 drag tracking.
-    var rulerPage by remember { mutableFloatStateOf(currentPage.coerceIn(1, safeTotal).toFloat()) }
+    // Fractional page state read ONLY inside Canvas draw phase (never in composition/semantics).
+    val rulerPageState = remember { mutableFloatStateOf(currentPage.coerceIn(1, safeTotal).toFloat()) }
+    var semanticPage by remember { mutableIntStateOf(currentPage.coerceIn(1, safeTotal)) }
     var isInteracting by remember { mutableStateOf(false) }
+    var pendingTargetPage by remember { mutableIntStateOf(-1) }
     var activeSettleJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(currentPage, isInteracting) {
         if (!isInteracting && activeSettleJob?.isActive != true) {
-            val target = currentPage.coerceIn(1, safeTotal).toFloat()
-            if (abs(rulerPage - target) > 0.01f) {
-                rulerPage = target
+            val clamped = currentPage.coerceIn(1, safeTotal)
+            if (pendingTargetPage != -1) {
+                if (clamped == pendingTargetPage) {
+                    pendingTargetPage = -1
+                } else {
+                    // Keep ruler parked on the settled target page while its font loads in the background.
+                    return@LaunchedEffect
+                }
+            }
+            semanticPage = clamped
+            val target = clamped.toFloat()
+            if (abs(rulerPageState.floatValue - target) > 0.01f) {
+                rulerPageState.floatValue = target
             }
         }
     }
@@ -769,7 +830,8 @@ private fun MushafPageRuler(
         if (page != lastHapticPage) {
             lastHapticPage = page
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastTickTimeMs >= 24L) {
+            // At most one haptic tick every 40 ms so fast drags/flings stay silky and crisp.
+            if (now - lastTickTimeMs >= 40L) {
                 FiveLightHaptics.performSoftTick(view, haptic, vibrationEnabled)
                 lastTickTimeMs = now
             }
@@ -780,7 +842,8 @@ private fun MushafPageRuler(
         Box(
             modifier = modifier
                 .semantics {
-                    val intPage = rulerPage.roundToInt().coerceIn(1, safeTotal)
+                    // Reads settled integer semanticPage only; zero semantics invalidations during drag.
+                    val intPage = semanticPage.coerceIn(1, safeTotal)
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = intPage.toFloat(),
                         range = 1f..safeTotal.toFloat()
@@ -792,12 +855,14 @@ private fun MushafPageRuler(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
 
+                        // Cancel any running momentum/snap or pending page open before settling.
                         activeSettleJob?.cancel()
                         activeSettleJob = null
+                        pendingTargetPage = -1
                         isInteracting = true
 
                         val startOrigin = latestCurrentPage.coerceIn(1, safeTotal)
-                        var dragPage = rulerPage.coerceIn(1f, safeTotal.toFloat())
+                        var dragPage = rulerPageState.floatValue.coerceIn(1f, safeTotal.toFloat())
                         val initialPreview = dragPage.roundToInt().coerceIn(1, safeTotal)
                         var lastReportedPage = initialPreview
                         lastHapticPage = initialPreview
@@ -827,7 +892,7 @@ private fun MushafPageRuler(
                                 // Physical LTR drag: dragging RIGHT (+dx) pulls following pages from left -> page increases 1:1.
                                 dragPage = (dragPage + dx / tickSpacingPx)
                                     .coerceIn(1f, safeTotal.toFloat())
-                                rulerPage = dragPage
+                                rulerPageState.floatValue = dragPage
                                 val nextInt = dragPage.roundToInt().coerceIn(1, safeTotal)
                                 if (nextInt != lastReportedPage) {
                                     lastReportedPage = nextInt
@@ -847,12 +912,14 @@ private fun MushafPageRuler(
                             val settleAnim = Animatable(dragPage).apply {
                                 updateBounds(lowerBound = 1f, upperBound = safeTotal.toFloat())
                             }
-                            activeSettleJob = coroutineScope.launch {
+                            val job = coroutineScope.launch {
+                                var settledCleanly = false
+                                var finalSettledPage = dragPage.roundToInt().coerceIn(1, safeTotal)
                                 try {
                                     if (abs(velocityPagesPerSec) > 3f) {
                                         val decaySpec = exponentialDecay<Float>(frictionMultiplier = 3.2f)
                                         settleAnim.animateDecay(velocityPagesPerSec, decaySpec) {
-                                            rulerPage = value
+                                            rulerPageState.floatValue = value
                                             val liveInt = value.roundToInt().coerceIn(1, safeTotal)
                                             if (liveInt != lastReportedPage) {
                                                 lastReportedPage = liveInt
@@ -871,28 +938,46 @@ private fun MushafPageRuler(
                                         targetValue = finalPage.toFloat(),
                                         animationSpec = spring(dampingRatio = 0.84f, stiffness = 540f)
                                     ) {
-                                        rulerPage = value
+                                        rulerPageState.floatValue = value
                                     }
-                                    rulerPage = finalPage.toFloat()
-                                    latestOnDragEnd(finalPage)
+                                    rulerPageState.floatValue = finalPage.toFloat()
+                                    finalSettledPage = finalPage
+                                    settledCleanly = true
                                 } finally {
-                                    isInteracting = false
-                                    activeSettleJob = null
+                                    if (activeSettleJob == coroutineContext[Job]) {
+                                        activeSettleJob = null
+                                    }
+                                    if (settledCleanly) {
+                                        pendingTargetPage = if (finalSettledPage == latestCurrentPage.coerceIn(1, safeTotal)) -1 else finalSettledPage
+                                        isInteracting = false
+                                        semanticPage = finalSettledPage
+                                        latestOnDragEnd(finalSettledPage)
+                                    }
                                 }
                             }
+                            activeSettleJob = job
                         } else {
                             latestOnDragRelease()
+                            pendingTargetPage = -1
                             isInteracting = false
+                            semanticPage = startOrigin
                             latestOnDragCancel()
                             val cancelAnim = Animatable(dragPage)
-                            coroutineScope.launch {
-                                cancelAnim.animateTo(
-                                    targetValue = startOrigin.toFloat(),
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f)
-                                ) {
-                                    rulerPage = value
+                            val job = coroutineScope.launch {
+                                try {
+                                    cancelAnim.animateTo(
+                                        targetValue = startOrigin.toFloat(),
+                                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f)
+                                    ) {
+                                        rulerPageState.floatValue = value
+                                    }
+                                } finally {
+                                    if (activeSettleJob == coroutineContext[Job]) {
+                                        activeSettleJob = null
+                                    }
                                 }
                             }
+                            activeSettleJob = job
                         }
                     }
                 }
@@ -906,7 +991,7 @@ private fun MushafPageRuler(
 
                 val centerY = h / 2f
                 val centerX = w / 2f
-                val p = rulerPage.coerceIn(1f, safeTotal.toFloat())
+                val p = rulerPageState.floatValue.coerceIn(1f, safeTotal.toFloat())
 
                 // About 17 ticks visible on each side of the fixed center handle.
                 val visibleHalfCount = 17f

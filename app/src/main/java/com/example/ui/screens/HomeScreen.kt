@@ -739,12 +739,13 @@ fun HomeScreen(
             },
             modifier = Modifier.fillMaxSize()
         ) {
+        val isHomeBlurActive = showDuaModal || showHadithModal || prayerCardMenuState != null
         androidx.compose.foundation.lazy.LazyColumn(
             state = listState,
             flingBehavior = homeFlingBehavior,
             modifier = Modifier
                 .fillMaxSize()
-                .haze(state = homeHazeState)
+                .then(if (isHomeBlurActive) Modifier.haze(state = homeHazeState) else Modifier)
                 .background(MaterialTheme.colorScheme.background),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -1490,8 +1491,6 @@ fun FeaturedPrayerHeroCard(
         formatPrayerReminderPrompt(activeReminderDisplayName, selectedTranslation)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "hero_alive_transitions")
-
     // Feature 2: Last 15 Minutes Urgency State (from the single remainingMillis source)
     val isUrgent by remember(remainingMillis, prayerIdentity) {
         androidx.compose.runtime.derivedStateOf {
@@ -1505,8 +1504,9 @@ fun FeaturedPrayerHeroCard(
         label = "hero_urgency_scale"
     )
 
-    // Calm heartbeat pulse (1.00 -> 1.025 -> 1.00 over 1.7s cycle, low amplitude)
+    // Calm heartbeat pulse (1.00 -> 1.025 -> 1.00 over 1.7s cycle, only active when <=15m)
     val heartbeatPulseState = if (isUrgent && !isReducedMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "hero_alive_transitions")
         infiniteTransition.animateFloat(
             initialValue = 1.0f,
             targetValue = 1.025f,

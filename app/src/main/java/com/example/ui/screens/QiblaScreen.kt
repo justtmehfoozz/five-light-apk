@@ -262,17 +262,21 @@ fun QiblaScreen(
         label = "animated_kaaba_glow"
     )
 
-    // Subtle breathing pulse at Kaaba when closely aligned (< 5°)
-    val infiniteTransition = rememberInfiniteTransition(label = "kaaba_breathing_transition")
-    val rawBreathingState = infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "raw_breathing"
-    )
+    // Subtle breathing pulse at Kaaba only when Qibla screen is active and closely aligned (< 5°)
+    val rawBreathingState = if (isActive && isSensorAvailable && absDiff <= 5f) {
+        val infiniteTransition = rememberInfiniteTransition(label = "kaaba_breathing_transition")
+        infiniteTransition.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "raw_breathing"
+        )
+    } else {
+        remember { mutableFloatStateOf(1.0f) }
+    }
 
     // Authoritative alignment and turn-instruction state
     val instructionState = when {
